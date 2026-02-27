@@ -96,6 +96,35 @@ const DAILY_ARTIST_POOLS = [
   ["Doja Cat", "Ariana Grande", "Billie Eilish", "Sabrina Carpenter", "Olivia Rodrigo"],
   ["Metro Boomin", "21 Savage", "Gunna", "Lil Baby", "Don Toliver"],
 ];
+type DailyPick = {
+  id: string;
+  artist: string;
+  track: string;
+  genre: string;
+  artwork: string;
+  reason: string;
+};
+
+const PICK_TRACKS = ["Headlines", "Nights", "After Hours", "Snooze", "Runnin", "All The Stars"];
+const PICK_GENRES = ["Hip-Hop", "R&B", "Afrobeats", "Alt Rap", "Trap Soul", "Pop"];
+const PICK_ARTWORKS = [
+  "https://picsum.photos/seed/daily1/240/240",
+  "https://picsum.photos/seed/daily2/240/240",
+  "https://picsum.photos/seed/daily3/240/240",
+  "https://picsum.photos/seed/daily4/240/240",
+  "https://picsum.photos/seed/daily5/240/240",
+  "https://picsum.photos/seed/daily6/240/240",
+];
+
+const buildDailyPicks = (artists: string[]): DailyPick[] =>
+  artists.slice(0, 6).map((artist, i, arr) => ({
+    id: `${artist}-${i}`,
+    artist,
+    track: PICK_TRACKS[i % PICK_TRACKS.length],
+    genre: PICK_GENRES[i % PICK_GENRES.length],
+    artwork: PICK_ARTWORKS[i % PICK_ARTWORKS.length],
+    reason: `Recommended because you've been listening to ${arr[(i + 1) % arr.length]} and ${arr[(i + 2) % arr.length]}.`,
+  }));
 
 function FeatureCarousel({ features }: { features: any[] }) {
   const [entered, setEntered] = useState(false);
@@ -190,11 +219,12 @@ function FeatureCarousel({ features }: { features: any[] }) {
 
 export default function Home() {
   const [loggedIn, setLoggedIn] = useState(false);
-  const [artistSlide, setArtistSlide] = useState(0);
+  const [savedPickIds, setSavedPickIds] = useState<string[]>([]);
 
   const dayIndex = new Date().getDay();
   const todaysTopArtists = DAILY_ARTIST_POOLS[dayIndex % DAILY_ARTIST_POOLS.length];
-
+  const dailyPicks = buildDailyPicks(todaysTopArtists);
+  const featuredPick = dailyPicks[0] || null;
   useEffect(() => {
     const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
     setLoggedIn(!!token);
@@ -306,40 +336,59 @@ export default function Home() {
             )}
 
 
-            <div className="animate-fade-up delay-5 mt-10 w-full max-w-4xl rounded-3xl p-6" style={{ background: "linear-gradient(180deg, rgba(32,20,42,0.72), rgba(14,14,18,0.72))", border: "1px solid rgba(168,85,247,0.28)", boxShadow: "0 20px 60px rgba(0,0,0,0.35), 0 0 40px rgba(168,85,247,0.12)" }}>
-              <div className="flex items-center justify-between mb-4">
-                <div className="text-left">
-                  <p className="text-[11px] font-bold tracking-[0.28em] uppercase" style={{ color: "#c084fc" }}>Daily Picks</p>
-                  <p className="text-lg font-semibold mt-1">Top 5 Recommended Artists</p>
-                </div>
+            <section className="animate-fade-up delay-5 mt-10 w-full max-w-5xl rounded-3xl p-6 text-left" style={{ background: "linear-gradient(180deg, rgba(32,20,42,0.72), rgba(14,14,18,0.72))", border: "1px solid rgba(168,85,247,0.28)", boxShadow: "0 20px 60px rgba(0,0,0,0.35), 0 0 40px rgba(168,85,247,0.12)" }}>
+              <div className="flex items-center justify-between mb-5">
+                <p className="text-[11px] font-bold tracking-[0.28em] uppercase" style={{ color: "#c084fc" }}>Daily Picks</p>
                 <span className="text-xs px-3 py-1 rounded-full" style={{ color: "rgba(255,255,255,0.65)", border: "1px solid rgba(255,255,255,0.16)", background: "rgba(255,255,255,0.04)" }}>Updated daily</span>
               </div>
 
-              <div className="relative overflow-hidden rounded-2xl" style={{ border: "1px solid rgba(255,255,255,0.1)" }}>
-                <div className="flex transition-transform duration-500" style={{ transform: `translateX(-${artistSlide * 100}%)` }}>
-                  {todaysTopArtists.map((artist, i) => (
-                    <div key={artist} className="w-full shrink-0 p-6 text-left" style={{ background: "rgba(255,255,255,0.03)" }}>
-                      <p className="text-[11px] mb-2" style={{ color: "rgba(255,255,255,0.55)" }}>Artist #{i + 1} of 5</p>
-                      <p className="text-2xl font-bold mb-2">{artist}</p>
-                      <p className="text-sm mb-4" style={{ color: "rgba(255,255,255,0.6)" }}>Recommended for today based on discovery momentum and profile fit.</p>
-                      <Link href={`/search?q=${encodeURIComponent(`who sounds like ${artist}`)}`} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold" style={{ background: "rgba(168,85,247,0.18)", border: "1px solid rgba(168,85,247,0.35)", color: "#e9d5ff" }}>
-                        Explore Artist →
-                      </Link>
+              {!dailyPicks.length ? (
+                <div className="rounded-2xl p-8 text-center" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}>
+                  <p className="text-base font-medium">No recommendations yet—sync a platform to personalize.</p>
+                </div>
+              ) : (
+                <>
+                  {featuredPick && (
+                    <div className="rounded-2xl p-5 mb-4" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.1)" }}>
+                      <div className="flex flex-col sm:flex-row gap-4 sm:items-center">
+                        <img src={featuredPick.artwork} alt={featuredPick.artist} className="w-24 h-24 rounded-xl object-cover" style={{ border: "1px solid rgba(255,255,255,0.14)" }} />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-2xl font-bold truncate">{featuredPick.track}</p>
+                          <p className="text-sm mt-1" style={{ color: "rgba(255,255,255,0.72)" }}>{featuredPick.artist}</p>
+                          <span className="inline-block mt-2 px-2.5 py-1 rounded-full text-[11px]" style={{ color: "#e9d5ff", background: "rgba(168,85,247,0.16)", border: "1px solid rgba(168,85,247,0.35)" }}>{featuredPick.genre}</span>
+                          <p className="text-xs mt-3" style={{ color: "rgba(255,255,255,0.62)" }}>{featuredPick.reason}</p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-2 mt-4">
+                        <Link href={`/search?q=${encodeURIComponent(`preview ${featuredPick.track} by ${featuredPick.artist}`)}`} className="px-3 py-2 rounded-xl text-xs font-semibold" style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)" }}>Play Preview</Link>
+                        <button onClick={() => setSavedPickIds((prev) => prev.includes(featuredPick.id) ? prev.filter((id) => id !== featuredPick.id) : [...prev, featuredPick.id])} className="px-3 py-2 rounded-xl text-xs font-semibold" style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)" }}>{savedPickIds.includes(featuredPick.id) ? "Added" : "Add to Library"}</button>
+                        <Link href={`/search?q=${encodeURIComponent(`who sounds like ${featuredPick.artist}`)}`} className="px-3 py-2 rounded-xl text-xs font-semibold" style={{ background: "rgba(168,85,247,0.18)", border: "1px solid rgba(168,85,247,0.35)", color: "#e9d5ff" }}>Explore Artist</Link>
+                      </div>
                     </div>
-                  ))}
-                </div>
-              </div>
+                  )}
 
-              <div className="flex items-center justify-between mt-4">
-                <button onClick={() => setArtistSlide((prev) => (prev - 1 + todaysTopArtists.length) % todaysTopArtists.length)} className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.12)" }}>← Previous</button>
-                <div className="flex items-center gap-2">
-                  {todaysTopArtists.map((_, i) => (
-                    <button key={i} onClick={() => setArtistSlide(i)} className="w-2.5 h-2.5 rounded-full" style={{ background: artistSlide === i ? "#c084fc" : "rgba(255,255,255,0.25)" }} />
-                  ))}
-                </div>
-                <button onClick={() => setArtistSlide((prev) => (prev + 1) % todaysTopArtists.length)} className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.12)" }}>Next →</button>
-              </div>
-            </div>
+                  {dailyPicks.length > 1 && (
+                    <div className="flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory" style={{ scrollbarWidth: "thin" }}>
+                      {dailyPicks.slice(1, 7).map((pick) => (
+                        <article key={pick.id} className="snap-start shrink-0 w-[260px] rounded-2xl p-4" style={{ background: "rgba(255,255,255,0.035)", border: "1px solid rgba(255,255,255,0.1)" }}>
+                          <div className="flex items-center gap-3 mb-3">
+                            <img src={pick.artwork} alt={pick.artist} className="w-14 h-14 rounded-lg object-cover" />
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold truncate">{pick.track}</p>
+                              <p className="text-xs truncate" style={{ color: "rgba(255,255,255,0.62)" }}>{pick.artist}</p>
+                            </div>
+                          </div>
+                          <div className="flex gap-2">
+                            <Link href={`/search?q=${encodeURIComponent(`preview ${pick.track} by ${pick.artist}`)}`} className="text-[11px] px-2.5 py-1.5 rounded-lg" style={{ background: "rgba(255,255,255,0.08)" }}>Play Preview</Link>
+                            <Link href={`/search?q=${encodeURIComponent(`who sounds like ${pick.artist}`)}`} className="text-[11px] px-2.5 py-1.5 rounded-lg" style={{ background: "rgba(168,85,247,0.18)", color: "#e9d5ff" }}>Explore Artist</Link>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
             {/* Features Carousel */}
             <FeatureCarousel features={FEATURES} />
           </div>
@@ -360,6 +409,10 @@ export default function Home() {
     </>
   );
 }
+
+
+
+
 
 
 
