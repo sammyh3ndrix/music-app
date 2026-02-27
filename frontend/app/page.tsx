@@ -190,6 +190,7 @@ function FeatureCarousel({ features }: { features: any[] }) {
 
 export default function Home() {
   const [loggedIn, setLoggedIn] = useState(false);
+  const [artistSlide, setArtistSlide] = useState(0);
 
   const dayIndex = new Date().getDay();
   const todaysTopArtists = DAILY_ARTIST_POOLS[dayIndex % DAILY_ARTIST_POOLS.length];
@@ -267,26 +268,6 @@ export default function Home() {
                     Search Music
                   </Link>
                 </div>
-              
-                <div className="animate-fade-up delay-5 mt-10 w-full max-w-5xl rounded-2xl p-5" style={{ background: "rgba(18,18,22,0.92)", border: "1px solid rgba(168,85,247,0.2)" }}>
-                  <div className="flex items-center justify-between mb-3">
-                    <p className="text-xs font-bold tracking-[0.22em] uppercase" style={{ color: "#c084fc" }}>Top 5 Recommended Artists Today</p>
-                    <span className="text-xs" style={{ color: "rgba(255,255,255,0.55)" }}>Updated daily</span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-                    {todaysTopArtists.map((artist, i) => (
-                      <Link
-                        key={artist}
-                        href={`/search?q=${encodeURIComponent(`who sounds like ${artist}`)}`}
-                        className="rounded-xl px-4 py-3 text-left transition-all duration-200"
-                        style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}
-                      >
-                        <p className="text-[11px] mb-1" style={{ color: "rgba(255,255,255,0.45)" }}>#{i + 1}</p>
-                        <p className="text-sm font-semibold truncate">{artist}</p>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
               </>
             ) : (
               <>
@@ -325,7 +306,7 @@ export default function Home() {
             )}
 
 
-            <div className="animate-fade-up delay-5 mt-10 w-full max-w-5xl rounded-3xl p-6" style={{ background: "linear-gradient(180deg, rgba(32,20,42,0.72), rgba(14,14,18,0.72))", border: "1px solid rgba(168,85,247,0.28)", boxShadow: "0 20px 60px rgba(0,0,0,0.35), 0 0 40px rgba(168,85,247,0.12)" }}>
+            <div className="animate-fade-up delay-5 mt-10 w-full max-w-4xl rounded-3xl p-6" style={{ background: "linear-gradient(180deg, rgba(32,20,42,0.72), rgba(14,14,18,0.72))", border: "1px solid rgba(168,85,247,0.28)", boxShadow: "0 20px 60px rgba(0,0,0,0.35), 0 0 40px rgba(168,85,247,0.12)" }}>
               <div className="flex items-center justify-between mb-4">
                 <div className="text-left">
                   <p className="text-[11px] font-bold tracking-[0.28em] uppercase" style={{ color: "#c084fc" }}>Daily Picks</p>
@@ -334,22 +315,29 @@ export default function Home() {
                 <span className="text-xs px-3 py-1 rounded-full" style={{ color: "rgba(255,255,255,0.65)", border: "1px solid rgba(255,255,255,0.16)", background: "rgba(255,255,255,0.04)" }}>Updated daily</span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                {todaysTopArtists.map((artist, i) => (
-                  <Link
-                    key={`global-${artist}`}
-                    href={`/search?q=${encodeURIComponent(`who sounds like ${artist}`)}`}
-                    className="group rounded-2xl px-4 py-4 text-left transition-all duration-300"
-                    style={{ background: "rgba(255,255,255,0.035)", border: "1px solid rgba(255,255,255,0.1)" }}
-                  >
-                    <div className="flex items-center justify-between mb-3">
-                      <span className="text-[10px] px-2 py-1 rounded-full" style={{ color: "#c084fc", background: "rgba(168,85,247,0.15)", border: "1px solid rgba(168,85,247,0.35)" }}>#{i + 1}</span>
-                      <span className="text-[10px]" style={{ color: "rgba(255,255,255,0.45)" }}>Recommended</span>
+              <div className="relative overflow-hidden rounded-2xl" style={{ border: "1px solid rgba(255,255,255,0.1)" }}>
+                <div className="flex transition-transform duration-500" style={{ transform: `translateX(-${artistSlide * 100}%)` }}>
+                  {todaysTopArtists.map((artist, i) => (
+                    <div key={artist} className="w-full shrink-0 p-6 text-left" style={{ background: "rgba(255,255,255,0.03)" }}>
+                      <p className="text-[11px] mb-2" style={{ color: "rgba(255,255,255,0.55)" }}>Artist #{i + 1} of 5</p>
+                      <p className="text-2xl font-bold mb-2">{artist}</p>
+                      <p className="text-sm mb-4" style={{ color: "rgba(255,255,255,0.6)" }}>Recommended for today based on discovery momentum and profile fit.</p>
+                      <Link href={`/search?q=${encodeURIComponent(`who sounds like ${artist}`)}`} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold" style={{ background: "rgba(168,85,247,0.18)", border: "1px solid rgba(168,85,247,0.35)", color: "#e9d5ff" }}>
+                        Explore Artist →
+                      </Link>
                     </div>
-                    <p className="text-sm font-semibold truncate group-hover:text-white transition-colors" style={{ color: "rgba(255,255,255,0.9)" }}>{artist}</p>
-                    <p className="text-[11px] mt-2" style={{ color: "rgba(255,255,255,0.5)" }}>Tap to explore similar artists</p>
-                  </Link>
-                ))}
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between mt-4">
+                <button onClick={() => setArtistSlide((prev) => (prev - 1 + todaysTopArtists.length) % todaysTopArtists.length)} className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.12)" }}>← Previous</button>
+                <div className="flex items-center gap-2">
+                  {todaysTopArtists.map((_, i) => (
+                    <button key={i} onClick={() => setArtistSlide(i)} className="w-2.5 h-2.5 rounded-full" style={{ background: artistSlide === i ? "#c084fc" : "rgba(255,255,255,0.25)" }} />
+                  ))}
+                </div>
+                <button onClick={() => setArtistSlide((prev) => (prev + 1) % todaysTopArtists.length)} className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.12)" }}>Next →</button>
               </div>
             </div>
             {/* Features Carousel */}
@@ -372,11 +360,4 @@ export default function Home() {
     </>
   );
 }
-
-
-
-
-
-
-
 
