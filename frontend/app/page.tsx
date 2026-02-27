@@ -336,9 +336,9 @@ export default function Home() {
             )}
 
 
-            <section className="animate-fade-up delay-5 mt-10 w-full max-w-5xl rounded-3xl p-6 text-left" style={{ background: "linear-gradient(180deg, rgba(32,20,42,0.72), rgba(14,14,18,0.72))", border: "1px solid rgba(168,85,247,0.28)", boxShadow: "0 20px 60px rgba(0,0,0,0.35), 0 0 40px rgba(168,85,247,0.12)" }}>
+            <section className="animate-fade-up delay-5 mt-10 w-full max-w-5xl rounded-3xl p-6 text-left" style={{ background: "linear-gradient(180deg, rgba(18,24,36,0.78), rgba(12,14,18,0.8))", border: "1px solid rgba(148,163,184,0.25)", boxShadow: "0 20px 60px rgba(0,0,0,0.35), 0 0 36px rgba(148,163,184,0.10)" }}>
               <div className="flex items-center justify-between mb-5">
-                <p className="text-[11px] font-bold tracking-[0.28em] uppercase" style={{ color: "#c084fc" }}>Daily Picks</p>
+                <p className="text-[11px] font-bold tracking-[0.28em] uppercase" style={{ color: "rgba(226,232,240,0.9)" }}>Daily Picks</p>
                 <span className="text-xs px-3 py-1 rounded-full" style={{ color: "rgba(255,255,255,0.65)", border: "1px solid rgba(255,255,255,0.16)", background: "rgba(255,255,255,0.04)" }}>Updated daily</span>
               </div>
 
@@ -355,14 +355,14 @@ export default function Home() {
                         <div className="flex-1 min-w-0">
                           <p className="text-2xl font-bold truncate">{featuredPick.track}</p>
                           <p className="text-sm mt-1" style={{ color: "rgba(255,255,255,0.72)" }}>{featuredPick.artist}</p>
-                          <span className="inline-block mt-2 px-2.5 py-1 rounded-full text-[11px]" style={{ color: "#e9d5ff", background: "rgba(168,85,247,0.16)", border: "1px solid rgba(168,85,247,0.35)" }}>{featuredPick.genre}</span>
+                          <span className="inline-block mt-2 px-2.5 py-1 rounded-full text-[11px]" style={{ color: "rgba(226,232,240,0.95)", background: "rgba(148,163,184,0.16)", border: "1px solid rgba(148,163,184,0.35)" }}>{featuredPick.genre}</span>
                           <p className="text-xs mt-3" style={{ color: "rgba(255,255,255,0.62)" }}>{featuredPick.reason}</p>
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-2 mt-4">
                         <Link href={`/search?q=${encodeURIComponent(`preview ${featuredPick.track} by ${featuredPick.artist}`)}`} className="px-3 py-2 rounded-xl text-xs font-semibold" style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)" }}>Play Preview</Link>
                         <button onClick={() => setSavedPickIds((prev) => prev.includes(featuredPick.id) ? prev.filter((id) => id !== featuredPick.id) : [...prev, featuredPick.id])} className="px-3 py-2 rounded-xl text-xs font-semibold" style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)" }}>{savedPickIds.includes(featuredPick.id) ? "Added" : "Add to Library"}</button>
-                        <Link href={`/search?q=${encodeURIComponent(`who sounds like ${featuredPick.artist}`)}`} className="px-3 py-2 rounded-xl text-xs font-semibold" style={{ background: "rgba(168,85,247,0.18)", border: "1px solid rgba(168,85,247,0.35)", color: "#e9d5ff" }}>Explore Artist</Link>
+                        <Link href={`/search?q=${encodeURIComponent(`who sounds like ${featuredPick.artist}`)}`} className="px-3 py-2 rounded-xl text-xs font-semibold" style={{ background: "rgba(148,163,184,0.16)", border: "1px solid rgba(148,163,184,0.35)", color: "rgba(226,232,240,0.95)" }}>Explore Artist</Link>
                       </div>
                     </div>
                   )}
@@ -409,6 +409,7 @@ export default function Home() {
     </>
   );
 }
+
 
 
 
