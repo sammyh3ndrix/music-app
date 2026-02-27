@@ -1,0 +1,362 @@
+﻿const API_BASE = "/api";
+
+type RequestConfig = {
+  cacheTtlMs?: number;
+  skipCache?: boolean;
+};
+
+type CacheEntry = {
+  data: any;
+  expiresAt: number;
+};
+
+class ApiClient {
+  private token: string | null = null;
+  private cache = new Map<string, CacheEntry>();
+
+  setToken(token: string) {
+    this.token = token;
+    if (typeof window !== "undefined") {
+      localStorage.setItem("token", token);
+    }
+    this.clearCache();
+  }
+
+  getToken(): string | null {
+    if (this.token) return this.token;
+    if (typeof window !== "undefined") {
+      this.token = localStorage.getItem("token");
+    }
+    return this.token;
+  }
+
+  clearToken() {
+    this.token = null;
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("token");
+    }
+    this.clearCache();
+  }
+
+  clearCache(prefix?: string) {
+    if (!prefix) {
+      this.cache.clear();
+      return;
+    }
+    for (const key of this.cache.keys()) {
+      if (key.includes(prefix)) this.cache.delete(key);
+    }
+  }
+
+  private async request(path: string, options: RequestInit = {}, cfg: RequestConfig = {}) {
+    const method = (options.method || "GET").toUpperCase();
+    const isGet = method === "GET";
+    const cacheKey = `${method}:${path}`;
+
+    if (isGet && !cfg.skipCache) {
+      const hit = this.cache.get(cacheKey);
+      if (hit && hit.expiresAt > Date.now()) return hit.data;
+      if (hit) this.cache.delete(cacheKey);
+    }
+
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      ...(options.headers as Record<string, string>),
+    };
+
+    const token = this.getToken();
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 60000);
+
+    let res: Response;
+    try {
+      res = await fetch(`${API_BASE}${path}`, { ...options, headers, signal: controller.signal });
+    } finally {
+      clearTimeout(timeoutId);
+    }
+
+    if (res.status === 401) {
+      this.clearToken();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("app:error", { detail: { message: "Session expired. Please log in again." } }));
+        window.location.href = "/login";
+      }
+      throw new Error("Unauthorized");
+    }
+
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({ detail: "Request failed" }));
+      const message = error.detail || "Request failed";
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("app:error", { detail: { message } }));
+      }
+      throw new Error(message);
+    }
+
+    const data = await res.json();
+
+    if (isGet && !cfg.skipCache) {
+      this.cache.set(cacheKey, {
+        data,
+        expiresAt: Date.now() + (cfg.cacheTtlMs ?? 20_000),
+      });
+    }
+
+    // Mutation invalidation (simple + safe)
+    if (!isGet) {
+      this.clearCache();
+    }
+
+    return data;
+  }
+
+  // Auth
+  async register(email: string, username: string, password: string) {
+    const data = await this.request("/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ email, username, password }),
+    });
+    this.setToken(data.access_token);
+    return data;
+  }
+
+  async login(email: string, password: string) {
+    const data = await this.request("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    });
+    this.setToken(data.access_token);
+    return data;
+  }
+
+  // User
+  async getMe() {
+    return this.request("/users/me", {}, { cacheTtlMs: 60_000 });
+  }
+
+  // Spotify
+  async spotifyConnect() {
+    return this.request("/spotify/connect", {}, { skipCache: true });
+  }
+
+  async spotifySearch(q: string, type = "track", limit = 10) {
+    return this.request(`/spotify/search?q=${encodeURIComponent(q)}&type=${type}&limit=${limit}`, {}, { cacheTtlMs: 10_000 });
+  }
+
+  async spotifyTrack(spotifyId: string) {
+    return this.request(`/spotify/track/${spotifyId}`, {}, { skipCache: true });
+  }
+
+  // Stats
+  async topArtists(timeRange = "medium_term", limit = 20) {
+    return this.request(`/stats/spotify/top-artists?time_range=${timeRange}&limit=${limit}`, {}, { cacheTtlMs: 60_000 });
+  }
+
+  async topTracks(timeRange = "medium_term", limit = 20) {
+    return this.request(`/stats/spotify/top-tracks?time_range=${timeRange}&limit=${limit}`, {}, { cacheTtlMs: 60_000 });
+  }
+
+  async recentlyPlayed(limit = 50) {
+    return this.request(`/stats/spotify/recently-played?limit=${limit}`, {}, { cacheTtlMs: 20_000 });
+  }
+
+  async genreProgression() {
+    return this.request("/stats/spotify/genre-progression", {}, { cacheTtlMs: 60_000 });
+  }
+
+  async tasteProfile() {
+    return this.request("/stats/combined/taste-profile", {}, { cacheTtlMs: 60_000 });
+  }
+
+  async combinedOverview() {
+    return this.request("/stats/combined/overview", {}, { cacheTtlMs: 30_000 });
+  }
+
+  // Analysis
+  async deepAnalysis(trackId: number) {
+    return this.request(`/analysis/track/${trackId}/deep`, {}, { skipCache: true });
+  }
+
+  async compareTracksAdvanced(idA: number, idB: number) {
+    return this.request(`/analysis/compare/${idA}/${idB}`, {}, { skipCache: true });
+  }
+
+  // Recommendations
+  async underground(seedTrackId?: number, maxPopularity = 30, limit = 20) {
+    const params = new URLSearchParams({ max_popularity: String(maxPopularity), limit: String(limit) });
+    if (seedTrackId) params.set("seed_track_id", String(seedTrackId));
+    return this.request(`/recommendations/underground?${params}`, {}, { skipCache: true });
+  }
+
+  // Ask Music
+  async askMusic(query: string) {
+    return this.request(`/ask?q=${encodeURIComponent(query)}`, {}, { skipCache: true });
+  }
+
+  // Leaderboard
+  async leaderboardFilters() {
+    return this.request("/leaderboard/filters", {}, { cacheTtlMs: 60_000 });
+  }
+  async leaderboardTopArtists(params: Record<string, string> = {}) {
+    const qs = new URLSearchParams(params).toString();
+    return this.request(`/leaderboard/top-artists?${qs}`, {}, { cacheTtlMs: 30_000 });
+  }
+  async leaderboardTopTracks(params: Record<string, string> = {}) {
+    const qs = new URLSearchParams(params).toString();
+    return this.request(`/leaderboard/top-tracks?${qs}`, {}, { cacheTtlMs: 30_000 });
+  }
+  async discoverUploads(params: Record<string, string> = {}) {
+    const qs = new URLSearchParams(params).toString();
+    return this.request(`/leaderboard/discover?${qs}`, {}, { cacheTtlMs: 20_000 });
+  }
+
+  // Artist Studio
+  async artistTracks() {
+    return this.request("/artist-studio/tracks", {}, { cacheTtlMs: 20_000 });
+  }
+
+  async artistTrackDetail(uploadId: number) {
+    return this.request(`/artist-studio/tracks/${uploadId}`, {}, { cacheTtlMs: 20_000 });
+  }
+
+  async artistSoundIdentity() {
+    return this.request("/artist-studio/sound-identity", {}, { cacheTtlMs: 30_000 });
+  }
+
+  async artistPerformance() {
+    return this.request("/artist-studio/performance", {}, { cacheTtlMs: 30_000 });
+  }
+
+  async uploadTrack(file: File, metadata: { title?: string; artist?: string; genre?: string; release_date?: string; user_id: number }) {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("user_id", String(metadata.user_id));
+    if (metadata.title) formData.append("title", metadata.title);
+    if (metadata.artist) formData.append("artist", metadata.artist);
+    if (metadata.genre) formData.append("genre", metadata.genre);
+    if (metadata.release_date) formData.append("release_date", metadata.release_date);
+
+    const token = this.getToken();
+    const headers: Record<string, string> = {};
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+
+    const res = await fetch(`${API_BASE}/uploads/`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({ detail: "Upload failed" }));
+      throw new Error(error.detail || "Upload failed");
+    }
+    this.clearCache();
+    return res.json();
+  }
+
+  // Profiles
+  async getMyProfile() {
+    return this.request("/profiles/me", {}, { cacheTtlMs: 20_000 });
+  }
+  async updateProfile(updates: Record<string, any>) {
+    return this.request("/profiles/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updates),
+    });
+  }
+  async uploadProfilePicture(file: File) {
+    const formData = new FormData();
+    formData.append("file", file);
+    const token = this.getToken();
+    const headers: Record<string, string> = {};
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+    const res = await fetch(`${API_BASE}/profiles/me/picture`, { method: "POST", headers, body: formData });
+    if (!res.ok) throw new Error("Upload failed");
+    this.clearCache();
+    return res.json();
+  }
+  async getUserProfile(username: string) {
+    return this.request(`/profiles/user/${username}`, {}, { cacheTtlMs: 15_000 });
+  }
+  async searchProfiles(q: string, artistsOnly = false) {
+    return this.request(`/profiles/search?q=${encodeURIComponent(q)}&artists_only=${artistsOnly}`, {}, { cacheTtlMs: 10_000 });
+  }
+  async followUser(userId: number) {
+    return this.request(`/profiles/follow/${userId}`, { method: "POST" });
+  }
+  async unfollowUser(userId: number) {
+    return this.request(`/profiles/follow/${userId}`, { method: "DELETE" });
+  }
+  async getUserFollowers(username: string) {
+    return this.request(`/profiles/user/${username}/followers`, {}, { cacheTtlMs: 15_000 });
+  }
+  async getUserFollowing(username: string) {
+    return this.request(`/profiles/user/${username}/following`, {}, { cacheTtlMs: 15_000 });
+  }
+  async recordStream(uploadId: number, durationListened: number) {
+    return this.request("/profiles/stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ upload_id: uploadId, duration_listened: durationListened }),
+    });
+  }
+  async getStreamStats(username: string) {
+    return this.request(`/profiles/user/${username}/streams`, {}, { cacheTtlMs: 20_000 });
+  }
+
+  // Integrations
+  async integrationsStatus() {
+    return this.request("/integrations/status", {}, { cacheTtlMs: 10000, skipCache: true });
+  }
+  async integrationConnect(provider: string) {
+    return this.request(`/integrations/${provider}/connect`, {}, { skipCache: true });
+  }
+  async integrationSync(provider: string) {
+    return this.request(`/integrations/${provider}/sync`, { method: "POST" }, { skipCache: true });
+  }
+  // Deezer
+  async deezerSearch(q: string, type = "track", limit = 20) {
+    return this.request(`/deezer/search?q=${encodeURIComponent(q)}&type=${type}&limit=${limit}`, {}, { cacheTtlMs: 20_000 });
+  }
+  async deezerCharts(limit = 20) {
+    return this.request(`/deezer/charts?limit=${limit}`, {}, { cacheTtlMs: 30_000 });
+  }
+  async deezerChartArtists(limit = 20) {
+    return this.request(`/deezer/charts/artists?limit=${limit}`, {}, { cacheTtlMs: 30_000 });
+  }
+  async deezerGenres() {
+    return this.request("/deezer/genres", {}, { cacheTtlMs: 60_000 });
+  }
+  async deezerGenreTracks(genreId: number) {
+    return this.request(`/deezer/genre/${genreId}/tracks`, {}, { cacheTtlMs: 30_000 });
+  }
+  async deezerArtist(artistId: number) {
+    return this.request(`/deezer/artist/${artistId}`, {}, { cacheTtlMs: 30_000 });
+  }
+  async deezerArtistTop(artistId: number, limit = 10) {
+    return this.request(`/deezer/artist/${artistId}/top?limit=${limit}`, {}, { cacheTtlMs: 30_000 });
+  }
+  async deezerArtistRelated(artistId: number, limit = 20) {
+    return this.request(`/deezer/artist/${artistId}/related?limit=${limit}`, {}, { cacheTtlMs: 30_000 });
+  }
+  async deezerTrack(trackId: number) {
+    return this.request(`/deezer/track/${trackId}`, {}, { cacheTtlMs: 30_000 });
+  }
+
+  // Onboarding
+  async getGoals() {
+    return this.request("/onboarding/goals", {}, { cacheTtlMs: 120_000 });
+  }
+
+  async getGenreTree() {
+    return this.request("/onboarding/genres", {}, { cacheTtlMs: 120_000 });
+  }
+}
+
+export const api = new ApiClient();
+
