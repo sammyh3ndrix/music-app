@@ -8,3 +8,5 @@ soundfile
 aiofiles
 httpx
 python-dotenv
+
+requests-oauthlib
