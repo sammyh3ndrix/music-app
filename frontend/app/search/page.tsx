@@ -600,8 +600,8 @@ function SearchPageInner() {
 
                 {/* Search Section */}
         <div className="px-4 md:px-6 py-6">
-          <div className="max-w-[1500px] mx-auto flex gap-6 items-start justify-center">
-            <aside className="hidden lg:block w-[280px] sticky top-6 rounded-2xl p-4" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.08)" }}>
+          <div className="max-w-[1500px] mx-auto relative">
+            <aside className="hidden lg:block w-[260px] fixed left-6 top-[132px] rounded-2xl p-4" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.08)" }}>
               <p className="text-xs uppercase tracking-widest mb-3" style={{ color: "rgba(255,255,255,0.55)" }}>Browse</p>
               <div className="space-y-2 mb-5">
                 {[{label:"Home",href:"/"},{label:"Search",href:"/search"},{label:"Compare",href:"/compare"},{label:"Underground",href:"/underground"},{label:"Stats",href:"/stats"}].map((item) => (
@@ -1312,6 +1312,7 @@ export default function SearchPage() {
     </Suspense>
   );
 }
+
 
 
 
