@@ -336,7 +336,7 @@ export default function Home() {
             )}
 
 
-            <section className="animate-fade-up delay-5 mt-10 w-full max-w-5xl rounded-3xl p-6 text-left" style={{ background: "linear-gradient(180deg, rgba(18,24,36,0.78), rgba(12,14,18,0.8))", border: "1px solid rgba(148,163,184,0.25)", boxShadow: "0 20px 60px rgba(0,0,0,0.35), 0 0 36px rgba(148,163,184,0.10)" }}>
+            <section className="animate-fade-up delay-5 mt-10 w-full max-w-4xl rounded-3xl p-5 text-left" style={{ background: "linear-gradient(180deg, rgba(18,24,36,0.78), rgba(12,14,18,0.8))", border: "1px solid rgba(255,255,255,0.12)", boxShadow: "0 20px 60px rgba(0,0,0,0.35), 0 0 36px rgba(148,163,184,0.10)" }}>
               <div className="flex items-center justify-between mb-5">
                 <p className="text-[11px] font-bold tracking-[0.28em] uppercase" style={{ color: "rgba(226,232,240,0.9)" }}>Daily Picks</p>
                 <span className="text-xs px-3 py-1 rounded-full" style={{ color: "rgba(255,255,255,0.65)", border: "1px solid rgba(255,255,255,0.16)", background: "rgba(255,255,255,0.04)" }}>Updated daily</span>
@@ -380,7 +380,7 @@ export default function Home() {
                           </div>
                           <div className="flex gap-2">
                             <Link href={`/search?q=${encodeURIComponent(`preview ${pick.track} by ${pick.artist}`)}`} className="text-[11px] px-2.5 py-1.5 rounded-lg" style={{ background: "rgba(255,255,255,0.08)" }}>Play Preview</Link>
-                            <Link href={`/search?q=${encodeURIComponent(`who sounds like ${pick.artist}`)}`} className="text-[11px] px-2.5 py-1.5 rounded-lg" style={{ background: "rgba(168,85,247,0.18)", color: "#e9d5ff" }}>Explore Artist</Link>
+                            <Link href={`/search?q=${encodeURIComponent(`who sounds like ${pick.artist}`)}`} className="text-[11px] px-2.5 py-1.5 rounded-lg" style={{ background: "rgba(148,163,184,0.16)", color: "rgba(226,232,240,0.95)", border: "1px solid rgba(148,163,184,0.35)" }}>Explore Artist</Link>
                           </div>
                         </article>
                       ))}
@@ -409,6 +409,7 @@ export default function Home() {
     </>
   );
 }
+
 
 
 
