@@ -68,6 +68,8 @@ class CatalogResponse(BaseModel):
 class PlaylistCreate(BaseModel):
     name: str
     description: Optional[str] = None
+    cover_image: Optional[str] = None
+    is_public: bool = False
 
 
 class PlaylistResponse(BaseModel):
@@ -75,6 +77,8 @@ class PlaylistResponse(BaseModel):
     catalog_id: int
     name: str
     description: Optional[str] = None
+    cover_image: Optional[str] = None
+    is_public: bool = False
     created_at: datetime
 
     class Config:
@@ -115,8 +119,17 @@ class UploadResponse(BaseModel):
     file_size: Optional[int] = None
     title: Optional[str] = None
     artist: Optional[str] = None
+    genre: Optional[str] = None
+    release_date: Optional[str] = None
     duration_sec: Optional[float] = None
     features: Optional[dict] = None
+    mood: Optional[str] = None
+    has_808: Optional[bool] = None
+    sentiment: Optional[str] = None
+    play_count: Optional[int] = 0
+    like_count: Optional[int] = 0
+    engagement_score: Optional[float] = 0.0
+    artwork_url: Optional[str] = None
     status: str
     created_at: datetime
 

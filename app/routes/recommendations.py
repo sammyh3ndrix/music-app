@@ -275,69 +275,267 @@ def for_you_recommendations(
 
 @router.get("/underground")
 def discover_underground(
-    seed_track_id: int = Query(None, description="Optional seed track to find similar underground artists"),
+    seed_track_id: int = Query(None, description="Seed track to find similar underground artists"),
     max_popularity: int = Query(30, ge=0, le=100, description="Max popularity score (lower = more underground)"),
-    limit: int = Query(20, ge=1, le=50),
+    limit: int = Query(10, ge=1, le=50),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """
-    Discover underground artists with similar sound.
-    Finds tracks with low popularity that sound like your seed track or liked tracks.
+    Discover underground tracks similar to a seed track.
+    Uses style-based artist discovery → top tracks pipeline.
     """
-    if seed_track_id:
-        seed = db.query(Track).filter(Track.id == seed_track_id).first()
-        if not seed or not seed.features:
-            raise HTTPException(status_code=400, detail="Seed track not found or has no features")
-        seed_features = seed.features
-        seed_label = f"{seed.title} by {seed.artist}"
-    else:
-        # Use taste profile from likes
-        likes = db.query(Like).filter(Like.user_id == user.id, Like.track_id.isnot(None)).all()
-        if not likes:
-            raise HTTPException(status_code=400, detail="Provide a seed track or like some tracks first")
+    import httpx
 
-        liked_tracks = db.query(Track).filter(
-            Track.id.in_([l.track_id for l in likes]),
-            Track.features.isnot(None)
-        ).all()
+    if not seed_track_id:
+        raise HTTPException(status_code=400, detail="Please select a seed track")
 
-        if not liked_tracks:
-            raise HTTPException(status_code=400, detail="No liked tracks with features")
+    seed = db.query(Track).filter(Track.id == seed_track_id).first()
+    if not seed:
+        raise HTTPException(status_code=400, detail="Seed track not found")
 
-        # Build taste profile
-        seed_features = {}
-        for key in ["bpm", "energy", "danceability", "valence", "brightness"]:
-            vals = [float(t.features.get(key, 0)) for t in liked_tracks if t.features and key in t.features]
-            if vals:
-                seed_features[key] = sum(vals) / len(vals)
-        seed_label = f"your taste ({len(liked_tracks)} liked tracks)"
+    seed_label = f"{seed.title} by {seed.artist}"
 
-    # Find underground tracks
-    underground = db.query(Track).filter(
+    if not user.spotify_access_token:
+        raise HTTPException(status_code=400, detail="Please link your Spotify account first")
+
+    # Refresh token if needed
+    from app.routes.spotify import refresh_spotify_token
+    headers = {"Authorization": f"Bearer {user.spotify_access_token}"}
+    test = httpx.get("https://api.spotify.com/v1/me", headers=headers, timeout=5)
+    if test.status_code == 401:
+        if not refresh_spotify_token(user, db):
+            raise HTTPException(status_code=400, detail="Spotify token expired. Please re-authenticate.")
+        headers = {"Authorization": f"Bearer {user.spotify_access_token}"}
+
+    # Step 1: Get seed artist info
+    seed_artist_name = seed.artist.split(",")[0].strip() if seed.artist else ""
+    seed_artist_id = None
+    seed_genres = []
+    seed_artist_pop = 50
+
+    if seed.provider == "spotify" and seed.provider_id:
+        track_resp = httpx.get(f"https://api.spotify.com/v1/tracks/{seed.provider_id}", headers=headers, timeout=10)
+        if track_resp.status_code == 200:
+            td = track_resp.json()
+            if td.get("artists"):
+                seed_artist_id = td["artists"][0]["id"]
+                artist_resp = httpx.get(f"https://api.spotify.com/v1/artists/{seed_artist_id}", headers=headers, timeout=10)
+                if artist_resp.status_code == 200:
+                    ad = artist_resp.json()
+                    seed_genres = ad.get("genres", [])
+                    seed_artist_pop = ad.get("popularity", 50)
+
+    # Step 2: Build style queries
+    # Known style mappings for popular artists with no/few Spotify genres
+    STYLE_MAP = {
+        "don toliver": ["trap soul", "melodic trap", "houston rap", "psychedelic trap"],
+        "lil uzi vert": ["melodic rap", "rage rap", "plugg", "hyperpop rap"],
+        "travis scott": ["psychedelic trap", "dark trap", "houston rap", "ambient trap"],
+        "playboi carti": ["rage rap", "plugg", "experimental hip hop", "opium rap"],
+        "drake": ["toronto rap", "r&b rap", "melodic rap", "afrobeats fusion"],
+        "the weeknd": ["dark r&b", "alternative r&b", "synth pop", "new wave"],
+        "future": ["trap", "atlanta trap", "dirty south", "melodic trap"],
+        "young thug": ["melodic trap", "atlanta rap", "experimental trap"],
+        "destroy lonely": ["rage rap", "opium rap", "underground trap", "plugg"],
+        "sofaygo": ["rage rap", "hyperpop rap", "melodic rap", "plugg"],
+        "frank ocean": ["alternative r&b", "neo soul", "art pop", "experimental r&b"],
+        "rod wave": ["emo rap", "melodic rap", "soul trap", "pain music"],
+        "a$ap rocky": ["cloud rap", "east coast hip hop", "psychedelic rap", "fashion rap"],
+        "kendrick lamar": ["conscious hip hop", "west coast hip hop", "jazz rap"],
+        "21 savage": ["atlanta trap", "dark trap", "street rap"],
+        "metro boomin": ["dark trap", "atlanta production", "trap"],
+        "lil baby": ["atlanta rap", "trap", "melodic trap", "street rap"],
+        "gunna": ["melodic trap", "drip rap", "atlanta rap"],
+        "tyler, the creator": ["alternative hip hop", "neo soul", "jazz rap", "art rap"],
+        "sza": ["alternative r&b", "neo soul", "indie r&b"],
+        "steve lacy": ["indie r&b", "bedroom pop", "funk", "psychedelic soul"],
+        "daniel caesar": ["alternative r&b", "neo soul", "gospel r&b"],
+        "yeat": ["rage rap", "pluggnb", "hyperpop rap", "experimental trap"],
+        "ken carson": ["rage rap", "opium rap", "underground trap"],
+        "summer walker": ["r&b", "dark r&b", "soul", "trap soul"],
+        "bryson tiller": ["trap soul", "r&b", "melodic rap"],
+        "partynextdoor": ["dark r&b", "toronto r&b", "moody r&b"],
+        "juice wrld": ["emo rap", "melodic rap", "sad rap", "pop rap"],
+        "xxxtentacion": ["emo rap", "lo-fi rap", "screamo rap"],
+        "nba youngboy": ["louisiana rap", "street rap", "melodic rap", "pain music"],
+        "lil durk": ["chicago drill", "melodic rap", "street rap"],
+        "polo g": ["chicago rap", "melodic rap", "piano rap"],
+    }
+
+    style_queries = list(seed_genres)
+    artist_lower = seed_artist_name.lower()
+    if artist_lower in STYLE_MAP:
+        style_queries.extend(STYLE_MAP[artist_lower])
+
+    if not style_queries:
+        # Fallback: derive from common hip-hop/r&b terms
+        style_queries = ["melodic rap", "underground hip hop", "trap", "alternative r&b"]
+
+    # Deduplicate
+    style_queries = list(dict.fromkeys(style_queries))
+    print(f"[UNDERGROUND] Seed: {seed_label} | Styles: {style_queries[:6]}")
+
+    # Step 3: Find underground artists by searching each style
+    found_artists = {}
+    for style in style_queries[:6]:
+        resp = httpx.get("https://api.spotify.com/v1/search", headers=headers, params={
+            "q": style, "type": "artist", "limit": 20,
+        }, timeout=10)
+        if resp.status_code == 200:
+            for a in resp.json().get("artists", {}).get("items", []):
+                if a["popularity"] <= max_popularity and a["id"] != seed_artist_id:
+                    if a["id"] not in found_artists:
+                        found_artists[a["id"]] = {
+                            "data": a,
+                            "matched_style": style,
+                            "genres": set(a.get("genres", [])),
+                        }
+
+    print(f"[UNDERGROUND] Found {len(found_artists)} underground artists")
+
+    # Step 4: Get top tracks from found artists
+    seen_track_ids = set()
+    if seed.provider_id:
+        seen_track_ids.add(seed.provider_id)
+
+    candidates = []
+    for artist_info in sorted(found_artists.values(), key=lambda x: x["data"]["popularity"], reverse=True)[:20]:
+        a = artist_info["data"]
+        resp = httpx.get(f"https://api.spotify.com/v1/artists/{a['id']}/top-tracks", headers=headers, timeout=10)
+        if resp.status_code == 200:
+            for t in resp.json().get("tracks", []):
+                tid = t.get("id")
+                if not tid or tid in seen_track_ids:
+                    continue
+                if t.get("popularity", 50) > max_popularity:
+                    continue
+                seen_track_ids.add(tid)
+                candidates.append({
+                    "track_data": t,
+                    "source_artist": a,
+                    "matched_style": artist_info["matched_style"],
+                    "artist_genres": artist_info["genres"],
+                })
+
+    print(f"[UNDERGROUND] Collected {len(candidates)} candidate tracks")
+
+    # Pull cached audio features from local DB for candidate spotify tracks (if available)
+    candidate_provider_ids = [c["track_data"].get("id") for c in candidates if c["track_data"].get("id")]
+    feature_rows = db.query(Track).filter(
+        Track.provider == "spotify",
+        Track.provider_id.in_(candidate_provider_ids),
         Track.features.isnot(None),
-        (Track.popularity <= max_popularity) | (Track.popularity.is_(None))
     ).all()
 
+    features_by_provider_id = {}
+    for fr in feature_rows:
+        feats = fr.features
+        if isinstance(feats, str):
+            try:
+                import json as _json
+                feats = _json.loads(feats)
+            except Exception:
+                feats = None
+        if isinstance(feats, dict):
+            features_by_provider_id[fr.provider_id] = feats
+
+    # Step 5: Score candidates
+    seed_genre_set = set(style_queries)  # Use style queries as our "genre" reference
+    seed_genre_words = set()
+    for g in style_queries:
+        seed_genre_words.update(g.lower().split())
+    seed_genre_words -= {"music", "new", "contemporary", "modern"}
+
     results = []
-    for track in underground:
-        sim_score = compute_similarity(seed_features, track.features)
-        reasons = explain_similarity(seed_features, track.features)
+    for cand in candidates:
+        t = cand["track_data"]
+        pop = t.get("popularity", 50)
+        source_artist = cand["source_artist"]
+        matched_style = cand["matched_style"]
+        artist_genres = cand["artist_genres"]
+
+        score = 0.0
+        reasons = []
+
+        # Style match bonus (up to 35 points)
+        # Track was found via an artist who matched a style query
+        score += 30
+        reasons.append(f"Style: {matched_style}")
+
+        # Genre overlap with seed styles (up to 25 points)
+        genre_overlap = seed_genre_set & artist_genres
+        if genre_overlap:
+            score += min(25, len(genre_overlap) * 10)
+        else:
+            # Fuzzy: check word overlap
+            track_genre_words = set()
+            for g in artist_genres:
+                track_genre_words.update(g.lower().split())
+            word_overlap = seed_genre_words & track_genre_words
+            if word_overlap:
+                score += min(15, len(word_overlap) * 6)
+                reasons.append(f"Related: {', '.join(list(word_overlap)[:2])}")
+
+        # Artist popularity proximity to seed artist (up to 15 points)
+        # Underground artists closer to the seed's level are more relevant
+        art_pop_diff = abs(source_artist["popularity"] - seed_artist_pop)
+        if art_pop_diff < 40:
+            score += max(0, 15 - art_pop_diff * 0.375)
+
+        # Duration similarity (up to 5 points)
+        if t.get("duration_ms") and seed.duration_ms:
+            dur_diff = abs(t["duration_ms"] - seed.duration_ms) / 1000
+            if dur_diff < 45:
+                score += max(0, 5 - dur_diff * 0.11)
+
+        # Underground bonus (up to 10 points)
+        if pop < 5:
+            score += 10
+        elif pop < 15:
+            score += 7
+        elif pop < 25:
+            score += 4
+
+        # Collaboration check: if track features seed artist
+        track_artist_names = set(a.get("name", "").lower() for a in t.get("artists", []))
+        if seed_artist_name.lower() in track_artist_names:
+            score += 15
+            reasons.append("Features seed artist")
+
+        score = round(min(100, score), 1)
+
+        artwork = None
+        if t.get("album", {}).get("images"):
+            artwork = t["album"]["images"][0]["url"]
+
+        feat = features_by_provider_id.get(t.get("id"), {})
+        bpm = feat.get("bpm") or feat.get("tempo")
+        key_val = feat.get("key")
+        energy_val = feat.get("energy")
+
         results.append({
             "track": {
-                "id": track.id,
-                "title": track.title,
-                "artist": track.artist,
-                "popularity": track.popularity,
-                "provider": track.provider,
-                "preview_url": track.preview_url,
+                "id": None,
+                "title": t["name"],
+                "artist": ", ".join(a["name"] for a in t.get("artists", [])),
+                "album": t.get("album", {}).get("name"),
+                "popularity": pop,
+                "provider": "spotify",
+                "provider_id": t["id"],
+                "preview_url": t.get("preview_url"),
+                "artwork_url": artwork,
+                "bpm": bpm,
+                "key": key_val,
+                "energy": energy_val,
             },
-            "similarity_score": sim_score,
+            "similarity_score": score,
             "reasons": reasons,
-            "underground_tag": "💎 Hidden Gem" if (track.popularity or 0) < 15 else "🔥 Rising",
+            "underground_tag": "🕳️ Deep Underground" if pop < 5 else ("💎 Hidden Gem" if pop < 15 else "🔥 Rising"),
         })
 
     results.sort(key=lambda x: x["similarity_score"], reverse=True)
+
     return {
         "based_on": seed_label,
         "max_popularity": max_popularity,

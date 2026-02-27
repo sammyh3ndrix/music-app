@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+﻿from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import User, Catalog, Playlist, PlaylistItem
@@ -47,7 +47,7 @@ def create_playlist(catalog_id: int, req: PlaylistCreate, user: User = Depends(g
     catalog = db.query(Catalog).filter(Catalog.id == catalog_id, Catalog.user_id == user.id).first()
     if not catalog:
         raise HTTPException(status_code=404, detail="Catalog not found")
-    playlist = Playlist(catalog_id=catalog_id, user_id=user.id, name=req.name, description=req.description)
+    playlist = Playlist(catalog_id=catalog_id, user_id=user.id, name=req.name, description=req.description, cover_image=req.cover_image, is_public=req.is_public)
     db.add(playlist)
     db.commit()
     db.refresh(playlist)
@@ -76,3 +76,4 @@ def get_playlist_items(catalog_id: int, playlist_id: int, user: User = Depends(g
     if not playlist:
         raise HTTPException(status_code=404, detail="Playlist not found")
     return db.query(PlaylistItem).filter(PlaylistItem.playlist_id == playlist_id).order_by(PlaylistItem.position).all()
+

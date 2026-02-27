@@ -1,9 +1,26 @@
+﻿# Runtime / local
+.env
+.venv/
+venv/
 __pycache__/
 *.pyc
+
+# Databases
 *.sqlite3
-.env
+music.db
+
+# Frontend build artifacts
+frontend/.next/
+frontend/node_modules/
+frontend/out/
+
+# Local utility/debug scripts
+check_*.py
+create_account.py
+reset_pw.py
+debug*.py
+fix_db.*
+
+# Misc
+*.log
 uploads/
-*.egg-info/
-dist/
-build/
-.venv/

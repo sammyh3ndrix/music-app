@@ -1,25 +1,44 @@
-from dotenv import load_dotenv
+﻿from dotenv import load_dotenv
 load_dotenv()
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from app.database import engine, Base
 import os
+import time
+import uuid
+from collections import defaultdict, deque
+from apscheduler.schedulers.background import BackgroundScheduler
+from app.services.background_jobs import refresh_provider_tokens_job
 from app.routes import (
     auth, users, tracks, uploads, likes, onboarding, spotify,
     catalogs, recommendations, similarity, stats,
     advanced_analysis, voice_search, ask_music, leaderboard,
-    artist_studio, deezer, profiles, audiomack, integrations,
+    artist_studio, deezer, profiles, audiomack, integrations, playlists, chat, integration_health, search_index,
 )
 
-# Create all tables (dev only — use Alembic migrations in prod)
+# Create all tables (dev only â€” use Alembic migrations in prod)
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="Music Platform API",
-    description="Phase 5 — Advanced Analysis, Voice Search, Ask Music AI Search Bar.",
+    description="Phase 5 â€” Advanced Analysis, Voice Search, Ask Music AI Search Bar.",
     version="0.5.0",
 )
+
+
+_scheduler = BackgroundScheduler(timezone="UTC")
+
+@app.on_event("startup")
+def _start_scheduler():
+    if not _scheduler.running:
+        _scheduler.add_job(refresh_provider_tokens_job, "interval", minutes=15, id="refresh_provider_tokens", replace_existing=True)
+        _scheduler.start()
+
+@app.on_event("shutdown")
+def _stop_scheduler():
+    if _scheduler.running:
+        _scheduler.shutdown(wait=False)
 
 
 # Serve uploaded files (avatars, etc.)
@@ -81,6 +100,12 @@ app.include_router(audiomack.router)
 # Integrations
 app.include_router(integrations.router)
 
+# Playlists + Chat
+app.include_router(playlists.router)
+app.include_router(chat.router)
+app.include_router(integration_health.router)
+app.include_router(search_index.router)
+
 
 @app.get("/")
 def root():
@@ -105,7 +130,34 @@ def root():
             "Cross-platform taste profile",
             "Deep track analysis (BPM, key, energy, mood, 808s, timbre)",
             "Advanced side-by-side comparison",
-            "Voice search (audio upload → transcribe → search)",
-            "Ask Music — natural language search bar",
+            "Voice search (audio upload â†’ transcribe â†’ search)",
+            "Ask Music â€” natural language search bar",
         ],
     }
+
+
+# lightweight request-id + rate limit middleware (in-memory)
+_RATE_BUCKETS = defaultdict(deque)
+
+@app.middleware("http")
+async def request_guard(request: Request, call_next):
+    req_id = str(uuid.uuid4())
+    path = request.url.path
+    ip = request.client.host if request.client else "unknown"
+    key = f"{ip}:{path}"
+
+    # stricter limits on sensitive endpoints
+    if path.startswith("/auth") or path.startswith("/chat") or path.startswith("/playlists"):
+        now = time.time()
+        q = _RATE_BUCKETS[key]
+        while q and now - q[0] > 60:
+            q.popleft()
+        if len(q) >= 120:  # 120 req/min per ip+path
+            from fastapi.responses import JSONResponse
+            return JSONResponse(status_code=429, content={"detail": "Rate limit exceeded", "request_id": req_id})
+        q.append(now)
+
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = req_id
+    return response
+

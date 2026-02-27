@@ -1,0 +1,967 @@
+﻿"use client";
+
+import { Suspense, useEffect, useState, useRef, type ReactNode } from "react";
+import { api } from "@/lib/api";
+import Nav from "@/components/Nav";
+import { useRouter, useSearchParams } from "next/navigation";
+
+type CompareMode = "artists" | "genres" | "tracks";
+
+const MODES: { id: CompareMode; label: string; icon: ReactNode }[] = [
+  {
+    id: "artists", label: "Artists",
+    icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>,
+  },
+  {
+    id: "genres", label: "Genres",
+    icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="5.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="15.5" r="2.5"/><path d="M8 17V5l12-2v10"/></svg>,
+  },
+  {
+    id: "tracks", label: "Tracks",
+    icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>,
+  },
+];
+
+const SLOT_COLORS = ["#a855f7", "#3b82f6", "#10b981", "#f59e0b"];
+const SLOT_LABELS = ["A", "B", "C", "D"];
+
+const SUGGESTIONS: Record<CompareMode, [string, string][][]> = {
+  artists: [
+    [["Drake", "Kendrick Lamar"], ["Travis Scott", "Playboi Carti"], ["The Weeknd", "Frank Ocean"], ["Future", "Young Thug"], ["Kanye West", "Jay-Z"], ["Lil Uzi Vert", "Lil Baby"]],
+    [["J. Cole", "Kendrick Lamar"], ["21 Savage", "Metro Boomin"], ["SZA", "Summer Walker"], ["Juice WRLD", "XXXTentacion"], ["Gunna", "Lil Baby"], ["Tyler The Creator", "Frank Ocean"]],
+    [["Eminem", "Jay-Z"], ["Post Malone", "The Weeknd"], ["Doja Cat", "Megan Thee Stallion"], ["A$AP Rocky", "Travis Scott"], ["Yeat", "Ken Carson"], ["Childish Gambino", "Tyler The Creator"]],
+    [["Pop Smoke", "Fivio Foreign"], ["Lil Durk", "Lil Baby"], ["Nicki Minaj", "Cardi B"], ["Bad Bunny", "J Balvin"], ["Chris Brown", "Usher"], ["Mac Miller", "Kid Cudi"]],
+    [["Destroy Lonely", "Yeat"], ["Don Toliver", "SoFaygo"], ["YoungBoy NBA", "Lil Durk"], ["Tory Lanez", "PartyNextDoor"], ["Bryson Tiller", "6LACK"], ["Anderson .Paak", "Bruno Mars"]],
+    [["Rihanna", "BeyoncÃ©"], ["Lil Wayne", "Drake"], ["Nipsey Hussle", "Tupac"], ["Ice Cube", "Dr. Dre"], ["Snoop Dogg", "Wiz Khalifa"], ["Migos", "Rae Sremmurd"]],
+    [["Roddy Ricch", "Polo G"], ["Jack Harlow", "Lil Nas X"], ["Summer Walker", "H.E.R."], ["Daniel Caesar", "Brent Faiyaz"], ["Denzel Curry", "JID"], ["Pusha T", "Freddie Gibbs"]],
+    [["Cardi B", "GloRilla"], ["Central Cee", "Dave"], ["Stormzy", "Skepta"], ["Wizkid", "Burna Boy"], ["Rema", "Ckay"], ["Tems", "Ayra Starr"]],
+    [["Billie Eilish", "Olivia Rodrigo"], ["Harry Styles", "The Weeknd"], ["Dua Lipa", "Doja Cat"], ["Ariana Grande", "SZA"], ["Sabrina Carpenter", "Chappell Roan"], ["Latto", "Ice Spice"]],
+    [["Playboi Carti", "Kanye West"], ["Pharrell", "Timbaland"], ["Dr. Dre", "Kanye West"], ["Andre 3000", "Lauryn Hill"], ["Erykah Badu", "Jill Scott"], ["Bob Marley", "Peter Tosh"]],
+  ],
+  genres: [
+    [["Trap", "Drill"], ["R&B", "Soul"], ["Boom Bap", "Trap"], ["Melodic Rap", "Rage Rap"], ["Lo-Fi", "Ambient"], ["Afrobeats", "Dancehall"]],
+    [["Phonk", "Hyperpop"], ["Jazz", "Blues"], ["Reggaeton", "Afrobeats"], ["Grunge", "Punk"], ["K-Pop", "Pop"], ["Grime", "UK Drill"]],
+    [["Neo Soul", "R&B"], ["House", "Techno"], ["Cloud Rap", "Plugg"], ["Disco", "Funk"], ["Metal", "Punk"], ["Gospel", "Soul"]],
+    [["Brooklyn Drill", "UK Drill"], ["Synthwave", "Vaporwave"], ["Dream Pop", "Shoegaze"], ["Trap", "Phonk"], ["Emo Rap", "Cloud Rap"], ["Latin", "Reggaeton"]],
+    [["Amapiano", "Afrobeats"], ["Jersey Club", "House"], ["Post-Punk", "New Wave"], ["Indie", "Alternative"], ["Classical", "Jazz"], ["Rap", "Boom Bap"]],
+    [["Drill", "Grime"], ["Dancehall", "Reggae"], ["Trap", "Melodic Rap"], ["Blues", "Country"], ["EDM", "House"], ["Funk", "Disco"]],
+    [["Rage Rap", "Phonk"], ["Hyperpop", "EDM"], ["R&B", "Pop"], ["Soul", "Gospel"], ["Rock", "Metal"], ["Hip Hop", "Jazz"]],
+    [["Lo-Fi", "Jazz"], ["Plugg", "Trap"], ["K-Pop", "J-Pop"], ["Reggaeton", "Dancehall"], ["Ambient", "Classical"], ["Punk", "Emo"]],
+    [["Boom Bap", "UK Hip Hop"], ["Afrobeats", "Amapiano"], ["Cloud Rap", "Melodic Rap"], ["Techno", "Trance"], ["Grunge", "Alternative"], ["Neo Soul", "Jazz"]],
+    [["Trap", "Reggaeton"], ["Drill", "Trap"], ["R&B", "Afrobeats"], ["House", "Disco"], ["Shoegaze", "Ambient"], ["Funk", "Soul"]],
+  ],
+  tracks: [
+    [["Sicko Mode", "HUMBLE."], ["XO Tour Llif3", "Blinding Lights"], ["Goosebumps", "Antidote"], ["Passionfruit", "Nights"], ["Mask Off", "March Madness"], ["Money Trees", "Alright"]],
+    [["God's Plan", "DNA."], ["Magnolia", "Shoota"], ["Lucid Dreams", "SAD!"], ["Runaway", "All Of The Lights"], ["Best Friend", "Lifestyle"], ["Praise The Lord", "New Choppa"]],
+    [["One Dance", "Controlla"], ["STAY", "Peaches"], ["Bad Guy", "Blinding Lights"], ["Hotline Bling", "Earned It"], ["HUMBLE.", "Alright"], ["Rockstar", "Congratulations"]],
+    [["Levitating", "Kiss Me More"], ["drivers license", "good 4 u"], ["Montero", "Industry Baby"], ["Save Your Tears", "After Hours"], ["Laugh Now Cry Later", "Wants and Needs"], ["Way 2 Sexy", "Knife Talk"]],
+    [["Sky", "Magnolia"], ["New Tank", "Stop Breathing"], ["Timeless", "FE!N"], ["Popular", "Toxic"], ["Die For You", "Starboy"], ["Come & Go", "Wishing Well"]],
+    [["Swimming Pools", "m.A.A.d city"], ["Power", "Stronger"], ["Nonstop", "Sicko Mode"], ["No Role Modelz", "Love Yourz"], ["Pink + White", "Ivy"], ["Self Control", "Pyramids"]],
+    [["HIGHEST IN THE ROOM", "goosebumps"], ["Lemonade", "Drip Too Hard"], ["Robbery", "Lean Wit Me"], ["Die Lit", "Long Time"], ["4r Da Squaw", "No Stylist"], ["Rich Flex", "Circo Loco"]],
+    [["Heartless", "Blinding Lights"], ["In My Feelings", "Nice For What"], ["Life Is Good", "Low Life"], ["Devastated", "Broccoli"], ["Bad and Boujee", "Stir Fry"], ["Black Beatles", "No Type"]],
+    [["Knife Talk", "Fair Trade"], ["Wait For U", "Love You Better"], ["First Class", "Churchill Downs"], ["Big Energy", "Super Freaky Girl"], ["Creepin'", "Die For You"], ["Snooze", "Kill Bill"]],
+    [["Not Like Us", "Euphoria"], ["Like That", "Family Matters"], ["luther", "tv off"], ["Timeless", "All The Stars"], ["Money Trees", "Backseat Freestyle"], ["Poetic Justice", "Bitch Don't Kill My Vibe"]],
+  ],
+};
+
+const ALL_GENRES = [
+  "Trap", "Drill", "R&B", "Soul", "Boom Bap", "Melodic Rap", "Rage Rap", "Lo-Fi", "Ambient",
+  "Afrobeats", "Dancehall", "Rap", "Hip Hop", "Jazz", "Pop", "Rock", "Country", "EDM", "House",
+  "Techno", "Reggae", "Funk", "Gospel", "Blues", "Metal", "Punk", "Indie", "Alternative",
+  "Classical", "Latin", "K-Pop", "Reggaeton", "Grunge", "Emo", "Phonk", "Hyperpop", "Cloud Rap",
+  "Neo Soul", "Grime", "UK Drill", "Brooklyn Drill", "Plugg", "Jersey Club", "Amapiano",
+  "Synthwave", "Vaporwave", "Shoegaze", "Dream Pop", "Post-Punk", "New Wave", "Disco",
+];
+
+/* â”€â”€ Autocomplete Input â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+
+interface Suggestion { id: string; name: string; image?: string; sub?: string; }
+
+function AutoInput({ value, onChange, placeholder, color, label, onSelect, mode, onRemove, canRemove }: {
+  value: string; onChange: (v: string) => void; placeholder: string;
+  color: string; label: string; onSelect: (name: string) => void; mode: CompareMode;
+  onRemove?: () => void; canRemove?: boolean;
+}) {
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const debounceRef = useRef<any>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (!value.trim() || value.length < 2) { setSuggestions([]); return; }
+    debounceRef.current = setTimeout(async () => {
+      try {
+        if (mode === "genres") {
+          const filtered = ALL_GENRES.filter(g => g.toLowerCase().includes(value.toLowerCase())).slice(0, 6);
+          setSuggestions(filtered.map(g => ({ id: g, name: g, sub: "Genre" })));
+          setShowSuggestions(true);
+        } else {
+          const type = mode === "artists" ? "artist" : "track";
+          const data = await api.spotifySearch(value, type, 6);
+          const items = type === "artist" ? data?.artists?.items : data?.tracks?.items;
+          setSuggestions((items || []).map((item: any) => ({
+            id: item.id, name: item.name,
+            image: item.images?.[2]?.url || item.album?.images?.[2]?.url,
+            sub: type === "artist"
+              ? (item.genres?.slice(0, 2).join(", ") || `${((item.followers?.total || 0) / 1000).toFixed(0)}K followers`)
+              : item.artists?.[0]?.name,
+          })));
+          setShowSuggestions(true);
+        }
+      } catch { setSuggestions([]); }
+    }, 300);
+    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
+  }, [value, mode]);
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) setShowSuggestions(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, []);
+
+  return (
+    <div className="flex-1 min-w-0" ref={containerRef}>
+      <div className="flex items-center justify-between mb-2">
+        <label className="text-[11px] font-bold uppercase tracking-widest" style={{ color }}>{label}</label>
+        {canRemove && onRemove && (
+          <button onClick={onRemove} className="text-[10px] px-2 py-0.5 rounded-md transition hover:bg-white/10" style={{ color: "var(--text-dim)" }}>âœ• Remove</button>
+        )}
+      </div>
+      <div className="relative">
+        <input
+          type="text" value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
+          placeholder={placeholder}
+          className="w-full px-6 py-5 rounded-2xl text-lg focus:outline-none transition-all duration-200"
+          style={{ background: "rgba(18,18,22,0.95)", border: `1px solid var(--card-border)`, color: "var(--fg)" }}
+          onFocusCapture={(e) => (e.target.style.borderColor = color)}
+          onBlur={(e) => setTimeout(() => (e.target.style.borderColor = "var(--card-border)"), 200)}
+        />
+        {showSuggestions && suggestions.length > 0 && (
+          <div className="absolute top-full left-0 right-0 mt-1 rounded-lg overflow-hidden z-50" style={{
+            background: "rgba(18,18,22,0.98)", border: "1px solid var(--card-border)", boxShadow: "0 8px 30px rgba(0,0,0,0.5)",
+          }}>
+            {suggestions.map((s) => (
+              <button key={s.id} onClick={() => { onSelect(s.name); onChange(s.name); setShowSuggestions(false); }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 text-left transition-all duration-150 hover:bg-white/[0.05]">
+                {s.image ? <img src={s.image} alt="" className="w-7 h-7 rounded-full object-cover" /> : (
+                  <div className="w-7 h-7 rounded-full flex items-center justify-center" style={{ background: "rgba(255,255,255,0.05)" }}>
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="12" r="10"/></svg>
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="text-xs font-medium truncate">{s.name}</p>
+                  {s.sub && <p className="text-[10px] truncate" style={{ color: "var(--text-dim)" }}>{s.sub}</p>}
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* â”€â”€ Skeleton Loader â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+
+function ComparisonSkeleton({ cols }: { cols: number }) {
+  return (
+    <div className="space-y-4 animate-pulse">
+      <div className="h-10 rounded-xl" style={{ background: "rgba(255,255,255,0.03)" }} />
+      <div className="gap-4" style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
+        {Array.from({ length: cols }).map((_, i) => (
+          <div key={i} className="rounded-xl" style={{ background: "rgba(255,255,255,0.03)", height: "140px" }} />
+        ))}
+      </div>
+      <div className="h-28 rounded-xl" style={{ background: "rgba(255,255,255,0.03)" }} />
+      <div className="h-28 rounded-xl" style={{ background: "rgba(255,255,255,0.03)" }} />
+      <div className="h-24 rounded-xl" style={{ background: "rgba(255,255,255,0.03)" }} />
+    </div>
+  );
+}
+
+/* â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+
+const confidenceColor = (c: number) => c >= 80 ? "#22c55e" : c >= 60 ? "#f59e0b" : "#ef4444";
+const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const formatFollowers = (n: number) => n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : `${(n / 1_000).toFixed(0)}K`;
+const formatDuration = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")}`;
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+const moodLabel = (v: number) => v > 0.6 ? "Euphoric" : v > 0.4 ? "Neutral" : v > 0.2 ? "Melancholic" : "Dark";
+const energyLabel = (v: number) => v > 0.7 ? "Explosive" : v > 0.4 ? "Moderate" : "Chill";
+
+
+const summarizeInsight = (answer: string) => {
+  if (!answer) return [] as string[];
+  return answer
+    .split("\n")
+    .map((line) => line.replace(/^[-•?\s]+/, "").trim())
+    .filter((line) => line && !line.startsWith("??") && !line.startsWith("??") && !line.startsWith("?") && !line.startsWith("??") && !line.startsWith("??") && !line.startsWith("??") && !line.startsWith("?"))
+    .slice(0, 3);
+};
+const parseSections = (text: string) => {
+  const sections: Record<string, string> = {};
+  const lines = text.split("\n");
+  let currentKey = "";
+  let currentLines: string[] = [];
+  const HEADER_MAP: [string, string][] = [
+    ["ðŸŽ¤ ", "__entity__"], ["ðŸŽµ ", "__entity__"], ["ðŸŽ§ ", "__entity__"],
+    ["âš¡ KEY DIFFERENCES", "differences"], ["ðŸ¤ SIMILARITIES", "similarities"],
+    ["ðŸŒ IMPACT", "impact"], ["ðŸ‘‘ PIONEERS", "pioneers"],
+  ];
+  for (const line of lines) {
+    let matched = false;
+    for (const [prefix, key] of HEADER_MAP) {
+      if (line.startsWith(prefix)) {
+        if (currentKey) sections[currentKey] = currentLines.join("\n").trim();
+        currentKey = key === "__entity__" ? line.trim() : key;
+        currentLines = []; matched = true; break;
+      }
+    }
+    if (!matched && !line.startsWith("â”")) currentLines.push(line);
+  }
+  if (currentKey) sections[currentKey] = currentLines.join("\n").trim();
+  return sections;
+};
+
+function buildGenreItems(profile: any, sectionKey: string): { label: string; value: string }[] {
+  if (!profile) return [];
+  const name = titleCase(profile.name || "");
+  switch (sectionKey) {
+    case "context": return [
+      { label: "Era", value: profile.era || "Modern" },
+      { label: "Origin", value: profile.origin || "Global" },
+      { label: "Roots", value: (profile.roots || []).join(", ") || "Various influences" },
+    ];
+    case "sound_dna": return [
+      { label: "BPM", value: profile.bpm_range || "Varies" },
+      { label: "Characteristics", value: profile.characteristics || "Distinctive production style" },
+    ];
+    case "identification": return [
+      { label: "Listen for", value: `${name}-style rhythmic pocket and production signature` },
+      { label: "Key signal", value: "Groove placement + arrangement pacing" },
+    ];
+    case "references": return [
+      { label: "Artists", value: (profile.associated_artists || profile.pioneers || []).slice(0, 5).join(", ") || "N/A" },
+    ];
+    case "use_cases": return [
+      { label: "Best for", value: "Distinctive listening contexts" },
+    ];
+    default: return [];
+  }
+}
+
+/* â”€â”€ Main Component â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+
+function ComparePageInner() {
+  const [mode, setMode] = useState<CompareMode>("artists");
+  const [inputs, setInputs] = useState<string[]>(["", ""]);
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<any>(null);
+  const [allProfiles, setAllProfiles] = useState<any[]>([]);
+  const [error, setError] = useState("");
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
+  const [copied, setCopied] = useState(false);
+  const [suggestionWindowStart, setSuggestionWindowStart] = useState(0);
+  const [currentSuggestions, setCurrentSuggestions] = useState<[string, string][]>([]);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const showResults = !!result && !loading;
+  const filledInputs = inputs.filter(i => i.trim());
+  const canCompare = filledInputs.length >= 2;
+  const currentMode = MODES.find(m => m.id === mode)!;
+  const suggestionPool = (SUGGESTIONS[mode] || []).flat();
+  const visibleSuggestionCount = 6;
+
+  useEffect(() => { if (!api.getToken()) router.push("/login?redirect=/compare"); }, []);
+
+  // Prefill from query params: /compare?mode=tracks&a=Song&b=Artist
+  useEffect(() => {
+    const a = searchParams.get("a") || "";
+    const b = searchParams.get("b") || "";
+    const m = (searchParams.get("mode") || "").toLowerCase();
+
+    if (m === "artists" || m === "genres" || m === "tracks") {
+      setMode(m as CompareMode);
+    }
+
+    if (a || b) {
+      const next = ["", ""];
+      if (a) next[0] = a;
+      if (b) next[1] = b;
+      setInputs(next);
+    }
+  }, [searchParams]);
+
+  // Initialize visible suggestions per mode
+  useEffect(() => {
+    const len = suggestionPool.length;
+    if (!len) {
+      setCurrentSuggestions([]);
+      setSuggestionWindowStart(0);
+      return;
+    }
+    const initial = Array.from({ length: Math.min(visibleSuggestionCount, len) }, (_, i) => suggestionPool[i % len]);
+    setCurrentSuggestions(initial as [string, string][]);
+    setSuggestionWindowStart(0);
+  }, [mode]);
+
+  // Rotate suggestions every 8s â€” all cards switch at the same time
+  useEffect(() => {
+    const len = suggestionPool.length;
+    if (!len || currentSuggestions.length === 0) return;
+
+    const interval = setInterval(() => {
+      const nextStart = (suggestionWindowStart + 1) % len;
+      const nextWindow = Array.from(
+        { length: Math.min(visibleSuggestionCount, len) },
+        (_, i) => suggestionPool[(nextStart + i) % len]
+      ) as [string, string][];
+      setCurrentSuggestions(nextWindow);
+      setSuggestionWindowStart(nextStart);
+    }, 8000);
+
+    return () => clearInterval(interval);
+  }, [mode, suggestionWindowStart, suggestionPool, currentSuggestions.length]);
+
+  // Auto-scroll to results
+  useEffect(() => {
+    if (showResults && resultsRef.current) resultsRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [showResults]);
+
+  const toggleSection = (key: string) => setExpandedSections(p => ({ ...p, [key]: !p[key] }));
+  const updateInput = (idx: number, val: string) => setInputs(p => { const n = [...p]; n[idx] = val; return n; });
+  const addSlot = () => { if (inputs.length < 4) setInputs(p => [...p, ""]); };
+  const removeSlot = (idx: number) => { if (inputs.length > 2) setInputs(p => p.filter((_, i) => i !== idx)); };
+  const swapInputs = (i: number, j: number) => setInputs(p => { const n = [...p]; [n[i], n[j]] = [n[j], n[i]]; return n; });
+
+  const goBack = () => { setResult(null); setAllProfiles([]); };
+  const resetAll = () => { setResult(null); setAllProfiles([]); setInputs(["", ""]); setError(""); };
+
+  const copyResults = () => {
+    if (result?.answer) { navigator.clipboard.writeText(result.answer); setCopied(true); setTimeout(() => setCopied(false), 2000); }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => { if (e.key === "Enter" && canCompare && !loading) runCompare(); };
+
+  const fillSuggestion = (pair: [string, string]) => {
+    const next = [...inputs];
+    next[0] = pair[0]; next[1] = pair[1];
+    setInputs(next);
+  };
+
+  const runCompare = async () => {
+    if (!canCompare) return;
+    setLoading(true); setResult(null); setAllProfiles([]); setError(""); setExpandedSections({});
+
+    const filled = inputs.map(i => i.trim()).filter(Boolean);
+    try {
+      // Primary comparison: first two items
+      let prompt = "";
+      if (mode === "artists") prompt = `Compare artists ${filled[0]} vs ${filled[1]}. Give: 1) Brief synopsis of each artist 2) Key differences 3) Similarities 4) Impact. Format with clear sections.`;
+      else if (mode === "genres") prompt = `Compare genres ${filled[0]} vs ${filled[1]}. Give: 1) History and origins 2) Pioneer artists 3) Key differences 4) Similarities. Format with clear sections.`;
+      else prompt = `Compare tracks ${filled[0]} vs ${filled[1]}. Give full analysis then compare audio, lyrics, production, differences, similarities.`;
+
+      const data = await api.askMusic(prompt);
+
+      // Build profiles array
+      const profiles: any[] = [];
+      // Slot 0 (A)
+      const pA: any = { name: filled[0] };
+      if (data?.data?.a) Object.assign(pA, data.data.a);
+      if (data?.artist_a) Object.assign(pA, data.artist_a);
+      if (data?.tracks?.a) Object.assign(pA, data.tracks.a);
+      profiles.push(pA);
+      // Slot 1 (B)
+      const pB: any = { name: filled[1] };
+      if (data?.data?.b) Object.assign(pB, data.data.b);
+      if (data?.artist_b) Object.assign(pB, data.artist_b);
+      if (data?.tracks?.b) Object.assign(pB, data.tracks.b);
+      profiles.push(pB);
+
+      // Extra items (3rd, 4th) â€” parallel fetch
+      if (filled.length > 2) {
+        const extras = await Promise.all(filled.slice(2).map(item => {
+          const ep = mode === "genres"
+            ? `Compare genres ${filled[0]} vs ${item}. Format with clear sections.`
+            : mode === "artists"
+            ? `Compare artists ${filled[0]} vs ${item}. Format with clear sections.`
+            : `Compare tracks ${filled[0]} vs ${item}. Format with clear sections.`;
+          return api.askMusic(ep).catch(() => null);
+        }));
+        for (let i = 0; i < extras.length; i++) {
+          const ex = extras[i];
+          const p: any = { name: filled[i + 2] };
+          if (ex?.data?.b) Object.assign(p, ex.data.b);
+          if (ex?.artist_b) Object.assign(p, ex.artist_b);
+          if (ex?.tracks?.b) Object.assign(p, ex.tracks.b);
+          profiles.push(p);
+        }
+      }
+
+      setResult(data);
+      setAllProfiles(profiles);
+    } catch (err: any) {
+      setError("Failed to generate comparison. Try again.");
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  /* â”€â”€ RENDER â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+
+  const colCount = allProfiles.length || filledInputs.length || 2;
+  const isGenre = result?.intent === "compare_genres";
+  const isTrack = result?.intent === "compare_tracks";
+  const intel = result?.genre_intel;
+
+  return (
+    <div className="min-h-screen noise flex flex-col" style={{ background: "var(--bg)" }} onKeyDown={handleKeyDown}>
+      <Nav />
+      <div className="flex-1 flex items-center justify-center">
+      <div className={`w-full max-w-6xl px-6 ${showResults || loading ? "py-8" : ""}`} style={{ marginTop: "0" }}>
+
+        {/* â”€â”€ PAGE HEADER â”€â”€ */}
+        <div className="text-center mb-10 animate-fade-up">
+          <h1 className="text-4xl font-bold tracking-tight mb-2">Compare</h1>
+          <p className="text-sm" style={{ color: "var(--text-dim)" }}>Side-by-side AI-powered analysis</p>
+        </div>
+
+        {/* â”€â”€ MODE SELECTOR â”€â”€ */}
+        {!showResults && (
+          <div className="flex justify-center gap-2 mb-10 animate-fade-up">
+            {MODES.map((m) => (
+              <button key={m.id} onClick={() => { setMode(m.id); resetAll(); }}
+                className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200"
+                style={{
+                  background: mode === m.id ? "rgba(168,85,247,0.15)" : "rgba(255,255,255,0.03)",
+                  border: mode === m.id ? "1px solid rgba(168,85,247,0.4)" : "1px solid var(--card-border)",
+                  color: mode === m.id ? "white" : "var(--text-dim)",
+                }}>
+                <span style={{ display: "flex", color: mode === m.id ? "var(--accent)" : "inherit" }}>{m.icon}</span>
+                {m.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* â”€â”€ INPUT SECTION â”€â”€ */}
+        {!showResults && !loading && (
+          <div className="animate-fade-up space-y-5">
+            {/* Input row */}
+            <div className="flex items-end gap-3">
+              {inputs.map((val, idx) => (
+                <div key={idx} className="contents">
+                  {idx > 0 && (
+                    <div className="flex flex-col items-center gap-1 pb-3">
+                      <button onClick={() => swapInputs(idx - 1, idx)} className="text-[10px] transition hover:text-white" style={{ color: "var(--text-dim)" }} title="Swap">â‡„</button>
+                      <div className="w-9 h-9 rounded-full flex items-center justify-center text-[10px] font-black shrink-0"
+                        style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.25)", color: "var(--accent)" }}>VS</div>
+                    </div>
+                  )}
+                  <AutoInput
+                    value={val} onChange={(v) => updateInput(idx, v)}
+                    placeholder={`Search ${currentMode.label.toLowerCase()}...`}
+                    color={SLOT_COLORS[idx]} label={`${currentMode.label.slice(0, -1)} ${SLOT_LABELS[idx]}`}
+                    onSelect={(n) => updateInput(idx, n)} mode={mode}
+                    canRemove={inputs.length > 2} onRemove={() => removeSlot(idx)}
+                  />
+                </div>
+              ))}
+            </div>
+
+            {/* Add slot + Compare */}
+            <div className="flex items-center justify-center gap-3">
+              {inputs.length < 4 && (
+                <button onClick={addSlot}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold transition-all duration-200"
+                  style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--card-border)", color: "var(--text-dim)" }}
+                  onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(168,85,247,0.4)"; e.currentTarget.style.color = "white"; }}
+                  onMouseLeave={e => { e.currentTarget.style.borderColor = "var(--card-border)"; e.currentTarget.style.color = "var(--text-dim)"; }}>
+                  + Add {currentMode.label.slice(0, -1)} {SLOT_LABELS[inputs.length]}
+                </button>
+              )}
+              <button onClick={runCompare} disabled={!canCompare}
+                className="px-8 py-2.5 rounded-xl text-sm font-bold transition-all duration-300"
+                style={{
+                  background: canCompare ? "linear-gradient(135deg, #a855f7, #7c3aed)" : "rgba(255,255,255,0.05)",
+                  color: canCompare ? "white" : "var(--text-dim)",
+                  boxShadow: canCompare ? "0 0 20px rgba(168,85,247,0.25)" : "none",
+                  opacity: canCompare ? 1 : 0.5,
+                }}>
+                Compare {currentMode.label} â†’
+              </button>
+            </div>
+
+            {error && <p className="text-center text-xs" style={{ color: "#ef4444" }}>{error}</p>}
+
+            {/* Suggestions */}
+            <div className="text-center pt-4">
+              <p className="text-lg uppercase tracking-wider font-bold mb-6" style={{ color: "var(--text-dim)" }}>Popular Comparisons</p>
+              <div className="flex flex-wrap justify-center gap-4 transition-all duration-300">
+                {currentSuggestions.map(([a, b], i) => (
+                  <button key={i} onClick={() => fillSuggestion([a, b])}
+                    className="px-8 py-5 rounded-2xl text-lg font-semibold transition-all duration-300"
+                    style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--card-border)", color: "var(--text-dim)", boxShadow: "none" }}
+                    onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(168,85,247,0.5)"; e.currentTarget.style.color = "white"; e.currentTarget.style.background = "rgba(168,85,247,0.1)"; e.currentTarget.style.boxShadow = "0 0 20px rgba(168,85,247,0.25), 0 0 40px rgba(168,85,247,0.1)"; e.currentTarget.style.transform = "translateY(-2px)"; }}
+                    onMouseLeave={e => { e.currentTarget.style.borderColor = "var(--card-border)"; e.currentTarget.style.color = "var(--text-dim)"; e.currentTarget.style.background = "rgba(255,255,255,0.03)"; e.currentTarget.style.boxShadow = "none"; e.currentTarget.style.transform = "translateY(0)"; }}>
+                    {a} <span style={{ color: "var(--accent)", margin: "0 8px" }}>vs</span> {b}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* â”€â”€ LOADING SKELETON â”€â”€ */}
+        {loading && (
+          <div className="animate-fade-up">
+            <p className="text-center text-xs mb-6" style={{ color: "var(--text-dim)" }}>
+              Analyzing {filledInputs.map((n, i) => <span key={i} className="font-medium text-white">{i > 0 && " vs "}{n}</span>)}...
+            </p>
+            <ComparisonSkeleton cols={filledInputs.length} />
+          </div>
+        )}
+
+        {/* â”€â”€ RESULTS â”€â”€ */}
+        {showResults && (
+          <div ref={resultsRef} className="space-y-5 animate-fade-up">
+
+            {/* Result header */}
+            <div className="flex items-center justify-between flex-wrap gap-3">
+              <div className="flex items-center gap-3">
+                <button onClick={goBack} className="text-xs px-3 py-1.5 rounded-lg transition hover:bg-white/10" style={{ color: "var(--text-dim)", border: "1px solid var(--card-border)" }}>â† Edit</button>
+                <h2 className="text-xl font-bold">
+                  {filledInputs.map((n, i) => (
+                    <span key={i}>
+                      {i > 0 && <span className="font-normal mx-2" style={{ color: "var(--text-dim)" }}>vs</span>}
+                      <span style={{ color: SLOT_COLORS[i] }}>{n}</span>
+                    </span>
+                  ))}
+                </h2>
+              </div>
+              <div className="flex items-center gap-2">
+                <button onClick={() => swapInputs(0, 1)} className="text-[10px] px-3 py-1.5 rounded-lg font-medium transition hover:bg-white/10" style={{ color: "var(--text-dim)", border: "1px solid var(--card-border)" }}>â‡„ Swap</button>
+                <button onClick={copyResults} className="text-[10px] px-3 py-1.5 rounded-lg font-medium transition hover:bg-white/10" style={{ color: copied ? "#22c55e" : "var(--text-dim)", border: "1px solid var(--card-border)" }}>
+                  {copied ? "âœ“ Copied" : "ðŸ“‹ Copy"}
+                </button>
+                {result.confidence && (
+                  <span className="text-[10px] px-3 py-1.5 rounded-full font-semibold" style={{
+                    background: `${confidenceColor(result.confidence)}15`, color: confidenceColor(result.confidence),
+                    border: `1px solid ${confidenceColor(result.confidence)}30`,
+                  }}>{result.confidence}% confidence</span>
+                )}
+              </div>
+            </div>
+
+            {/* â”€â”€ GENRE RESULTS â”€â”€ */}
+            {isGenre && (
+              <>
+                {/* Genre identity stat cards */}
+                <div className="gap-4 animate-fade-up" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)`, animationDelay: "0.05s" }}>
+                  {allProfiles.map((p, i) => (
+                    <div key={i} className="glass p-5 rounded-xl" style={{ borderTop: `3px solid ${SLOT_COLORS[i]}` }}>
+                      <h3 className="text-base font-bold mb-3" style={{ color: SLOT_COLORS[i] }}>{titleCase(p.name || "")}</h3>
+                      <div className="space-y-2 text-xs" style={{ color: "var(--text-dim)" }}>
+                        <div className="flex justify-between"><span>Era</span><span className="font-medium text-white">{p.era || "Modern"}</span></div>
+                        <div className="flex justify-between"><span>Origin</span><span className="font-medium text-white">{p.origin || "Global"}</span></div>
+                        <div className="flex justify-between"><span>BPM</span><span className="font-mono font-medium text-white">{p.bpm_range || "Varies"}</span></div>
+                      </div>
+                      {p.characteristics && (
+                        <p className="text-[11px] mt-3 leading-relaxed line-clamp-2" style={{ color: "var(--text-mid)" }}>
+                          {p.characteristics.split(".")[0]}.
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Genre intel sections */}
+                {intel?.sections && (
+                  <div className="space-y-3">
+                    {intel.sections.map((sec: any, idx: number) => {
+                      const COLOR_MAP: Record<string, string> = {
+                        tldr: "#a855f7", context: "#3b82f6", sound_dna: "#f59e0b",
+                        identification: "#22c55e", references: "#ec4899", overlap: "#f97316",
+                        use_cases: "#06b6d4", explore: "#8b5cf6",
+                      };
+                      const DEFAULT_OPEN = new Set(["tldr", "context", "sound_dna"]);
+                      const color = COLOR_MAP[sec.key] || "#a855f7";
+                      const isOpen = expandedSections[sec.key] ?? DEFAULT_OPEN.has(sec.key);
+
+                      return (
+                        <div key={sec.key} className="glass rounded-xl overflow-hidden animate-fade-up" style={{ animationDelay: `${0.1 + idx * 0.04}s` }}>
+                          <button onClick={() => toggleSection(sec.key)}
+                            className="w-full flex items-center justify-between px-5 py-3.5 text-left transition-all duration-200"
+                            style={{ background: `${color}0C` }}>
+                            <h3 className="text-xs font-bold flex items-center gap-2 uppercase tracking-wider">
+                              <span>{sec.icon}</span><span>{sec.title}</span>
+                            </h3>
+                            <span className="text-[9px] font-semibold px-2.5 py-0.5 rounded-full" style={{ background: "rgba(255,255,255,0.06)", color: "var(--text-dim)" }}>
+                              {isOpen ? "Hide" : "Show"}
+                            </span>
+                          </button>
+
+                          {isOpen && sec.layout === "full" && (
+                            <div className="px-5 pb-4 space-y-1.5">
+                              {(sec.bullets || []).map((line: string, i: number) => (
+                                <div key={i} className="flex items-start gap-2.5 py-0.5">
+                                  <span className="text-[10px] mt-0.5 shrink-0" style={{ color }}>â–¸</span>
+                                  <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line}</p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {isOpen && sec.layout === "side_by_side" && (
+                            <div style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
+                              {allProfiles.map((profile, colIdx) => {
+                                const items = colIdx === 0 ? (sec.a?.items || [])
+                                  : colIdx === 1 ? (sec.b?.items || [])
+                                  : buildGenreItems(profile, sec.key);
+                                return (
+                                  <div key={colIdx} className="px-5 py-4 space-y-2.5" style={{ borderRight: colIdx < allProfiles.length - 1 ? "1px solid var(--card-border)" : "none" }}>
+                                    <p className="text-[10px] font-bold uppercase tracking-widest mb-2" style={{ color: SLOT_COLORS[colIdx] }}>{titleCase(inputs[colIdx] || profile.name || "")}</p>
+                                    {items.map((item: any, i: number) => (
+                                      <div key={i}>
+                                        <span className="text-[9px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-dim)" }}>{item.label}</span>
+                                        <p className="text-xs mt-0.5 leading-relaxed" style={{ color: "var(--text-mid)" }}>{item.value}</p>
+                                      </div>
+                                    ))}
+                                  </div>
+                                );
+                              })}
+                              {sec.shared && sec.shared.length > 0 && (
+                                <div className="px-5 pb-3 pt-1.5" style={{ gridColumn: `1 / -1`, borderTop: "1px solid var(--card-border)" }}>
+                                  <span className="text-[9px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-dim)" }}>Bridge Artists</span>
+                                  <p className="text-xs mt-0.5" style={{ color: "var(--text-mid)" }}>{sec.shared.join(", ")}</p>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+
+                    {/* Confidence strip */}
+                    {intel.confidence && (
+                      <div className="flex items-center gap-3 px-4 py-2.5 rounded-lg" style={{ background: `${confidenceColor(intel.confidence)}08`, border: `1px solid ${confidenceColor(intel.confidence)}20` }}>
+                        <span className="text-xs">âœ…</span>
+                        <span className="text-[10px] font-bold" style={{ color: confidenceColor(intel.confidence) }}>{intel.confidence}%</span>
+                        <p className="text-[10px]" style={{ color: "var(--text-dim)" }}>{(intel.evidence || []).join(" Â· ")}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* â”€â”€ ARTIST RESULTS â”€â”€ */}
+            {!isGenre && !isTrack && (
+              <>
+                {/* Profile cards */}
+                <div className="gap-4 animate-fade-up" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)`, animationDelay: "0.05s" }}>
+                  {allProfiles.map((p, i) => (
+                    <div key={i} className="glass p-5 rounded-xl" style={{ borderTop: `3px solid ${SLOT_COLORS[i]}` }}>
+                      <div className="flex items-center gap-3 mb-4">
+                        {p.image && <img src={p.image} alt="" className="w-14 h-14 rounded-full object-cover" style={{ border: `2px solid ${SLOT_COLORS[i]}40` }} />}
+                        <div className="min-w-0">
+                          <p className="text-base font-bold truncate">{p.name || inputs[i]}</p>
+                          <p className="text-[10px] truncate" style={{ color: "var(--text-dim)" }}>{p.genres?.slice(0, 3).join(", ") || ""}</p>
+                        </div>
+                      </div>
+                      {p.followers != null && (
+                        <div className="space-y-2">
+                          <div className="flex justify-between text-xs"><span style={{ color: "var(--text-dim)" }}>Followers</span><span className="font-mono font-bold">{formatFollowers(p.followers)}</span></div>
+                          <div className="flex justify-between text-xs"><span style={{ color: "var(--text-dim)" }}>Popularity</span><span className="font-mono font-bold">{p.popularity}/100</span></div>
+                          <div className="h-2 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.04)" }}>
+                            <div className="h-full rounded-full transition-all duration-1000" style={{ width: `${p.popularity || 0}%`, background: SLOT_COLORS[i] }} />
+                          </div>
+                          {p.spotify_url && <a href={p.spotify_url} target="_blank" rel="noopener noreferrer" className="text-[10px] mt-1 inline-block transition hover:text-white" style={{ color: "var(--text-dim)" }}>Open on Spotify â†’</a>}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Follower comparison bar */}
+                {allProfiles.length >= 2 && allProfiles.every(p => p.followers != null) && (() => {
+                  const maxF = Math.max(...allProfiles.map(p => p.followers || 0));
+                  return (
+                    <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.15s" }}>
+                      <h3 className="text-sm font-bold mb-4">ðŸ“Š Follower Comparison</h3>
+                      <div className="space-y-3">
+                        {allProfiles.map((p, i) => (
+                          <div key={i}>
+                            <div className="flex justify-between text-xs mb-1">
+                              <span className="font-medium">{p.name}</span>
+                              <span className="font-mono font-bold" style={{ color: SLOT_COLORS[i] }}>{formatFollowers(p.followers)}</span>
+                            </div>
+                            <div className="h-3 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.04)" }}>
+                              <div className="h-full rounded-full transition-all duration-1000" style={{ width: `${(p.followers / maxF) * 100}%`, background: SLOT_COLORS[i] }} />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Popularity comparison */}
+                {allProfiles.length >= 2 && allProfiles.every(p => p.popularity != null) && (
+                  <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.2s" }}>
+                    <h3 className="text-sm font-bold mb-4">ðŸ”¥ Popularity</h3>
+                    <div className="gap-6" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
+                      {allProfiles.map((p, i) => (
+                        <div key={i} className="text-center">
+                          <div className="text-3xl font-black mb-1" style={{ color: SLOT_COLORS[i] }}>{p.popularity}</div>
+                          <div className="text-[10px]" style={{ color: "var(--text-dim)" }}>{p.name}</div>
+                          <div className="h-2 rounded-full overflow-hidden mt-2" style={{ background: "rgba(255,255,255,0.04)" }}>
+                            <div className="h-full rounded-full" style={{ width: `${p.popularity}%`, background: SLOT_COLORS[i] }} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Overview + Differences + Similarities (text sections) */}
+                {(() => {
+                  const sections = parseSections(result.answer || "");
+                  const sectionKeys = Object.keys(sections);
+                  const entityKeys = sectionKeys.filter(k => k.startsWith("ðŸŽ¤") || k.startsWith("ðŸŽµ") || k.startsWith("ðŸŽ§"));
+
+                  return (
+                    <>
+                      {/* Entity overviews side by side */}
+                      {entityKeys.length >= 2 && (
+                        <div className="gap-4 animate-fade-up" style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(entityKeys.length, allProfiles.length)}, 1fr)`, animationDelay: "0.25s" }}>
+                          {entityKeys.slice(0, allProfiles.length).map((key, i) => (
+                            <div key={key} className="glass p-5 rounded-xl">
+                              <h3 className="text-sm font-bold mb-3" style={{ color: SLOT_COLORS[i] }}>{allProfiles[i]?.name || inputs[i]}</h3>
+                              <div className="text-xs leading-relaxed whitespace-pre-wrap" style={{ color: "var(--text-mid)" }}>{sections[key]}</div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {sections["differences"] && (
+                        <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.3s" }}>
+                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span style={{ color: "#f59e0b" }}>âš¡</span> Key Differences</h3>
+                          <div className="space-y-2">
+                            {sections["differences"].split("\n").filter(l => l.trim()).map((line, i) => (
+                              <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(245,158,11,0.04)", border: "1px solid rgba(245,158,11,0.08)" }}>
+                                <span className="text-[10px] mt-0.5 shrink-0" style={{ color: "#f59e0b" }}>â–¸</span>
+                                <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line.replace(/^â€¢ ?/, "")}</p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {sections["similarities"] && (
+                        <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.35s" }}>
+                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span style={{ color: "#22c55e" }}>ðŸ¤</span> Similarities</h3>
+                          <div className="space-y-2">
+                            {sections["similarities"].split("\n").filter(l => l.trim()).map((line, i) => (
+                              <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(34,197,94,0.04)", border: "1px solid rgba(34,197,94,0.08)" }}>
+                                <span className="text-[10px] mt-0.5 shrink-0" style={{ color: "#22c55e" }}>â–¸</span>
+                                <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line.replace(/^â€¢ ?/, "")}</p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {sections["impact"] && (
+                        <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.4s" }}>
+                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span>ðŸŒ</span> Impact & Legacy</h3>
+                          <div className="space-y-2">
+                            {sections["impact"].split("\n").filter(l => l.trim()).map((line, i) => (
+                              <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(168,85,247,0.04)", border: "1px solid rgba(168,85,247,0.08)" }}>
+                                <span className="text-[10px] mt-0.5 shrink-0" style={{ color: "var(--accent)" }}>â–¸</span>
+                                <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line.replace(/^â€¢ ?/, "")}</p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Genre DNA tags */}
+                      {allProfiles.some(p => p.genres?.length > 0) && (
+                        <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.45s" }}>
+                          <h3 className="text-sm font-bold mb-4">ðŸ·ï¸ Genre DNA</h3>
+                          <div className="gap-6" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
+                            {allProfiles.map((p, i) => (
+                              <div key={i}>
+                                <p className="text-[10px] font-bold mb-2" style={{ color: SLOT_COLORS[i] }}>{p.name}</p>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {(p.genres || []).map((g: string) => (
+                                    <span key={g} className="px-2 py-1 rounded-full text-[10px] font-medium" style={{ background: `${SLOT_COLORS[i]}15`, border: `1px solid ${SLOT_COLORS[i]}30`, color: SLOT_COLORS[i] }}>{g}</span>
+                                  ))}
+                                  {(!p.genres || p.genres.length === 0) && <span className="text-[10px]" style={{ color: "var(--text-dim)" }}>No genres tagged</span>}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </>
+            )}
+
+            {/* â”€â”€ TRACK RESULTS â”€â”€ */}
+            {isTrack && (() => {
+              const trackProfiles = allProfiles.filter(p => p.title);
+              if (trackProfiles.length < 2) return null;
+              const tempoLabel = (bpm: number) => bpm > 140 ? "Fast" : bpm > 110 ? "Mid" : bpm > 80 ? "Slow" : "Very Slow";
+
+              return (
+                <>
+                  {/* Track cards */}
+                  <div className="gap-4 animate-fade-up" style={{ display: "grid", gridTemplateColumns: `repeat(${trackProfiles.length}, 1fr)`, animationDelay: "0.05s" }}>
+                    {trackProfiles.map((t, i) => (
+                      <div key={i} className="glass p-5 rounded-xl" style={{ borderTop: `3px solid ${SLOT_COLORS[i]}` }}>
+                        <div className="flex items-center gap-3 mb-4">
+                          {t.artwork && <img src={t.artwork} alt="" className="w-14 h-14 rounded-lg object-cover" style={{ border: `2px solid ${SLOT_COLORS[i]}40` }} />}
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold truncate">{t.title}</p>
+                            <p className="text-[10px] truncate" style={{ color: "var(--text-dim)" }}>{t.artist}</p>
+                            {t.album && <p className="text-[10px] truncate" style={{ color: "var(--text-dim)" }}>{t.album}</p>}
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 mb-3">
+                          <div className="p-2 rounded-lg text-center" style={{ background: "rgba(255,255,255,0.03)" }}>
+                            <div className="text-lg font-black" style={{ color: SLOT_COLORS[i] }}>{t.features?.tempo ? Math.round(t.features.tempo) : "?"}</div>
+                            <div className="text-[9px]" style={{ color: "var(--text-dim)" }}>BPM</div>
+                          </div>
+                          <div className="p-2 rounded-lg text-center" style={{ background: "rgba(255,255,255,0.03)" }}>
+                            <div className="text-lg font-black" style={{ color: SLOT_COLORS[i] }}>{t.key_name || "?"}</div>
+                            <div className="text-[9px]" style={{ color: "var(--text-dim)" }}>Key</div>
+                          </div>
+                        </div>
+                        <div className="space-y-1.5 text-xs">
+                          <div className="flex justify-between"><span style={{ color: "var(--text-dim)" }}>Duration</span><span className="font-mono">{t.duration_ms ? formatDuration(t.duration_ms) : "?"}</span></div>
+                          <div className="flex justify-between"><span style={{ color: "var(--text-dim)" }}>Popularity</span><span className="font-mono font-bold">{t.popularity ?? "?"}/100</span></div>
+                          <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.04)" }}>
+                            <div className="h-full rounded-full" style={{ width: `${t.popularity || 0}%`, background: SLOT_COLORS[i] }} />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Audio DNA bars */}
+                  {trackProfiles.length >= 2 && trackProfiles.every(t => t.features) && (
+                    <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.15s" }}>
+                      <h3 className="text-sm font-bold mb-5">ðŸŽ›ï¸ Audio DNA</h3>
+                      {["energy", "danceability", "valence", "acousticness", "speechiness", "instrumentalness"].map((metric) => {
+                        const labels: Record<string, string> = { energy: "Energy", danceability: "Danceability", valence: "Mood", acousticness: "Acousticness", speechiness: "Speechiness", instrumentalness: "Instrumentalness" };
+                        return (
+                          <div key={metric} className="mb-4">
+                            <div className="flex justify-between text-xs mb-1.5">
+                              <span className="font-medium">{labels[metric]}</span>
+                              <div className="flex gap-4 text-[10px] font-mono">
+                                {trackProfiles.map((t, i) => <span key={i} style={{ color: SLOT_COLORS[i] }}>{pct(t.features?.[metric] ?? 0)}</span>)}
+                              </div>
+                            </div>
+                            <div className="relative h-3 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.04)" }}>
+                              {trackProfiles.map((t, i) => (
+                                <div key={i} className="absolute h-full rounded-full" style={{ width: `${(t.features?.[metric] ?? 0) * 100}%`, background: SLOT_COLORS[i], opacity: 0.6, mixBlendMode: i > 0 ? "screen" : "normal" }} />
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                      <div className="flex items-center gap-4 mt-3 pt-3" style={{ borderTop: "1px solid var(--card-border)" }}>
+                        {trackProfiles.map((t, i) => (
+                          <div key={i} className="flex items-center gap-1.5">
+                            <div className="w-2 h-2 rounded-full" style={{ background: SLOT_COLORS[i] }} />
+                            <span className="text-[10px]" style={{ color: "var(--text-dim)" }}>{t.title}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Text sections (differences, similarities) */}
+                  {(() => {
+                    const sections = parseSections(result.answer || "");
+                    return (
+                      <>
+                        {sections["differences"] && (
+                          <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.25s" }}>
+                            <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span style={{ color: "#f59e0b" }}>âš¡</span> Key Differences</h3>
+                            <div className="space-y-2">
+                              {sections["differences"].split("\n").filter(l => l.trim()).map((line, i) => (
+                                <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(245,158,11,0.04)" }}>
+                                  <span className="text-[10px] mt-0.5 shrink-0" style={{ color: "#f59e0b" }}>â–¸</span>
+                                  <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line.replace(/^â€¢ ?/, "")}</p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {sections["similarities"] && (
+                          <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.3s" }}>
+                            <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span style={{ color: "#22c55e" }}>ðŸ¤</span> Similarities</h3>
+                            <div className="space-y-2">
+                              {sections["similarities"].split("\n").filter(l => l.trim()).map((line, i) => (
+                                <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(34,197,94,0.04)" }}>
+                                  <span className="text-[10px] mt-0.5 shrink-0" style={{ color: "#22c55e" }}>â–¸</span>
+                                  <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line.replace(/^â€¢ ?/, "")}</p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
+                </>
+              );
+            })()}
+
+            {/* â”€â”€ NEW COMPARISON â”€â”€ */}
+            <div className="text-center pt-6 animate-fade-up" style={{ animationDelay: "0.5s" }}>
+              <button onClick={resetAll}
+                className="px-6 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200"
+                style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--card-border)", color: "var(--text-dim)" }}
+                onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(168,85,247,0.4)"; e.currentTarget.style.color = "white"; }}
+                onMouseLeave={e => { e.currentTarget.style.borderColor = "var(--card-border)"; e.currentTarget.style.color = "var(--text-dim)"; }}>
+                â† New Comparison
+              </button>
+            </div>
+
+          </div>
+        )}
+      </div>
+      </div>
+    </div>
+  );
+}
+
+
+export default function ComparePage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen flex items-center justify-center" style={{ background: "var(--bg)" }}>
+        <div className="w-8 h-8 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" />
+      </div>
+    }>
+      <ComparePageInner />
+    </Suspense>
+  );
+}
+
+
+

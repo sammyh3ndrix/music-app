@@ -231,7 +231,7 @@ class ApiClient {
     return this.request("/artist-studio/performance", {}, { cacheTtlMs: 30_000 });
   }
 
-  async uploadTrack(file: File, metadata: { title?: string; artist?: string; genre?: string; release_date?: string; user_id: number }) {
+  async uploadTrack(file: File, metadata: { title?: string; artist?: string; genre?: string; release_date?: string; artwork_url?: string; user_id: number }) {
     const formData = new FormData();
     formData.append("file", file);
     formData.append("user_id", String(metadata.user_id));
@@ -239,6 +239,7 @@ class ApiClient {
     if (metadata.artist) formData.append("artist", metadata.artist);
     if (metadata.genre) formData.append("genre", metadata.genre);
     if (metadata.release_date) formData.append("release_date", metadata.release_date);
+    if (metadata.artwork_url) formData.append("artwork_url", metadata.artwork_url);
 
     const token = this.getToken();
     const headers: Record<string, string> = {};
@@ -319,7 +320,81 @@ class ApiClient {
   async integrationSync(provider: string) {
     return this.request(`/integrations/${provider}/sync`, { method: "POST" }, { skipCache: true });
   }
-  // Deezer
+  async integrationsHealth() {
+    return this.request(`/integrations/health`, {}, { skipCache: true });
+  }
+  async refreshProviderTokens() {
+    return this.request(`/integrations/tokens/refresh`, { method: "POST" }, { skipCache: true });
+  }
+
+  // Playlists
+  async spotifySyncedPlaylists() {
+    return this.request("/playlists/synced/spotify", {}, { skipCache: true });
+  }
+  async localPlaylists() {
+    return this.request("/playlists/local", {}, { skipCache: true });
+  }
+  async createLocalPlaylist(payload: { name: string; description?: string; tracks?: any[] }) {
+    return this.request("/playlists/local", { method: "POST", body: JSON.stringify(payload) }, { skipCache: true });
+  }
+  async getPlaylist(id: number) {
+    return this.request(`/playlists/${id}`, {}, { skipCache: true });
+  }
+
+  async deleteLocalPlaylist(id: number) {
+    return this.request(`/playlists/local/${id}`, { method: "DELETE" }, { skipCache: true });
+  }
+  async addTracksToLocalPlaylist(id: number, tracks: any[]) {
+    return this.request(`/playlists/local/${id}/tracks`, { method: "POST", body: JSON.stringify({ tracks }) }, { skipCache: true });
+  }
+  async reorderLocalPlaylist(id: number, order: number[]) {
+    return this.request(`/playlists/local/${id}/reorder`, { method: "POST", body: JSON.stringify({ order }) }, { skipCache: true });
+  }
+  async addPlaylistCollaborator(id: number, username: string, role: "viewer" | "collaborator" = "viewer") {
+    return this.request(`/playlists/${id}/collaborators`, { method: "POST", body: JSON.stringify({ username, role }) }, { skipCache: true });
+  }
+  async sharePlaylist(id: number) {
+    return this.request(`/playlists/${id}/share`, { method: "POST" }, { skipCache: true });
+  }
+
+  async publicPlaylistSearch(params: { q?: string; mood?: string; genre?: string; popularity?: string; limit?: number } = {}) {
+    const qs = new URLSearchParams(params as any).toString();
+    return this.request(`/playlists/public/search?${qs}`, {}, { skipCache: true });
+  }
+  async playlistMatchCheck(id: number, tracks: { title: string; artist?: string }[]) {
+    return this.request(`/playlists/${id}/match-check`, { method: "POST", body: JSON.stringify({ tracks }) }, { skipCache: true });
+  }
+
+  // Chat
+  async startChat(username: string) {
+    return this.request("/chat/start", { method: "POST", body: JSON.stringify({ username }) }, { skipCache: true });
+  }
+  async conversations() {
+    return this.request("/chat/conversations", {}, { skipCache: true });
+  }
+  async conversationMessages(conversationId: number, limit = 50, offset = 0) {
+    return this.request(`/chat/conversations/${conversationId}/messages?limit=${limit}&offset=${offset}`, {}, { skipCache: true });
+  }
+  async markConversationRead(conversationId: number, lastReadMessageId: number) {
+    return this.request(`/chat/conversations/${conversationId}/read`, { method: "POST", body: JSON.stringify({ last_read_message_id: lastReadMessageId }) }, { skipCache: true });
+  }
+  async deleteMessage(messageId: number) {
+    return this.request(`/chat/messages/${messageId}/delete`, { method: "POST" }, { skipCache: true });
+  }
+  async reportMessage(messageId: number) {
+    return this.request(`/chat/messages/${messageId}/report`, { method: "POST" }, { skipCache: true });
+  }
+  async sendMessage(conversationId: number, body: string) {
+    return this.request(`/chat/conversations/${conversationId}/messages`, { method: "POST", body: JSON.stringify({ body }) }, { skipCache: true });
+  }
+
+  // Artist Albums
+  async artistAlbums() {
+    return this.request("/artist-studio/albums", {}, { skipCache: true });
+  }
+  async createArtistAlbum(payload: { title: string; artwork_url?: string; tracks: any[] }) {
+    return this.request("/artist-studio/albums", { method: "POST", body: JSON.stringify(payload) }, { skipCache: true });
+  }  // Deezer
   async deezerSearch(q: string, type = "track", limit = 20) {
     return this.request(`/deezer/search?q=${encodeURIComponent(q)}&type=${type}&limit=${limit}`, {}, { cacheTtlMs: 20_000 });
   }
@@ -359,4 +434,8 @@ class ApiClient {
 }
 
 export const api = new ApiClient();
+
+
+
+
 

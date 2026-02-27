@@ -10,3 +10,5 @@ httpx
 python-dotenv
 
 requests-oauthlib
+
+apscheduler

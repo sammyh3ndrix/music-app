@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import Nav from "@/components/Nav";
+import WebGLBackground from "@/components/WebGLBackground";
 import { useRouter } from "next/navigation";
 
 type Platform = "all" | "spotify" | "deezer";
@@ -40,6 +41,8 @@ export default function PlatformSyncPage() {
   const [loading, setLoading] = useState(false);
   const [integrations, setIntegrations] = useState<any>({});
   const [connectingProvider, setConnectingProvider] = useState<string | null>(null);
+  const [integrationHealth, setIntegrationHealth] = useState<any>({});
+  const [refreshingTokens, setRefreshingTokens] = useState(false);
   const [genres, setGenres] = useState<any[]>([]);
   const [selectedGenre, setSelectedGenre] = useState<number>(0);
   const [hoveredChip, setHoveredChip] = useState<string | null>(null);
@@ -59,6 +62,24 @@ export default function PlatformSyncPage() {
     }
   }, [router]);
 
+
+  const loadHealth = async () => {
+    try {
+      const d = await api.integrationsHealth();
+      setIntegrationHealth(d || {});
+    } catch {}
+  };
+
+  const refreshTokens = async () => {
+    try {
+      setRefreshingTokens(true);
+      await api.refreshProviderTokens();
+      await loadHealth();
+      await loadIntegrations();
+    } finally {
+      setRefreshingTokens(false);
+    }
+  };
 
   const loadIntegrations = async () => {
     try {
@@ -303,40 +324,18 @@ export default function PlatformSyncPage() {
   ] as any[];
 
   return (
-    <div className="min-h-screen noise" style={{ background: "#090d16" }}>
+    <>
+      <WebGLBackground />
+      <div className="relative min-h-screen noise" style={{ zIndex: 1 }}>
       <Nav />
       <div className="min-h-[calc(100vh-72px)] flex items-center justify-center px-8 py-10 md:px-6 md:py-8 px-4 py-6">
-      <div className="w-full max-w-[1400px]">
+      <div className="w-full max-w-[1200px]">
         {/* Hero + segmented tabs */}
         <div className="text-center mb-8">
           <h1 className="text-4xl font-bold tracking-tight">Platform Sync</h1>
           <p className="text-base mt-2 text-white/65">Search across platforms, explore charts, and discover related artists.</p>
 
-          <div className="mt-6 max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-3 text-left">
-            {[{ key: "spotify", label: "Spotify" }, { key: "audiomack", label: "Audiomack" }, { key: "soundcloud", label: "SoundCloud" }].map((p) => {
-              const status = integrations?.[p.key];
-              const connected = !!status?.connected;
-              return (
-                <div key={p.key} className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-semibold">{p.label}</p>
-                      <p className="text-xs text-white/60 mt-1">{connected ? "Connected" : "Not connected"}{status?.last_sync_at ? ` • Last sync ${new Date(status.last_sync_at).toLocaleString()}` : ""}</p>
-                    </div>
-                    <button
-                      onClick={() => connectProvider(p.key)}
-                      disabled={connectingProvider === p.key}
-                      className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-white/15 bg-white/10 hover:bg-white/15 disabled:opacity-60"
-                    >
-                      {connectingProvider === p.key ? "Opening..." : connected ? "Reconnect" : "Connect"}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="inline-flex mt-6 rounded-full bg-white/5 border border-white/10 p-2 gap-3">
+          <div className="inline-flex mt-6 rounded-full bg-white/5 border border-white/10 p-1.5 gap-1.5 backdrop-blur-xl">
             {[
               { id: "search" as ViewMode, label: "Cross-Platform Search" },
               { id: "charts" as ViewMode, label: "Charts & Trending" },
@@ -345,9 +344,9 @@ export default function PlatformSyncPage() {
               <button
                 key={t.id}
                 onClick={() => setView(t.id)}
-                className="px-7 py-3 rounded-full text-sm font-semibold transition-all duration-200"
+                className="px-6 py-2.5 rounded-full text-sm font-semibold transition-all duration-200"
                 style={{
-                  background: view === t.id ? "rgba(168,85,247,0.42)" : "transparent",
+                  background: view === t.id ? "linear-gradient(135deg, rgba(147,51,234,0.85), rgba(109,40,217,0.85))" : "transparent",
                   color: view === t.id ? "#fff" : "rgba(255,255,255,0.65)",
                 }}
               >
@@ -360,9 +359,9 @@ export default function PlatformSyncPage() {
         {/* SEARCH MODE */}
         {view === "search" && (
           <>
-            <div className="max-w-4xl mx-auto rounded-3xl bg-white/5 border border-white/10 p-8 text-center">
+            <div className="max-w-5xl mx-auto rounded-[32px] bg-white/5 border border-white/10 p-6 text-center backdrop-blur-xl shadow-[0_24px_80px_rgba(0,0,0,0.45)]">
               {/* Platform chips */}
-              <div className="flex flex-wrap justify-center gap-2 mb-6">
+              <div className="flex flex-wrap justify-center gap-2 mb-5">
                 {platformChips.map((c) => {
                   const lit = c.active || hoveredChip === c.id;
                   return (
@@ -372,7 +371,7 @@ export default function PlatformSyncPage() {
                       onMouseEnter={() => setHoveredChip(c.id)}
                       onMouseLeave={() => setHoveredChip(null)}
                       disabled={!c.clickable}
-                      className="px-4 py-2 rounded-full text-xs font-medium transition-all duration-200"
+                      className="px-4 py-2 rounded-xl text-sm font-medium px-4 py-2 transition-all duration-200"
                       style={{
                         background: c.active ? "rgba(168,85,247,0.25)" : "rgba(255,255,255,0.03)",
                         border: lit ? `1px solid ${c.glow}` : "1px solid rgba(255,255,255,0.12)",
@@ -396,8 +395,8 @@ export default function PlatformSyncPage() {
                     onChange={(e) => { setSearchQuery(e.target.value); setShowSuggestions(true); }}
                     onFocus={() => searchSuggestions.length > 0 && setShowSuggestions(true)}
                     placeholder="Search for a track or artist..."
-                    className="w-full h-14 rounded-2xl px-5 text-sm outline-none"
-                    style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.12)", color: "white" }}
+                    className="w-full h-14 rounded-2xl px-5 text-xl outline-none"
+                    style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.14)", color: "white" }}
                   />
 
                   {showSuggestions && searchSuggestions.length > 0 && (
@@ -410,22 +409,22 @@ export default function PlatformSyncPage() {
                           className="w-full text-left px-4 py-3 hover:bg-white/10 border-b border-white/5 last:border-b-0"
                         >
                           <div className="text-sm font-semibold truncate">{s.title}</div>
-                          <div className="text-xs truncate text-white/60">{s.artist} â€¢ {s.platform}</div>
+                          <div className="text-xs truncate text-white/60">{s.artist} • {s.platform}</div>
                         </button>
                       ))}
                     </div>
                   )}
                 </div>
-                <button type="submit" disabled={loading} className="h-14 px-6 rounded-2xl text-sm font-semibold" style={{ background: "linear-gradient(135deg, #a855f7, #7c3aed)", color: "white" }}>
+                <button type="submit" disabled={loading} className="h-14 px-8 rounded-2xl text-2xl font-semibold" style={{ background: "linear-gradient(135deg, #8b5cf6, #7c3aed)", color: "white", boxShadow: "0 8px 30px rgba(124,58,237,0.45)" }}>
                   {loading ? "Searching..." : "Search"}
                 </button>
               </form>
 
-              <p className="text-xs mt-3 text-white/50">Tip: try â€œFeel Good Incâ€ or â€œDrake Headlinesâ€.</p>
+              <p className="text-xs mt-3 text-white/50">Tip: try “Feel Good Inc” or “Drake Headlines”.</p>
             </div>
 
             {/* Results panel */}
-            <div className="max-w-6xl mx-auto mt-4 rounded-3xl bg-white/5 border border-white/10 p-4">
+            <div className="max-w-5xl mx-auto mt-3 rounded-[32px] bg-white/5 border border-white/10 p-0 overflow-hidden backdrop-blur-xl">
               {loading ? (
                 <RowSkeleton rows={8} />
               ) : combinedResults.length ? (
@@ -447,7 +446,7 @@ export default function PlatformSyncPage() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                  <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
+                  <div className="rounded-2xl border border-white/10 bg-white/5 p-8">
                     <div className="text-lg font-semibold mb-2">No results yet</div>
                     <p className="text-sm text-white/70 mb-4">Search to compare matches across Spotify/Deezer and jump straight into analysis.</p>
                     <div className="flex flex-wrap gap-2">
@@ -463,12 +462,12 @@ export default function PlatformSyncPage() {
                     </div>
                   </div>
 
-                  <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
+                  <div className="rounded-2xl border border-white/10 bg-white/5 p-8">
                     <div className="text-lg font-semibold mb-3">What you can do here</div>
                     <ul className="space-y-2 text-sm text-white/70">
-                      <li>â€¢ Cross-check track availability by platform</li>
-                      <li>â€¢ Open source links instantly</li>
-                      <li>â€¢ Send candidates to Compare for deeper analysis</li>
+                      <li>• Cross-check track availability by platform</li>
+                      <li>• Open source links instantly</li>
+                      <li>• Send candidates to Compare for deeper analysis</li>
                     </ul>
                   </div>
                 </div>
@@ -526,7 +525,7 @@ export default function PlatformSyncPage() {
                           <p className="text-xs text-white/60 truncate">{formatNumber(a.fans)} followers</p>
                         </div>
                       </div>
-                      <span className="text-xs text-white/60">â†’</span>
+                      <span className="text-xs text-white/60">→</span>
                     </div>
                   ))}
                 </div>
@@ -549,8 +548,8 @@ export default function PlatformSyncPage() {
                     onFocus={() => artistSuggestions.length > 0 && setShowArtistSuggestions(true)}
                     onKeyDown={(e) => e.key === "Enter" && searchArtists()}
                     placeholder="Search an artist..."
-                    className="w-full h-14 rounded-2xl px-5 text-sm outline-none"
-                    style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.12)", color: "white" }}
+                    className="w-full h-14 rounded-2xl px-5 text-xl outline-none"
+                    style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.14)", color: "white" }}
                   />
                   {showArtistSuggestions && artistSuggestions.length > 0 && (
                     <div className="absolute z-50 w-full mt-2 rounded-2xl overflow-hidden bg-[#0e1220] border border-white/10">
@@ -563,7 +562,7 @@ export default function PlatformSyncPage() {
                     </div>
                   )}
                 </div>
-                <button onClick={searchArtists} disabled={loading} className="h-14 px-6 rounded-2xl text-sm font-semibold" style={{ background: "linear-gradient(135deg, #a855f7, #7c3aed)", color: "white" }}>Search</button>
+                <button onClick={searchArtists} disabled={loading} className="h-14 px-8 rounded-2xl text-2xl font-semibold" style={{ background: "linear-gradient(135deg, #8b5cf6, #7c3aed)", color: "white", boxShadow: "0 8px 30px rgba(124,58,237,0.45)" }}>Search</button>
               </div>
             </div>
 
@@ -624,8 +623,16 @@ export default function PlatformSyncPage() {
       </div>
       </div>
     </div>
+    </>
   );
 }
+
+
+
+
+
+
+
 
 
 
