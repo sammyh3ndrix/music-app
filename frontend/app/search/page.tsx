@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState, useRef, Suspense } from "react";
 import { api } from "@/lib/api";
@@ -20,6 +20,7 @@ function AnalysisView({ results }: { results: any }) {
     { id: "lyrical", label: "Lyrical Intelligence", color: "#22c55e" },
     { id: "compare", label: "Compare", color: "#eab308" },
   ];
+
   const trackTitle = track?.title || track?.name || "";
   const trackArtist = track?.artist || track?.artists?.[0]?.name || "";
   const compareSeedA = [trackTitle, trackArtist].filter(Boolean).join(" by ");
@@ -219,7 +220,7 @@ function AnalysisView({ results }: { results: any }) {
             {features.bpm && (
               <div className="flex justify-between text-sm">
                 <span className="font-bold" style={{ color: "rgba(255,255,255,0.75)" }}>Tempo</span>
-                <span className="font-bold">{Math.round(features.bpm)} BPM â€” {sections.rhythm_and_tempo?.data?.bpm_category}</span>
+                <span className="font-bold">{Math.round(features.bpm)} BPM — {sections.rhythm_and_tempo?.data?.bpm_category}</span>
               </div>
             )}
           </div>
@@ -274,13 +275,13 @@ function AnalysisView({ results }: { results: any }) {
             <div className="grid grid-cols-2 gap-4 mb-6">
               <div className="p-4 rounded-xl text-center" style={{ background: "rgba(34,197,94,0.1)", border: "1px solid rgba(34,197,94,0.12)" }}>
                 <p className="text-3xl font-bold" style={{ color: "#22c55e" }}>
-                  {features.valence != null ? (features.valence > 0.6 ? "Positive" : features.valence > 0.35 ? "Neutral" : "Dark") : "â€”"}
+                  {features.valence != null ? (features.valence > 0.6 ? "Positive" : features.valence > 0.35 ? "Neutral" : "Dark") : "—"}
                 </p>
                 <p className="text-xs font-bold mt-1" style={{ color: "rgba(255,255,255,0.55)" }}>Sentiment</p>
               </div>
               <div className="p-4 rounded-xl text-center" style={{ background: "rgba(34,197,94,0.1)", border: "1px solid rgba(34,197,94,0.12)" }}>
                 <p className="text-3xl font-bold" style={{ color: "#22c55e" }}>
-                  {features.speechiness != null ? (features.speechiness > 0.33 ? "High" : features.speechiness > 0.15 ? "Medium" : "Low") : "â€”"}
+                  {features.speechiness != null ? (features.speechiness > 0.33 ? "High" : features.speechiness > 0.15 ? "Medium" : "Low") : "—"}
                 </p>
                 <p className="text-xs font-bold mt-1" style={{ color: "rgba(255,255,255,0.55)" }}>Vocal Density</p>
               </div>
@@ -296,12 +297,12 @@ function AnalysisView({ results }: { results: any }) {
                 <span className="font-bold">
                   {features.energy != null && features.valence != null
                     ? `${Math.round(((features.energy + (1 - features.valence)) / 2) * 100)}%`
-                    : "â€”"}
+                    : "—"}
                 </span>
               </div>
               <div className="flex justify-between text-base p-4 rounded-xl" style={{ background: "rgba(18,18,22,0.95)" }}>
                 <span className="font-bold" style={{ color: "rgba(255,255,255,0.75)" }}>Mood Quadrant</span>
-                <span className="font-bold">{sections.mood_and_emotion?.data?.quadrant || "â€”"}</span>
+                <span className="font-bold">{sections.mood_and_emotion?.data?.quadrant || "—"}</span>
               </div>
             </div>
 
@@ -365,7 +366,7 @@ function AnalysisView({ results }: { results: any }) {
               </p>
               <a href={compareHref} className="inline-block mt-3 px-5 py-2 text-sm font-bold rounded-xl transition-all duration-200"
                 style={{ background: "rgba(234,179,8,0.1)", color: "#eab308", border: "1px solid rgba(234,179,8,0.2)" }}>
-                Go to Compare â†’
+                Go to Compare →
               </a>
             </div>
           </div>
@@ -410,13 +411,6 @@ const SUGGESTION_SETS = [
   ],
 ];
 
-
-const QUICK_WIDGETS = [
-  { label: "Signal Feed", query: "trending cross platform tracks" },
-  { label: "Bridge Map", query: "genre bridge artists" },
-  { label: "Contrast Engine", query: "compare drake vs kendrick" },
-  { label: "Opportunity Gaps", query: "deezer tracks missing spotify" },
-];
 function SearchPageInner() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<any>(null);
@@ -428,7 +422,6 @@ function SearchPageInner() {
   const [suggestionIndex, setSuggestionIndex] = useState(0);
   const [chipFade, setChipFade] = useState(true);
   const [similarCarouselIndex, setSimilarCarouselIndex] = useState(0);
-  const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const similarRailRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -475,7 +468,6 @@ function SearchPageInner() {
   const runSearch = async (q: string) => {
     if (!q.trim()) return;
     setQuery(q);
-    setRecentSearches((prev) => [q, ...prev.filter((item) => item.toLowerCase() !== q.toLowerCase())].slice(0, 8));
     setLoading(true);
     setResults(null);
     setSpotifyResults([]);
@@ -565,19 +557,6 @@ function SearchPageInner() {
     runSearch(suggestion);
   };
 
-  const handleModeSelect = (modeId: "auto" | "ask" | "tracks" | "artists" | "discover") => {
-    setSearchMode(modeId);
-
-    if (modeId === "discover" && !query.trim()) {
-      router.push("/underground");
-      return;
-    }
-
-    if (query.trim()) {
-      runSearch(query);
-    }
-  };
-
   const saveTrack = async (spotifyId: string) => {
     setSaving(spotifyId);
     try {
@@ -593,61 +572,25 @@ function SearchPageInner() {
 
   return (
     <div className="min-h-screen" style={{ background: "var(--bg)" }}>
-      {/* No WebGL on search â€” clean functional page */}
+      {/* No WebGL on search — clean functional page */}
 
       <div className="relative" style={{ zIndex: 1 }}>
         <Nav />
 
-                {/* Search Section */}
-        <div className="px-4 md:px-6 py-6">
-          <div className="max-w-[1500px] mx-auto relative">
-            <aside className="hidden lg:block w-[260px] fixed left-6 top-[132px] rounded-2xl p-4" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.08)" }}>
-              <p className="text-xs uppercase tracking-widest mb-3" style={{ color: "rgba(255,255,255,0.55)" }}>Browse</p>
-              <div className="space-y-2 mb-5">
-                {[{label:"Home",href:"/"},{label:"Search",href:"/search"},{label:"Compare",href:"/compare"},{label:"Underground",href:"/underground"},{label:"Stats",href:"/stats"}].map((item) => (
-                  <button key={item.href} onClick={() => router.push(item.href)} className="w-full text-left px-3 py-2 rounded-lg text-sm font-semibold transition-all duration-200"
-                    style={{ background: "rgba(255,255,255,0.03)", color: "rgba(255,255,255,0.8)", border: "1px solid rgba(255,255,255,0.06)" }}>
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-
-              <p className="text-xs uppercase tracking-widest mb-2" style={{ color: "rgba(255,255,255,0.55)" }}>Quick Modes</p>
-              <div className="flex flex-wrap gap-2 mb-5">
-                {["auto","ask","tracks","artists","discover"].map((m) => (
-                  <button key={m} onClick={() => handleModeSelect(m as any)} className="px-2.5 py-1 rounded-full text-[11px] font-bold"
-                    style={{ background: searchMode===m ? "rgba(168,85,247,0.22)" : "rgba(255,255,255,0.04)", border: searchMode===m ? "1px solid rgba(168,85,247,0.45)" : "1px solid rgba(255,255,255,0.08)", color: searchMode===m ? "white" : "rgba(255,255,255,0.65)" }}>
-                    {m.charAt(0).toUpperCase()+m.slice(1)}
-                  </button>
-                ))}
-              </div>
-
-              <p className="text-xs uppercase tracking-widest mb-2" style={{ color: "rgba(255,255,255,0.55)" }}>Quick Launch Widgets</p>
-              <div className="space-y-2 mb-5">
-                {QUICK_WIDGETS.map((w) => (
-                  <button key={w.label} onClick={() => runSearch(w.query)} className="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold"
-                    style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)", color: "rgba(255,255,255,0.8)" }}>
-                    {w.label}
-                  </button>
-                ))}
-              </div>
-
-              {!!recentSearches.length && (
-                <>
-                  <p className="text-xs uppercase tracking-widest mb-2" style={{ color: "rgba(255,255,255,0.55)" }}>Recent</p>
-                  <div className="space-y-1.5">
-                    {recentSearches.slice(0, 6).map((item) => (
-                      <button key={item} onClick={() => runSearch(item)} className="w-full text-left px-2 py-1.5 rounded text-xs"
-                        style={{ color: "rgba(255,255,255,0.7)", background: "rgba(255,255,255,0.02)" }}>
-                        {item}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </aside>
-
-            <div className="w-full max-w-5xl min-w-0 mx-auto">
+        {/* Search Section */}
+        <div
+          className="transition-all duration-700 ease-out"
+          style={{
+            minHeight: hasResults ? "auto" : "calc(100vh - 80px)",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: hasResults ? "flex-start" : "center",
+            padding: hasResults ? "40px 0 0" : "0",
+            marginTop: hasResults ? "0" : "-60px",
+          }}
+        >
+          <div className="max-w-3xl mx-auto w-full px-8">
             {/* Header */}
             {!hasResults && (
               <div className="text-center mb-14 animate-fade-up space-y-5">
@@ -676,7 +619,7 @@ function SearchPageInner() {
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => handleModeSelect(m.id as any)}
+                  onClick={() => setSearchMode(m.id as any)}
                   className="px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-200"
                   style={{
                     background: searchMode === m.id ? "rgba(168,85,247,0.2)" : "rgba(255,255,255,0.03)",
@@ -890,7 +833,7 @@ function SearchPageInner() {
                   <button
                     key={`post-${m.id}`}
                     type="button"
-                    onClick={() => handleModeSelect(m.id as any)}
+                    onClick={() => { setSearchMode(m.id as any); runSearch(query); }}
                     className="px-3 py-1.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer"
                     style={{
                       background: searchMode === m.id ? "rgba(168,85,247,0.2)" : "rgba(255,255,255,0.03)",
@@ -970,7 +913,7 @@ function SearchPageInner() {
                     {/* Time-of-day behavior card */}
                     {results.time_of_day && (
                       <div className="mt-5 pt-5" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
-                        <h4 className="text-xl font-bold mb-3">ðŸ•’ Listening Time Behavior</h4>
+                        <h4 className="text-xl font-bold mb-3">🕒 Listening Time Behavior</h4>
                         <div className="grid grid-cols-2 gap-3 mb-4">
                           <div className="p-4 rounded-xl" style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.2)" }}>
                             <p className="text-sm font-semibold" style={{ color: "rgba(255,255,255,0.65)" }}>Late-night share</p>
@@ -1007,21 +950,21 @@ function SearchPageInner() {
                       return (
                         <div className="mt-5 pt-5" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
                           <div className="flex items-center justify-between mb-4">
-                            <h4 className="text-xl font-bold">ðŸŽ¤ Similar Artists (Same Lane)</h4>
+                            <h4 className="text-xl font-bold">🎤 Similar Artists (Same Lane)</h4>
                             <div className="flex items-center gap-2">
                               <button
                                 onClick={() => moveSimilarCarousel(-1)}
                                 className="px-2.5 py-1 rounded-lg text-xs"
                                 style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}
                               >
-                                â†
+                                ←
                               </button>
                               <button
                                 onClick={() => moveSimilarCarousel(1)}
                                 className="px-2.5 py-1 rounded-lg text-xs"
                                 style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}
                               >
-                                â†’
+                                →
                               </button>
                             </div>
                           </div>
@@ -1041,7 +984,7 @@ function SearchPageInner() {
                               >
                                 {a.image && <img src={a.image} alt="" className="w-14 h-14 rounded-full mx-auto mb-2 object-cover" />}
                                 <p className="text-sm font-bold truncate">{a.name}</p>
-                                <p className="text-[11px] truncate" style={{ color: "rgba(255,255,255,0.55)" }}>{(a.genres || []).slice(0, 1).join(", ") || "â€”"}</p>
+                                <p className="text-[11px] truncate" style={{ color: "rgba(255,255,255,0.55)" }}>{(a.genres || []).slice(0, 1).join(", ") || "—"}</p>
                                 <div className="flex flex-wrap justify-center gap-1 mt-2">
                                   <button
                                     onClick={(e) => { e.stopPropagation(); runSearch(`who sounds like ${a.name}`); }}
@@ -1112,7 +1055,7 @@ function SearchPageInner() {
                     {/* Top Tracks section */}
                     {results.top_tracks && results.top_tracks.length > 0 && (
                       <div className="mt-5 pt-5" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
-                        <h4 className="text-xl font-bold mb-4">ðŸŽµ Your Top Tracks</h4>
+                        <h4 className="text-xl font-bold mb-4">🎵 Your Top Tracks</h4>
                         <div className="space-y-2">
                           {results.top_tracks.map((t: any, i: number) => (
                             <div key={t.spotify_id + i} className="flex items-center gap-4 p-4 rounded-xl transition-all duration-200 cursor-pointer"
@@ -1127,7 +1070,7 @@ function SearchPageInner() {
                                 <p className="text-lg font-bold truncate">{t.name}</p>
                                 <p className="text-base truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{t.artist}</p>
                               </div>
-                              <span className="text-sm font-bold px-3 py-1 rounded-full" style={{ background: "rgba(168,85,247,0.1)", color: "var(--accent)" }}>Analyze â†’</span>
+                              <span className="text-sm font-bold px-3 py-1 rounded-full" style={{ background: "rgba(168,85,247,0.1)", color: "var(--accent)" }}>Analyze →</span>
                             </div>
                           ))}
                         </div>
@@ -1137,7 +1080,7 @@ function SearchPageInner() {
                     {/* Recommended Tracks section */}
                     {results.recommended_tracks && results.recommended_tracks.length > 0 && (
                       <div className="mt-5 pt-5" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
-                        <h4 className="text-xl font-bold mb-2">âœ¨ Recommended For You</h4>
+                        <h4 className="text-xl font-bold mb-2">✨ Recommended For You</h4>
                         <p className="text-sm font-semibold mb-4" style={{ color: "rgba(255,255,255,0.4)" }}>Based on your listening history</p>
                         <div className="space-y-2">
                           {results.recommended_tracks.map((t: any, i: number) => (
@@ -1153,7 +1096,7 @@ function SearchPageInner() {
                                 <p className="text-lg font-bold truncate">{t.name}</p>
                                 <p className="text-base truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{t.artist}</p>
                               </div>
-                              <span className="text-sm font-bold px-3 py-1 rounded-full" style={{ background: "rgba(34,197,94,0.1)", color: "#22c55e" }}>Discover â†’</span>
+                              <span className="text-sm font-bold px-3 py-1 rounded-full" style={{ background: "rgba(34,197,94,0.1)", color: "#22c55e" }}>Discover →</span>
                             </div>
                           ))}
                         </div>
@@ -1175,7 +1118,7 @@ function SearchPageInner() {
                             <div className="flex-1 min-w-0">
                               <p className="text-lg font-bold truncate">{t.name}</p>
                               {t.artist && <p className="text-base truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{t.artist}</p>}
-                              {t.genres && <p className="text-sm truncate mt-0.5" style={{ color: "var(--accent)" }}>{t.genres.join(" Â· ")}</p>}
+                              {t.genres && <p className="text-sm truncate mt-0.5" style={{ color: "var(--accent)" }}>{t.genres.join(" · ")}</p>}
                             </div>
                             {t.popularity && <span className="text-base font-bold" style={{ color: "rgba(255,255,255,0.4)" }}>{t.popularity}</span>}
                           </div>
@@ -1185,7 +1128,7 @@ function SearchPageInner() {
 
                     <div className="flex items-center gap-4 mt-4 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
                       <span className="text-xs font-bold" style={{ color: "rgba(255,255,255,0.55)" }}>Analyzed from 1.2M data points</span>
-                      <span className="text-xs" style={{ color: "rgba(255,255,255,0.1)" }}>Â·</span>
+                      <span className="text-xs" style={{ color: "rgba(255,255,255,0.1)" }}>·</span>
                       <span className="text-xs font-bold" style={{ color: "rgba(255,255,255,0.55)" }}>Cross-platform: Spotify</span>
                     </div>
                   </div>
@@ -1220,7 +1163,7 @@ function SearchPageInner() {
                                   {track.image ? (
                                     <img src={track.image} alt="" className="w-16 h-16 rounded-full object-cover" style={{ border: "1px solid rgba(255,255,255,0.1)" }} />
                                   ) : (
-                                    <div className="w-16 h-16 rounded-full flex items-center justify-center text-xl" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)" }}>ðŸŽ¤</div>
+                                    <div className="w-16 h-16 rounded-full flex items-center justify-center text-xl" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)" }}>🎤</div>
                                   )}
                                   <div className="flex-1 min-w-0">
                                     <p className="text-lg font-bold truncate group-hover:text-purple-400 transition">{track.name}</p>
@@ -1256,13 +1199,13 @@ function SearchPageInner() {
                                 {track.album?.images?.[0] ? (
                                   <img src={track.album.images[0].url} alt="" className="w-16 h-16 rounded-xl object-cover" style={{ border: "1px solid rgba(255,255,255,0.1)" }} />
                                 ) : (
-                                  <div className="w-16 h-16 rounded-xl flex items-center justify-center text-xl" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)" }}>ðŸŽµ</div>
+                                  <div className="w-16 h-16 rounded-xl flex items-center justify-center text-xl" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)" }}>🎵</div>
                                 )}
                                 <div className="flex-1 min-w-0">
                                   <p className="text-lg font-bold truncate group-hover:text-purple-400 transition">{track.name}</p>
-                                  <p className="text-base truncate mt-1" style={{ color: "rgba(255,255,255,0.5)" }}>{track.artists?.map((a: any) => a.name).join(", ")} Â· {track.album?.name}</p>
+                                  <p className="text-base truncate mt-1" style={{ color: "rgba(255,255,255,0.5)" }}>{track.artists?.map((a: any) => a.name).join(", ")} · {track.album?.name}</p>
                                   <p className="text-sm mt-1" style={{ color: "rgba(255,255,255,0.45)" }}>
-                                    Avg streams/platform: {avgPerPlatform ? avgPerPlatform.toLocaleString() : "N/A"} Â· Cross-platform total est: {totalEst ? totalEst.toLocaleString() : "N/A"}
+                                    Avg streams/platform: {avgPerPlatform ? avgPerPlatform.toLocaleString() : "N/A"} · Cross-platform total est: {totalEst ? totalEst.toLocaleString() : "N/A"}
                                   </p>
                                 </div>
                                 <div className="flex items-center gap-5">
@@ -1287,7 +1230,7 @@ function SearchPageInner() {
 
               {!results && spotifyResults.length === 0 && (
                 <div className="text-center py-20 animate-fade-up">
-                  <div className="text-5xl mb-4 opacity-30">ðŸ”</div>
+                  <div className="text-5xl mb-4 opacity-30">🔍</div>
                   <p className="text-base font-medium mb-1">No results found</p>
                   <p className="text-sm" style={{ color: "rgba(255,255,255,0.55)" }}>Try a different query or check your spelling</p>
                 </div>
@@ -1295,7 +1238,6 @@ function SearchPageInner() {
             </div>
           )}
         </div>
-      </div>
       </div>
     </div>
   );
@@ -1312,20 +1254,3 @@ export default function SearchPage() {
     </Suspense>
   );
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
