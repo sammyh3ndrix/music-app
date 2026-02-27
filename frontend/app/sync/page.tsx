@@ -313,7 +313,7 @@ export default function PlatformSyncPage() {
           <p className="text-base mt-2 text-white/65">Search across platforms, explore charts, and discover related artists.</p>
 
           <div className="mt-6 max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-3 text-left">
-            {[{ key: "spotify", label: "Spotify" }, { key: "audiomack", label: "Audiomack" }].map((p) => {
+            {[{ key: "spotify", label: "Spotify" }, { key: "audiomack", label: "Audiomack" }, { key: "soundcloud", label: "SoundCloud" }].map((p) => {
               const status = integrations?.[p.key];
               const connected = !!status?.connected;
               return (
@@ -626,6 +626,7 @@ export default function PlatformSyncPage() {
     </div>
   );
 }
+
 
 
 

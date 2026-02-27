@@ -24,6 +24,14 @@ AUDIOMACK_CALLBACK_URI = os.getenv("AUDIOMACK_CALLBACK_URI", "http://localhost:8
 FRONTEND_SYNC_URL = os.getenv("FRONTEND_SYNC_URL", "http://localhost:3000/sync")
 
 
+SOUNDCLOUD_CLIENT_ID = os.getenv("SOUNDCLOUD_CLIENT_ID", "")
+SOUNDCLOUD_CLIENT_SECRET = os.getenv("SOUNDCLOUD_CLIENT_SECRET", "")
+SOUNDCLOUD_REDIRECT_URI = os.getenv("SOUNDCLOUD_REDIRECT_URI", "http://127.0.0.1:8000/integrations/soundcloud/callback")
+SOUNDCLOUD_AUTH_URL = "https://secure.soundcloud.com/authorize"
+SOUNDCLOUD_TOKEN_URL = "https://secure.soundcloud.com/oauth/token"
+SOUNDCLOUD_ME_URL = "https://api.soundcloud.com/me"
+
+
 def _connected_apps(user: User) -> dict:
     return user.connected_apps if isinstance(user.connected_apps, dict) else {}
 
@@ -48,6 +56,11 @@ def integrations_status(user: User = Depends(get_current_user)):
         "deezer": {
             "connected": bool(apps.get("deezer", {}).get("connected", False)),
             "last_sync_at": apps.get("deezer", {}).get("last_sync_at"),
+        },
+        "soundcloud": {
+            "connected": bool(apps.get("soundcloud", {}).get("connected", False)),
+            "last_sync_at": apps.get("soundcloud", {}).get("last_sync_at"),
+            "configured": bool(SOUNDCLOUD_CLIENT_ID and SOUNDCLOUD_CLIENT_SECRET),
         },
     }
 
@@ -100,6 +113,15 @@ def integration_connect(provider: str, user: User = Depends(get_current_user), d
         except Exception as e:
             raise HTTPException(status_code=502, detail=f"Audiomack OAuth start failed: {str(e)}")
 
+    if provider == "soundcloud":
+        if not (SOUNDCLOUD_CLIENT_ID and SOUNDCLOUD_CLIENT_SECRET):
+            raise HTTPException(status_code=500, detail="SoundCloud not configured")
+        auth_url = (
+            f"{SOUNDCLOUD_AUTH_URL}?"
+            f"client_id={SOUNDCLOUD_CLIENT_ID}&response_type=code&redirect_uri={SOUNDCLOUD_REDIRECT_URI}&state={user.id}"
+        )
+        return {"provider": provider, "auth_url": auth_url}
+
     raise HTTPException(status_code=404, detail="Unsupported provider")
 
 
@@ -134,6 +156,20 @@ def integration_sync(provider: str, user: User = Depends(get_current_user), db: 
             except Exception:
                 connected = False
 
+        apps[provider]["connected"] = connected
+
+    elif provider == "soundcloud":
+        auth = apps.get("soundcloud", {})
+        token = auth.get("access_token")
+        connected = bool(auth.get("connected") and token)
+        if connected:
+            try:
+                import httpx
+                r = httpx.get(SOUNDCLOUD_ME_URL, headers={"Authorization": f"OAuth {token}"}, timeout=10)
+                connected = r.status_code == 200
+                apps[provider]["last_probe_status"] = r.status_code
+            except Exception:
+                connected = False
         apps[provider]["connected"] = connected
 
     else:
@@ -200,3 +236,52 @@ def audiomack_callback(oauth_token: str | None = None, oauth_verifier: str | Non
         return RedirectResponse(url=f"{FRONTEND_SYNC_URL}?provider=audiomack&status=connected")
     except Exception:
         return RedirectResponse(url=f"{FRONTEND_SYNC_URL}?provider=audiomack&status=access_exchange_failed")
+
+
+@router.get("/soundcloud/callback")
+def soundcloud_callback(code: str | None = None, state: str | None = None, db: Session = Depends(get_db)):
+    if not code or not state:
+        return RedirectResponse(url=f"{FRONTEND_SYNC_URL}?provider=soundcloud&status=missing_code_or_state")
+
+    try:
+        import httpx
+        resp = httpx.post(
+            SOUNDCLOUD_TOKEN_URL,
+            data={
+                "grant_type": "authorization_code",
+                "client_id": SOUNDCLOUD_CLIENT_ID,
+                "client_secret": SOUNDCLOUD_CLIENT_SECRET,
+                "redirect_uri": SOUNDCLOUD_REDIRECT_URI,
+                "code": code,
+            },
+            timeout=15,
+        )
+        if resp.status_code != 200:
+            return RedirectResponse(url=f"{FRONTEND_SYNC_URL}?provider=soundcloud&status=token_exchange_failed")
+
+        token_data = resp.json()
+        access_token = token_data.get("access_token")
+        if not access_token:
+            return RedirectResponse(url=f"{FRONTEND_SYNC_URL}?provider=soundcloud&status=access_token_missing")
+
+        user = db.query(User).filter(User.id == int(state)).first()
+        if not user:
+            return RedirectResponse(url=f"{FRONTEND_SYNC_URL}?provider=soundcloud&status=user_not_found")
+
+        apps = _connected_apps(user)
+        apps["soundcloud"] = {
+            "connected": True,
+            "access_token": access_token,
+            "refresh_token": token_data.get("refresh_token"),
+            "scope": token_data.get("scope"),
+            "connected_at": datetime.now(timezone.utc).isoformat(),
+            "last_sync_at": datetime.now(timezone.utc).isoformat(),
+        }
+        user.connected_apps = apps
+        db.commit()
+        return RedirectResponse(url=f"{FRONTEND_SYNC_URL}?provider=soundcloud&status=connected")
+    except Exception:
+        return RedirectResponse(url=f"{FRONTEND_SYNC_URL}?provider=soundcloud&status=callback_error")
+
+
+
