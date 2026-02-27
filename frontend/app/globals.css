@@ -574,18 +574,4 @@ textarea:focus-visible {
 }
 
 
-.reflective-shiny {
-  position: relative;
-  background-image: linear-gradient(110deg, rgba(255,255,255,0.55) 20%, rgba(255,255,255,1) 45%, rgba(255,255,255,0.55) 70%);
-  background-size: 220% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  text-shadow: 0 6px 22px rgba(255,255,255,0.22), 0 1px 0 rgba(255,255,255,0.35);
-  animation: reflectiveShine 4.5s ease-in-out infinite;
-}
 
-@keyframes reflectiveShine {
-  0%, 100% { background-position: 130% 50%; filter: brightness(0.95); }
-  50% { background-position: -30% 50%; filter: brightness(1.15); }
-}

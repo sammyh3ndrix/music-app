@@ -283,7 +283,7 @@ export default function Home() {
                 <h1 className="animate-fade-up delay-2" style={{ fontSize: "clamp(4rem, 10vw, 8rem)", fontWeight: 700, letterSpacing: "-0.03em", lineHeight: 0.95 }}>
                   <span className="text-white font-bold">Your Music</span>
                   <br />
-                  <span className="gradient-text reflective-shiny" style={{ fontSize: "0.85em" }}>awaits.</span>
+                  <span className="gradient-text" style={{ fontSize: "0.85em" }}>awaits.</span>
                 </h1>
 
                 <p className="animate-fade-up delay-3 mt-10 text-2xl max-w-2xl leading-relaxed" style={{ color: "rgba(255,255,255,0.55)" }}>
@@ -409,6 +409,7 @@ export default function Home() {
     </>
   );
 }
+
 
 
 
