@@ -324,6 +324,34 @@ export default function Home() {
               </>
             )}
 
+
+            <div className="animate-fade-up delay-5 mt-10 w-full max-w-5xl rounded-3xl p-6" style={{ background: "linear-gradient(180deg, rgba(32,20,42,0.72), rgba(14,14,18,0.72))", border: "1px solid rgba(168,85,247,0.28)", boxShadow: "0 20px 60px rgba(0,0,0,0.35), 0 0 40px rgba(168,85,247,0.12)" }}>
+              <div className="flex items-center justify-between mb-4">
+                <div className="text-left">
+                  <p className="text-[11px] font-bold tracking-[0.28em] uppercase" style={{ color: "#c084fc" }}>Daily Picks</p>
+                  <p className="text-lg font-semibold mt-1">Top 5 Recommended Artists</p>
+                </div>
+                <span className="text-xs px-3 py-1 rounded-full" style={{ color: "rgba(255,255,255,0.65)", border: "1px solid rgba(255,255,255,0.16)", background: "rgba(255,255,255,0.04)" }}>Updated daily</span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                {todaysTopArtists.map((artist, i) => (
+                  <Link
+                    key={`global-${artist}`}
+                    href={`/search?q=${encodeURIComponent(`who sounds like ${artist}`)}`}
+                    className="group rounded-2xl px-4 py-4 text-left transition-all duration-300"
+                    style={{ background: "rgba(255,255,255,0.035)", border: "1px solid rgba(255,255,255,0.1)" }}
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="text-[10px] px-2 py-1 rounded-full" style={{ color: "#c084fc", background: "rgba(168,85,247,0.15)", border: "1px solid rgba(168,85,247,0.35)" }}>#{i + 1}</span>
+                      <span className="text-[10px]" style={{ color: "rgba(255,255,255,0.45)" }}>Recommended</span>
+                    </div>
+                    <p className="text-sm font-semibold truncate group-hover:text-white transition-colors" style={{ color: "rgba(255,255,255,0.9)" }}>{artist}</p>
+                    <p className="text-[11px] mt-2" style={{ color: "rgba(255,255,255,0.5)" }}>Tap to explore similar artists</p>
+                  </Link>
+                ))}
+              </div>
+            </div>
             {/* Features Carousel */}
             <FeatureCarousel features={FEATURES} />
           </div>
@@ -344,6 +372,8 @@ export default function Home() {
     </>
   );
 }
+
+
 
 
 
