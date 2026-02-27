@@ -261,17 +261,37 @@ export default function Home() {
 
                 <div className="animate-fade-up delay-4 mt-14 flex gap-5">
                   <Link href="/dashboard" className="btn-hero-primary" style={{ padding: "18px 40px", fontSize: "18px" }}>
-                    Go to Dashboard â†’
+                    Go to Dashboard &rarr;
                   </Link>
                   <Link href="/search" className="btn-hero-ghost" style={{ padding: "18px 40px", fontSize: "18px" }}>
                     Search Music
                   </Link>
                 </div>
+              
+                <div className="animate-fade-up delay-5 mt-10 w-full max-w-5xl rounded-2xl p-5" style={{ background: "rgba(18,18,22,0.92)", border: "1px solid rgba(168,85,247,0.2)" }}>
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-xs font-bold tracking-[0.22em] uppercase" style={{ color: "#c084fc" }}>Top 5 Recommended Artists Today</p>
+                    <span className="text-xs" style={{ color: "rgba(255,255,255,0.55)" }}>Updated daily</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                    {todaysTopArtists.map((artist, i) => (
+                      <Link
+                        key={artist}
+                        href={`/search?q=${encodeURIComponent(`who sounds like ${artist}`)}`}
+                        className="rounded-xl px-4 py-3 text-left transition-all duration-200"
+                        style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}
+                      >
+                        <p className="text-[11px] mb-1" style={{ color: "rgba(255,255,255,0.45)" }}>#{i + 1}</p>
+                        <p className="text-sm font-semibold truncate">{artist}</p>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
               </>
             ) : (
               <>
                 <p className="animate-fade-up delay-1 text-xs font-semibold tracking-[0.35em] uppercase mb-8" style={{ color: "#c084fc" }}>
-                  Discover Â· Analyze Â· Compare
+                  Discover &middot; Analyze &middot; Compare
                 </p>
 
                 <h1 className="animate-fade-up delay-2 hero-heading">
@@ -287,7 +307,7 @@ export default function Home() {
 
                 <div className="animate-fade-up delay-4 mt-12 flex gap-4">
                   <Link href="/register" className="btn-hero-primary">
-                    Start Exploring â†’
+                    Start Exploring &rarr;
                   </Link>
                   <Link href="/login" className="btn-hero-ghost">
                     Sign In
@@ -296,9 +316,9 @@ export default function Home() {
 
                 <div className="animate-fade-up delay-5 mt-10 flex items-center gap-6 flex-wrap justify-center">
                   <span className="social-proof-item">AI-powered insights across 50M+ tracks</span>
-                  <span className="social-proof-dot">Â·</span>
+                  <span className="social-proof-dot">&middot;</span>
                   <span className="social-proof-item">Built for artists, analysts, and curators</span>
-                  <span className="social-proof-dot">Â·</span>
+                  <span className="social-proof-dot">&middot;</span>
                   <span className="social-proof-item">Spotify &amp; Apple Music compatible</span>
                 </div>
               </>
@@ -317,13 +337,15 @@ export default function Home() {
         </main>
 
         <footer className="relative z-10 px-10 py-8 flex items-center justify-between text-xs" style={{ color: "var(--text-dim)", borderTop: "1px solid var(--card-border)" }}>
-          <span>Â© 2026 Music Platform</span>
-          <span style={{ opacity: 0.5 }}>Phase 1â€“8 Complete</span>
+          <span>&copy; 2026 Music Platform</span>
+          <span style={{ opacity: 0.5 }}>Phase 1&ndash;8 Complete</span>
         </footer>
       </div>
     </>
   );
 }
+
+
 
 
 
