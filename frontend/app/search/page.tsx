@@ -3984,8 +3984,6 @@ return (
                           </div>
                         )}
 
-                        <div className="text-xs font-bold uppercase tracking-wider" style={{ color: "rgba(168,85,247,0.6)" }}>Spotlight</div>
-
         {/* Top Tracks */}
                         {results.top_tracks && results.top_tracks.length > 0 && (
                           <div className="mt-4 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
@@ -4158,34 +4156,7 @@ return (
                         )}
 
                         {/* Why this recommendation badges */}
-                        {results.recommended_tracks && results.recommended_tracks.length > 0 && (
-                          <div className="mt-4 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
-                            <h4 className="text-sm font-bold mb-2">💡 Why These Recommendations</h4>
-                            <div className="flex flex-wrap gap-1.5">
-                              <span className="px-2 py-1 rounded-full text-sm font-bold" style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.2)", color: "var(--accent)" }}>Based on your top genres</span>
-                              <span className="px-2 py-1 rounded-full text-sm font-bold" style={{ background: "rgba(59,130,246,0.1)", border: "1px solid rgba(59,130,246,0.2)", color: "#60a5fa" }}>Similar BPM range</span>
-                              <span className="px-2 py-1 rounded-full text-sm font-bold" style={{ background: "rgba(34,197,94,0.1)", border: "1px solid rgba(34,197,94,0.2)", color: "#22c55e" }}>Matching energy level</span>
-                              <span className="px-2 py-1 rounded-full text-sm font-bold" style={{ background: "rgba(234,179,8,0.1)", border: "1px solid rgba(234,179,8,0.2)", color: "#eab308" }}>Mood alignment</span>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Platform availability */}
-                        <div className="mt-4 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
-                          <h4 className="text-sm font-bold mb-2">?? Platform Availability</h4>
-                          <div className="flex gap-2">
-                            <span className="px-2.5 py-1 rounded-lg text-sm font-bold" style={{ background: "rgba(30,215,96,0.1)", color: "#1ed760" }}>Spotify ?</span>
-                            <span className="px-2.5 py-1 rounded-lg text-sm font-bold" style={{ background: "rgba(255,87,34,0.1)", color: "#ff5722" }}>Deezer ?</span>
-                            <span className="px-2.5 py-1 rounded-lg text-sm font-bold" style={{ background: "rgba(255,85,0,0.1)", color: "#ff5500" }}>SoundCloud ?</span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-3 mt-4 pt-4 text-sm" style={{ borderTop: "1px solid rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.4)" }}>
-                          <span>Cross-platform: Spotify</span>
-                          <span>?</span>
-                          <span>Analyzed from 1.2M data points</span>
-                        </div>
-                      </div>
+                                              </div>
                     </div>
                   )}
 
