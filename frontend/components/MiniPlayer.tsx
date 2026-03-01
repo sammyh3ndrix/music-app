@@ -74,10 +74,10 @@ function showPlayerDiv(show: boolean) {
   }
 }
 
-function loadVideo(videoId: string, onState: () => void) {
+function loadVideo(videoId: string, onState: () => void, restore = false) {
   _onStateUpdate = onState;
   if (_currentVideoId === videoId && _player) {
-    try { _player.playVideo(); } catch {}
+    if (!restore) { try { _player.playVideo(); } catch {} }
     return;
   }
   _currentVideoId = videoId;
@@ -91,7 +91,18 @@ function loadVideo(videoId: string, onState: () => void) {
       videoId, height: "100%", width: "100%",
       playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1, disablekb: 1 },
       events: {
-        onReady: () => { _onStateUpdate?.(); startTimer(); },
+        onReady: (e: any) => {
+            // Restore saved position after refresh
+            try {
+              const pos = JSON.parse(localStorage.getItem("mp-playback-pos") || "{}");
+              if (pos.videoId === videoId && pos.time > 2) {
+                e.target.seekTo(pos.time, true);
+                if (!pos.playing) { setTimeout(() => { try { e.target.pauseVideo(); } catch {} }, 300); }
+              }
+            } catch {}
+            _onStateUpdate?.();
+            startTimer();
+          },
         onStateChange: () => { _onStateUpdate?.(); },
       },
     });
@@ -99,7 +110,19 @@ function loadVideo(videoId: string, onState: () => void) {
   build();
 }
 
-function startTimer() { clearInterval(_timer); _timer = setInterval(() => { _onStateUpdate?.(); }, 500); }
+function startTimer() {
+  clearInterval(_timer);
+  _timer = setInterval(() => {
+    _onStateUpdate?.();
+    // Persist playback position for restore after refresh
+    if (_player?.getCurrentTime) {
+      try {
+        const pos = { time: _player.getCurrentTime(), playing: _player.getPlayerState?.() === 1, videoId: _currentVideoId };
+        localStorage.setItem("mp-playback-pos", JSON.stringify(pos));
+      } catch {}
+    }
+  }, 500);
+}
 
 function getPlayerState() {
   if (!_player) return { playing: false, currentTime: 0, duration: 0, volume: 80 };
@@ -145,7 +168,7 @@ export default function MiniPlayer() {
       setVisible(true);
       // Only load video if player isn't already playing this track
       if (_currentVideoId !== saved.videoId) {
-        loadVideo(saved.videoId, () => forceUpdate(n => n + 1));
+        loadVideo(saved.videoId, () => forceUpdate(n => n + 1), true);
       } else {
         // Player already active — just hook up the UI refresh
         _onStateUpdate = () => forceUpdate(n => n + 1);
