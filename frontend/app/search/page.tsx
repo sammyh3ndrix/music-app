@@ -17,49 +17,6 @@ function FeatureResultsView({ results, onPlay, onSearch }: { results: any; onPla
   if (intent === "lyrics_search") {
     const ld = results.lyrics_data;
   
-  // === NEW FEATURE FUNCTIONS ===
-  async function identifyAudio() {
-    if (!audioIdFile) return;
-    setAudioIdLoading(true);
-    try {
-      const fd = new FormData(); fd.append("file", audioIdFile);
-      const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
-      const r = await fetch("/api/audio/identify", { method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {}, body: fd });
-      setAudioIdResult(await r.json());
-    } catch (e) { console.error(e); }
-    setAudioIdLoading(false);
-  }
-
-  async function loadBreakouts() {
-    setBreakoutLoading(true);
-    try { setBreakoutArtists(await api.get("/breakout/detect")); } catch (e) { console.error(e); }
-    setBreakoutLoading(false);
-  }
-
-  async function loadMoodRecs() {
-    setMoodLoading(true);
-    try { setMoodRecs(await api.get("/recommendations/mood")); } catch (e) { console.error(e); }
-    setMoodLoading(false);
-  }
-
-  async function loadCrossTrending() {
-    setCrossTrendingLoading(true);
-    try { setCrossTrending(await api.get("/trending/unified")); } catch (e) { console.error(e); }
-    setCrossTrendingLoading(false);
-  }
-
-  async function analyzeLyrics(track: string, artist: string) {
-    setLyricsLoading(true);
-    try { setLyricsResult(await api.get(`/lyrics/analyze/${encodeURIComponent(track)}/${encodeURIComponent(artist)}`)); } catch (e) { console.error(e); }
-    setLyricsLoading(false);
-  }
-
-  async function detectSamples(track: string, artist: string) {
-    setSamplesLoading(true);
-    try { setSamplesResult(await api.get(`/samples/detect/${encodeURIComponent(track)}/${encodeURIComponent(artist)}`)); } catch (e) { console.error(e); }
-    setSamplesLoading(false);
-  }
-
   return (
       <div className="animate-fade-up p-6">
         {ld ? (
@@ -944,21 +901,6 @@ const TypingHero = () => {
 };
 
 function SearchPageInner() {
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<any>(null);
-  const [spotifyResults, setSpotifyResults] = useState<any[]>([]);
-  const [profileResults, setProfileResults] = useState<any[]>([]);
-  const [playlistResults, setPlaylistResults] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState<string | null>(null);
-  const [focused, setFocused] = useState(false);
-  const [searchMode, setSearchMode] = useState<"auto" | "ask" | "tracks" | "artists" | "profiles" | "playlists" | "discover">("auto");
-  const [discoverySignals, setDiscoverySignals] = useState<any>(null);
-  const [tasteDNA, setTasteDNA] = useState<any>(null);
-  const [djMode, setDjMode] = useState(false);
-  const [djVibe, setDjVibe] = useState("");
-  const [djBuilding, setDjBuilding] = useState(false);
-
   // === NEW FEATURE STATES ===
   const [audioIdFile, setAudioIdFile] = useState<File | null>(null);
   const [audioIdResult, setAudioIdResult] = useState<any>(null);
@@ -974,6 +916,23 @@ function SearchPageInner() {
   const [lyricsLoading, setLyricsLoading] = useState(false);
   const [samplesResult, setSamplesResult] = useState<any>(null);
   const [samplesLoading, setSamplesLoading] = useState(false);
+
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<any>(null);
+  const [spotifyResults, setSpotifyResults] = useState<any[]>([]);
+  const [profileResults, setProfileResults] = useState<any[]>([]);
+  const [playlistResults, setPlaylistResults] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState<string | null>(null);
+  const [focused, setFocused] = useState(false);
+  const [searchMode, setSearchMode] = useState<"auto" | "ask" | "tracks" | "artists" | "profiles" | "playlists" | "discover">("auto");
+  const [discoverySignals, setDiscoverySignals] = useState<any>(null);
+  const [tasteDNA, setTasteDNA] = useState<any>(null);
+  const [djMode, setDjMode] = useState(false);
+  const [djVibe, setDjVibe] = useState("");
+  const [djBuilding, setDjBuilding] = useState(false);
+
+
   const [showMusicMap, setShowMusicMap] = useState(false);
   const [socialTrending, setSocialTrending] = useState<any[]>([]);
   const [artistOrigins, setArtistOrigins] = useState<any[]>([]);
@@ -2428,7 +2387,51 @@ const runSearch = async (q: string) => {
 
   const hasResults = !!(results || artistProfile);
 
-  return (
+  
+  // === NEW FEATURE FUNCTIONS ===
+  async function identifyAudio() {
+    if (!audioIdFile) return;
+    setAudioIdLoading(true);
+    try {
+      const fd = new FormData(); fd.append("file", audioIdFile);
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+      const r = await fetch("/api/audio/identify", { method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {}, body: fd });
+      setAudioIdResult(await r.json());
+    } catch (e) { console.error(e); }
+    setAudioIdLoading(false);
+  }
+
+  async function loadBreakouts() {
+    setBreakoutLoading(true);
+    try { setBreakoutArtists(await api.get("/breakout/detect")); } catch (e) { console.error(e); }
+    setBreakoutLoading(false);
+  }
+
+  async function loadMoodRecs() {
+    setMoodLoading(true);
+    try { setMoodRecs(await api.get("/recommendations/mood")); } catch (e) { console.error(e); }
+    setMoodLoading(false);
+  }
+
+  async function loadCrossTrending() {
+    setCrossTrendingLoading(true);
+    try { setCrossTrending(await api.get("/trending/unified")); } catch (e) { console.error(e); }
+    setCrossTrendingLoading(false);
+  }
+
+  async function analyzeLyrics(track: string, artist: string) {
+    setLyricsLoading(true);
+    try { setLyricsResult(await api.get(`/lyrics/analyze/${encodeURIComponent(track)}/${encodeURIComponent(artist)}`)); } catch (e) { console.error(e); }
+    setLyricsLoading(false);
+  }
+
+  async function detectSamples(track: string, artist: string) {
+    setSamplesLoading(true);
+    try { setSamplesResult(await api.get(`/samples/detect/${encodeURIComponent(track)}/${encodeURIComponent(artist)}`)); } catch (e) { console.error(e); }
+    setSamplesLoading(false);
+  }
+
+return (
     <div className="min-h-screen nebula-bg">
       <div className="relative" style={{ zIndex: 1 }}>
         <Nav />
@@ -3716,7 +3719,7 @@ const runSearch = async (q: string) => {
                   )}
 
                   {/* Deep Analysis View */}
-                  {!artistProfile && results?.sections && !["lyrics_search","mood_playlist","release_radar","music_roast","song_bridge","concert_predict","sample_detection","listening_timeline","music_quiz","taste_match","bpm_match","playlist_surgery"].includes(results?.intent) && (
+                  {!artistProfile && results?.sections && !["lyrics_search","mood_playlist","release_radar","music_roast","song_bridge","concert_predict","sample_detection","listening_timeline","music_quiz","taste_match","bpm_match","playlist_surgery"].includes(results?.intent) && (<>
                     <div className="flex-1"><AnalysisView results={results} onPlay={playTrack} /></div>
 
                     {/* Lyrics Analysis + Sample Detection */}
@@ -3793,7 +3796,7 @@ const runSearch = async (q: string) => {
                         {samplesResult.total_connections === 0 && <p className="text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>No sample connections found</p>}
                       </div>
                     )}
-                  )}
+                  </>)}
 
                   {/* Regular AI Insight Card */}
                   {results && !results.sections && (

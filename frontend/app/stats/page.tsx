@@ -32,6 +32,13 @@ export default function StatsPage() {
   const [overview, setOverview] = useState<any>(null);
   const router = useRouter();
 
+  // Taste Graph
+  const [tasteGraph, setTasteGraph] = useState<any>(null);
+  const [graphLoading, setGraphLoading] = useState(false);
+  const [graphQuery, setGraphQuery] = useState("");
+  const [graphQueryResult, setGraphQueryResult] = useState<any>(null);
+  const [graphQueryLoading, setGraphQueryLoading] = useState(false);
+
   useEffect(() => {
     if (!api.getToken()) { router.push("/login?redirect=/stats"); return; }
     loadOverview();
@@ -60,6 +67,19 @@ export default function StatsPage() {
     } catch (err) { console.error(err); }
     finally { setLoading(false); }
   };
+
+  async function loadTasteGraph() {
+    setGraphLoading(true);
+    try { setTasteGraph(await api.get("/taste/graph")); } catch (e) { console.error(e); }
+    setGraphLoading(false);
+  }
+
+  async function queryTasteGraph() {
+    if (!graphQuery.trim()) return;
+    setGraphQueryLoading(true);
+    try { setGraphQueryResult(await api.get(`/taste/query?q=${encodeURIComponent(graphQuery)}`)); } catch (e) { console.error(e); }
+    setGraphQueryLoading(false);
+  }
 
   const TABS = [
     { id: "artists" as const, label: "Top Artists", icon: (
@@ -363,6 +383,140 @@ export default function StatsPage() {
               )}
             </div>
           )}
+
+          {/* ===== TASTE GRAPH ===== */}
+          <div className="mt-8 rounded-2xl p-6" style={{ background: "rgba(18,18,22,0.9)", border: "1px solid rgba(168,85,247,0.15)" }}>
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: "rgba(168,85,247,0.15)" }}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a855f7" strokeWidth="2"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="5" r="1.5"/><circle cx="19" cy="5" r="1.5"/><circle cx="19" cy="19" r="1.5"/><line x1="12" y1="9" x2="5" y2="6.5" opacity="0.4"/><line x1="15" y1="12" x2="19" y2="5" opacity="0.4"/><line x1="15" y1="14" x2="19" y2="19" opacity="0.4"/></svg>
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold">Your Taste Graph</h2>
+                  <p className="text-xs" style={{ color: "rgba(255,255,255,0.4)" }}>Map of your listening DNA — artists, genres, and connections</p>
+                </div>
+              </div>
+              <button onClick={loadTasteGraph} disabled={graphLoading}
+                className="px-4 py-2 rounded-xl text-sm font-bold transition-all hover:scale-[1.02]"
+                style={{ background: "rgba(168,85,247,0.15)", border: "1px solid rgba(168,85,247,0.25)", color: "#a855f7" }}>
+                {graphLoading ? "Building..." : tasteGraph ? "Refresh" : "Build Graph"}
+              </button>
+            </div>
+
+            {/* Natural language query */}
+            <div className="flex gap-2 mb-5">
+              <input value={graphQuery} onChange={(e) => setGraphQuery(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && queryTasteGraph()}
+                placeholder="Ask your graph: 'artists that fans of Drake and Travis Scott both love'..."
+                className="flex-1 px-4 py-3 rounded-xl text-sm"
+                style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", color: "var(--fg)" }} />
+              <button onClick={queryTasteGraph} disabled={graphQueryLoading || !graphQuery.trim()}
+                className="px-5 py-3 rounded-xl text-sm font-bold"
+                style={{ background: "rgba(168,85,247,0.2)", border: "1px solid rgba(168,85,247,0.3)", color: "#a855f7" }}>
+                {graphQueryLoading ? "..." : "Ask"}
+              </button>
+            </div>
+
+            {/* Graph stats */}
+            {tasteGraph && (
+              <div className="grid grid-cols-3 gap-3 mb-5">
+                <div className="rounded-xl p-3 text-center" style={{ background: "rgba(168,85,247,0.06)", border: "1px solid rgba(168,85,247,0.1)" }}>
+                  <p className="text-2xl font-black" style={{ color: "#a855f7" }}>{tasteGraph.node_count}</p>
+                  <p className="text-[10px] font-bold" style={{ color: "rgba(255,255,255,0.4)" }}>Nodes</p>
+                </div>
+                <div className="rounded-xl p-3 text-center" style={{ background: "rgba(34,197,94,0.06)", border: "1px solid rgba(34,197,94,0.1)" }}>
+                  <p className="text-2xl font-black" style={{ color: "#22c55e" }}>{tasteGraph.edge_count}</p>
+                  <p className="text-[10px] font-bold" style={{ color: "rgba(255,255,255,0.4)" }}>Connections</p>
+                </div>
+                <div className="rounded-xl p-3 text-center" style={{ background: "rgba(59,130,246,0.06)", border: "1px solid rgba(59,130,246,0.1)" }}>
+                  <p className="text-2xl font-black" style={{ color: "#3b82f6" }}>{tasteGraph.nodes?.filter((n: any) => n.type === "artist").length || 0}</p>
+                  <p className="text-[10px] font-bold" style={{ color: "rgba(255,255,255,0.4)" }}>Artists</p>
+                </div>
+              </div>
+            )}
+
+            {/* Visual graph - artists as nodes */}
+            {tasteGraph?.nodes?.length > 0 && (
+              <div className="relative w-full rounded-xl overflow-hidden mb-5" style={{ height: "320px", background: "radial-gradient(ellipse at center, rgba(168,85,247,0.06) 0%, rgba(8,6,18,0.98) 70%)", border: "1px solid rgba(168,85,247,0.08)" }}>
+                <svg className="absolute inset-0 w-full h-full" viewBox="0 0 200 200">
+                  {/* Edges */}
+                  {tasteGraph.edges?.slice(0, 60).map((e: any, i: number) => {
+                    const src = tasteGraph.nodes.findIndex((n: any) => n.id === e.source);
+                    const tgt = tasteGraph.nodes.findIndex((n: any) => n.id === e.target);
+                    if (src < 0 || tgt < 0) return null;
+                    const total = tasteGraph.nodes.length;
+                    const x1 = 100 + Math.cos((src / total) * Math.PI * 2) * 75;
+                    const y1 = 100 + Math.sin((src / total) * Math.PI * 2) * 75;
+                    const x2 = 100 + Math.cos((tgt / total) * Math.PI * 2) * 75;
+                    const y2 = 100 + Math.sin((tgt / total) * Math.PI * 2) * 75;
+                    const isCoListen = e.relation === "co-listened";
+                    return (
+                      <line key={`ge-${i}`} x1={x1} y1={y1} x2={x2} y2={y2}
+                        stroke={isCoListen ? "rgba(168,85,247,0.2)" : "rgba(255,255,255,0.05)"}
+                        strokeWidth={isCoListen ? 1 : 0.5}>
+                        <animate attributeName="opacity" values="0.15;0.35;0.15" dur={`${4 + i % 5}s`} repeatCount="indefinite"/>
+                      </line>
+                    );
+                  })}
+                  {/* Nodes */}
+                  {tasteGraph.nodes?.slice(0, 40).map((n: any, i: number) => {
+                    const total = tasteGraph.nodes.length;
+                    const x = 100 + Math.cos((i / total) * Math.PI * 2) * (n.type === "genre" ? 55 : 75);
+                    const y = 100 + Math.sin((i / total) * Math.PI * 2) * (n.type === "genre" ? 55 : 75);
+                    const color = n.type === "artist" ? "#a855f7" : n.type === "genre" ? "#22c55e" : "#3b82f6";
+                    const r = n.type === "artist" ? 4 : n.type === "genre" ? 5 : 2.5;
+                    return (
+                      <g key={`gn-${i}`}>
+                        <circle cx={x} cy={y} r={r * 2} fill={`${color}15`}>
+                          <animate attributeName="r" values={`${r*1.5};${r*2.5};${r*1.5}`} dur={`${3 + i%4}s`} repeatCount="indefinite"/>
+                        </circle>
+                        <circle cx={x} cy={y} r={r} fill={color} opacity="0.8"/>
+                        {n.type !== "track" && (
+                          <text x={x} y={y + r + 8} textAnchor="middle" fill="rgba(255,255,255,0.5)" fontSize="3.5" fontWeight="bold">
+                            {(n.name || "").slice(0, 12)}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })}
+                </svg>
+              </div>
+            )}
+
+            {/* Query result */}
+            {graphQueryResult && (
+              <div className="rounded-xl p-4" style={{ background: "rgba(168,85,247,0.05)", border: "1px solid rgba(168,85,247,0.12)" }}>
+                <p className="text-sm mb-3" style={{ color: "rgba(255,255,255,0.6)" }}>{graphQueryResult.reasoning}</p>
+                {graphQueryResult.matching_artists?.length > 0 && (
+                  <div className="mb-3">
+                    <p className="text-[10px] font-bold mb-1.5" style={{ color: "rgba(255,255,255,0.3)" }}>From your library:</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {graphQueryResult.matching_artists.map((a: string) => (
+                        <span key={a} className="text-xs px-3 py-1 rounded-full font-bold" style={{ background: "rgba(168,85,247,0.12)", color: "#a855f7", border: "1px solid rgba(168,85,247,0.2)" }}>{a}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {graphQueryResult.suggested_new?.length > 0 && (
+                  <div>
+                    <p className="text-[10px] font-bold mb-1.5" style={{ color: "rgba(255,255,255,0.3)" }}>Discover these:</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {graphQueryResult.suggested_new.map((a: string) => (
+                        <span key={a} className="text-xs px-3 py-1 rounded-full font-bold" style={{ background: "rgba(34,197,94,0.1)", color: "#22c55e", border: "1px solid rgba(34,197,94,0.2)" }}>{a}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {!tasteGraph && !graphLoading && (
+              <div className="text-center py-8">
+                <p className="text-sm" style={{ color: "rgba(255,255,255,0.3)" }}>Click "Build Graph" to map your listening DNA</p>
+              </div>
+            )}
+          </div>
+
         </div>
       </div>
     </div>
