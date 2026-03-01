@@ -986,6 +986,8 @@ function SearchPageInner() {
   const [nearbyVenues, setNearbyVenues] = useState<any[] | null>(null);
   const [resultPage, setResultPage] = useState(1);
   const [dailyAlbums, setDailyAlbums] = useState<any[]>([]);
+  const [albumHistory, setAlbumHistory] = useState<string[]>([]);
+  const [shuffleMode, setShuffleMode] = useState(false);
   const [dailyArtists, setDailyArtists] = useState<any[]>([]);
   const [trySomethingNew, setTrySomethingNew] = useState<any[]>([]);
   const [youtubePreviews, setYoutubePreviews] = useState<any[]>([]);
@@ -1753,6 +1755,8 @@ function SearchPageInner() {
   };
 
   const openAlbumTracks = async (albumName: string, artist?: string) => {
+    // Save current query for back navigation
+    if (query.trim()) setAlbumHistory(prev => [...prev, query]);
     try {
       setLoading(true);
       setSearchError(null);
@@ -4206,8 +4210,42 @@ return (
                                 </button>
                               </div>
                             )}
+                            {/* Album controls: Back + Shuffle */}
+                            {results?.intent === "album_tracks" && (
+                              <div className="flex items-center gap-3 mb-3">
+                                {albumHistory.length > 0 && (
+                                  <button onClick={() => { const prev = albumHistory[albumHistory.length - 1]; setAlbumHistory(h => h.slice(0, -1)); runSearch(prev); }}
+                                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-bold transition-all hover:scale-[1.02] active:scale-95"
+                                    style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)" }}>
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><polyline points="15,18 9,12 15,6"/></svg>
+                                    Back
+                                  </button>
+                                )}
+                                {results?.album && (
+                                  <div className="flex items-center gap-2 flex-1 min-w-0">
+                                    {results.album.images?.[0] && <img src={results.album.images[0].url} alt="" className="w-10 h-10 rounded-lg" />}
+                                    <div className="min-w-0">
+                                      <p className="text-sm font-bold truncate">{results.album.name}</p>
+                                      <p className="text-xs truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{results.album.artists?.map((a:any)=>a.name).join(", ")}</p>
+                                    </div>
+                                  </div>
+                                )}
+                                <button onClick={() => setShuffleMode(!shuffleMode)}
+                                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-bold transition-all hover:scale-[1.02] active:scale-95"
+                                  style={{ background: shuffleMode ? "rgba(168,85,247,0.2)" : "rgba(255,255,255,0.05)", border: `1px solid ${shuffleMode ? "rgba(168,85,247,0.3)" : "rgba(255,255,255,0.1)"}`, color: shuffleMode ? "#c084fc" : "inherit" }}>
+                                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><polyline points="16,3 21,3 21,8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21,16 21,21 16,21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                                  Shuffle
+                                </button>
+                                <button onClick={() => { const tracks = shuffleMode ? [...spotifyResults].sort(() => Math.random() - 0.5) : spotifyResults; if (tracks[0]) playTrack({ id: tracks[0].id, title: tracks[0].name, artist: tracks[0].artists?.map((a:any)=>a.name).join(", "), artwork: tracks[0].album?.images?.[0]?.url, preview_url: tracks[0].preview_url }); }}
+                                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold transition-all hover:scale-[1.02] active:scale-95"
+                                  style={{ background: "rgba(34,197,94,0.15)", border: "1px solid rgba(34,197,94,0.25)", color: "#22c55e" }}>
+                                  <svg width="16" height="16" viewBox="0 0 24 24" fill="#22c55e"><polygon points="6,3 20,12 6,21"/></svg>
+                                  Play All
+                                </button>
+                              </div>
+                            )}
                             <div className="space-y-1">
-                              {rankAndExplain(applySmartFilters(spotifyResults).filter((t:any)=>{ const ex=parseQueryControls(query); const artist=String(t?.artists?.[0]?.name||t?.artist||"").toLowerCase(); const genres=String((t?.artists?.[0]?.genres||[]).join(" ")).toLowerCase(); return !ex.artists.some((a:string)=>artist.includes(a.toLowerCase())) && !ex.genres.some((g:string)=>genres.includes(g.toLowerCase())); }), query).slice(0, resultPage * RESULTS_PER_PAGE).map((track: any, i: number) => {
+                              {rankAndExplain(applySmartFilters(shuffleMode ? [...spotifyResults].sort(() => Math.random() - 0.5) : spotifyResults).filter((t:any)=>{ const ex=parseQueryControls(query); const artist=String(t?.artists?.[0]?.name||t?.artist||"").toLowerCase(); const genres=String((t?.artists?.[0]?.genres||[]).join(" ")).toLowerCase(); return !ex.artists.some((a:string)=>artist.includes(a.toLowerCase())) && !ex.genres.some((g:string)=>genres.includes(g.toLowerCase())); }), query).slice(0, resultPage * RESULTS_PER_PAGE).map((track: any, i: number) => {
                                 if (isArtistList) {
                                   return (
                                     <div key={track.id} className="flex items-center gap-4 p-4 rounded-xl transition-all group cursor-pointer"
@@ -4232,7 +4270,7 @@ return (
                                 return (
                                   <div key={track.id} className="flex items-center gap-4 p-4 rounded-xl transition-all group cursor-pointer"
                                   style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.06)" }}
-                                    onClick={() => runSearch(`analyze ${track.name} by ${track.artists?.[0]?.name || ""}`)}
+                                    onClick={() => playTrack({ id: track.id, spotify_id: track.id, title: track.name, name: track.name, artist: track.artists?.map((a:any)=>a.name).join(", ") || "", artwork: track.album?.images?.[0]?.url, preview_url: track.preview_url })}
                                     draggable
                                     onDragStart={(e) => {
                                       const payload = {
@@ -4275,11 +4313,11 @@ return (
                                         <span className="px-1.5 py-0.5 rounded text-[9px] font-bold" style={{ background: "rgba(34,197,94,0.12)", color: "#22c55e" }}>{audioFeatures[track.id].key}</span>
                                       </div>
                                     )}
-                                    <button onClick={(e) => { e.stopPropagation(); stopHoverPreview(); playPreview(track.preview_url, track.id); }}
+                                    <button onClick={(e) => { e.stopPropagation(); runSearch(`analyze ${track.name} by ${track.artists?.[0]?.name || ""}`); }}
                                       className="px-2 py-1.5 text-xs font-bold rounded-lg"
-                                      style={{ background: playingPreview === track.id ? "rgba(30,215,96,0.2)" : "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}
-                                      title={track.preview_url ? "Play 30s preview" : "No preview"}>
-                                      {playingPreview === track.id ? "⏸" : "▶"}
+                                      style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.2)", color: "#c084fc" }}
+                                      title="Analyze track">
+                                      Analyze
                                     </button>
                                     <button onClick={(e) => { e.stopPropagation(); handleSaveTrack(track.id); }}
                                       className="px-2 py-1.5 text-xs font-bold rounded-lg micro-heart"
