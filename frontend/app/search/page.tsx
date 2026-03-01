@@ -1372,20 +1372,25 @@ function SearchPageInner() {
     const artist = track.artist || "";
     const artwork = track.artwork || track.artwork_url || track.album?.images?.[0]?.url || "";
 
+    // Always use YouTube mini player for full streaming experience
+    try {
+      const yt: any = await api.youtubeSearchPreview(`${title} ${artist} official audio`, 1).catch(() => null);
+      const first = yt?.items?.[0];
+      if (first?.video_id) {
+        if (audioRef.current) { audioRef.current.pause(); setIsPlaying(false); }
+        setYoutubeNowPlaying(first);
+        playInMiniPlayer(first.video_id, title, artist, artwork || first.thumbnail);
+        setPlayingPreview(id);
+        setIsPlaying(true);
+        setNowPlaying({ title, artist, artwork, id });
+        return;
+      }
+    } catch {}
+
+    // Fallback: try Spotify/Deezer preview if YouTube unavailable
     const resolvePlayableUrl = async () => {
-      // 1) direct preview from payload
       if (track.preview_url || track.previewUrl) return (track.preview_url || track.previewUrl) as string;
-      // 2) cached fallback from result rows
       if (id && previewFallbacks[id]?.deezerPreview) return previewFallbacks[id].deezerPreview as string;
-      // 3) Spotify strict search fallback
-      try {
-        const primaryArtist = String(artist || "").split(",")[0].replace(/\s*feat\..*/i, "").trim();
-        const q = `track:${title} artist:${primaryArtist || artist}`;
-        const sr: any = await api.spotifySearch(q, "track", 1).catch(() => null);
-        const st = sr?.tracks?.items?.[0];
-        if (st?.preview_url) return st.preview_url as string;
-      } catch {}
-      // 4) Deezer fallback
       try {
         const dz: any = await api.deezerSearch(`${title} ${artist}`, "track", 1).catch(() => null);
         const dt = dz?.data?.[0];
@@ -1397,14 +1402,8 @@ function SearchPageInner() {
     const url = await resolvePlayableUrl();
 
     if (!url) {
-      // last fallback: YouTube quick preview
-      try {
-        const yt: any = await api.youtubeSearchPreview(`${title} ${artist} official music video`, 1).catch(() => null);
-        const first = yt?.items?.[0];
-        if (first?.video_id) { setYoutubeNowPlaying(first); playInMiniPlayer(first.video_id, title, artist, artwork || first.thumbnail); return; }
-      } catch {}
-      setSearchError("No playable preview found for this track yet.");
-      setTimeout(() => setSearchError((cur) => (cur === "No playable preview found for this track yet." ? null : cur)), 2500);
+      setSearchError("No playable source found for this track.");
+      setTimeout(() => setSearchError((cur) => (cur === "No playable source found for this track." ? null : cur)), 2500);
       return;
     }
 
@@ -1429,7 +1428,7 @@ function SearchPageInner() {
       await audio.play();
     } catch (e: any) {
       const msg = String(e?.message || e || "");
-      setSearchError(msg ? `Preview blocked: ${msg}` : "Preview failed to play. Tap Play again.");
+      setSearchError(msg ? `Preview blocked: ${msg}` : "Preview failed to play.");
       setTimeout(() => setSearchError((cur) => (cur?.startsWith("Preview") ? null : cur)), 3000);
       return;
     }
