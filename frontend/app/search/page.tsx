@@ -3234,45 +3234,91 @@ const runSearch = async (q: string) => {
                         Your Music Constellation
                       </h3>
                       <div className="relative w-full rounded-2xl overflow-hidden" style={{ height: "340px", background: "radial-gradient(ellipse at center, rgba(168,85,247,0.04) 0%, rgba(12,10,24,0.95) 70%)", border: "1px solid rgba(168,85,247,0.1)" }}>
-                        {/* 3D connection lines between genre nodes */}
-                        <svg className="absolute inset-0 w-full h-full pointer-events-none" style={{ zIndex: 0 }}>
-                          {tasteDNA.topGenres?.slice(0, 5).map((genre: string, gi: number) => {
-                            const angle = (gi / 5) * Math.PI * 2 - Math.PI / 2;
-                            const cx = 50 + Math.cos(angle) * 35;
-                            const cy = 50 + Math.sin(angle) * 35;
+                        {/* 5D Folding Connection Lines */}
+                        <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none" style={{ zIndex: 0 }}>
+                          <defs>
+                            {["#a855f7","#22c55e","#3b82f6","#f59e0b","#ef4444"].map((c, i) => (
+                              <g key={`defs-${i}`}>
+                                <linearGradient id={`fold${i}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                                  <stop offset="0%" stopColor={c} stopOpacity="0.6"><animate attributeName="stopOpacity" values="0.6;0.1;0.6" dur={`${3 + i * 0.5}s`} repeatCount="indefinite"/></stop>
+                                  <stop offset="100%" stopColor={c} stopOpacity="0.05"><animate attributeName="stopOpacity" values="0.05;0.4;0.05" dur={`${3 + i * 0.5}s`} repeatCount="indefinite"/></stop>
+                                </linearGradient>
+                              </g>
+                            ))}
+                            <filter id="foldGlow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+                          </defs>
+
+                          {/* Interconnect lines - pulsating folding web */}
+                          {tasteDNA.topGenres?.slice(0, 5).map((_g: string, gi: number) => {
+                            const n = Math.min(5, tasteDNA.topGenres.length);
                             const colors = ["#a855f7","#22c55e","#3b82f6","#f59e0b","#ef4444"];
-                            return tasteDNA.topGenres?.slice(0, 5).map((g2: string, gj: number) => {
+                            const a1 = (gi / n) * Math.PI * 2 - Math.PI / 2;
+                            const cx1 = 50 + Math.cos(a1) * 33;
+                            const cy1 = 50 + Math.sin(a1) * 33;
+                            return tasteDNA.topGenres?.slice(0, 5).map((_g2: string, gj: number) => {
                               if (gj <= gi) return null;
-                              const angle2 = (gj / 5) * Math.PI * 2 - Math.PI / 2;
-                              const cx2 = 50 + Math.cos(angle2) * 35;
-                              const cy2 = 50 + Math.sin(angle2) * 35;
-                              const dist = Math.abs(gi - gj);
+                              const a2 = (gj / n) * Math.PI * 2 - Math.PI / 2;
+                              const cx2 = 50 + Math.cos(a2) * 33;
+                              const cy2 = 50 + Math.sin(a2) * 33;
+                              const mid = gi + gj;
                               return (
-                                <line key={`line-${gi}-${gj}`}
-                                  x1={`${cx}%`} y1={`${cy}%`} x2={`${cx2}%`} y2={`${cy2}%`}
-                                  stroke={colors[gi]}
-                                  strokeWidth={dist === 1 ? "1.5" : "0.8"}
-                                  opacity={dist === 1 ? 0.35 : 0.15}
-                                  strokeDasharray={dist > 2 ? "4,4" : "none"}
-                                />
+                                <g key={`web-${gi}-${gj}`}>
+                                  {/* Primary line - folds in and out */}
+                                  <line x1={`${cx1}%`} y1={`${cy1}%`} x2={`${cx2}%`} y2={`${cy2}%`}
+                                    stroke={`url(#fold${gi})`} strokeWidth="1.8" filter="url(#foldGlow)">
+                                    <animate attributeName="stroke-dasharray" values="0,200;40,10,40,110;100,100;200,0;100,100;40,10,40,110;0,200" dur={`${5 + mid * 0.4}s`} repeatCount="indefinite"/>
+                                    <animate attributeName="stroke-dashoffset" values="0;80;0;-80;0" dur={`${7 + mid * 0.5}s`} repeatCount="indefinite"/>
+                                    <animate attributeName="stroke-width" values="1.8;0.4;1.8;2.5;1.8" dur={`${4 + gi * 0.6}s`} repeatCount="indefinite"/>
+                                  </line>
+                                  {/* Ghost fold - counter-phase */}
+                                  <line x1={`${cx1}%`} y1={`${cy1}%`} x2={`${cx2}%`} y2={`${cy2}%`}
+                                    stroke={colors[gj]} strokeWidth="0.8">
+                                    <animate attributeName="stroke-dasharray" values="2,20;15,5;2,20;8,12;2,20" dur={`${6 + mid * 0.3}s`} repeatCount="indefinite"/>
+                                    <animate attributeName="opacity" values="0.1;0.5;0.1;0.3;0.1" dur={`${3.5 + gi * 0.5}s`} repeatCount="indefinite"/>
+                                    <animate attributeName="stroke-width" values="0.8;2;0.8;0.3;0.8" dur={`${5 + gj * 0.4}s`} repeatCount="indefinite"/>
+                                  </line>
+                                  {/* Third layer - ultra thin breathing line */}
+                                  <line x1={`${cx1}%`} y1={`${cy1}%`} x2={`${cx2}%`} y2={`${cy2}%`}
+                                    stroke={colors[gi]} strokeWidth="0.3">
+                                    <animate attributeName="opacity" values="0;0.6;0;0.3;0" dur={`${8 + mid * 0.6}s`} repeatCount="indefinite"/>
+                                  </line>
+                                </g>
                               );
                             });
                           })}
-                          {/* Lines from center (YOU) to each node */}
-                          {tasteDNA.topGenres?.slice(0, 5).map((genre: string, gi: number) => {
-                            const angle = (gi / 5) * Math.PI * 2 - Math.PI / 2;
-                            const cx = 50 + Math.cos(angle) * 35;
-                            const cy = 50 + Math.sin(angle) * 35;
+
+                          {/* Center-to-node energy lines */}
+                          {tasteDNA.topGenres?.slice(0, 5).map((_g: string, gi: number) => {
+                            const n = Math.min(5, tasteDNA.topGenres.length);
                             const colors = ["#a855f7","#22c55e","#3b82f6","#f59e0b","#ef4444"];
+                            const angle = (gi / n) * Math.PI * 2 - Math.PI / 2;
+                            const cx = 50 + Math.cos(angle) * 33;
+                            const cy = 50 + Math.sin(angle) * 33;
                             return (
-                              <line key={`center-${gi}`}
-                                x1="50%" y1="50%" x2={`${cx}%`} y2={`${cy}%`}
-                                stroke={colors[gi]}
-                                strokeWidth="1"
-                                opacity="0.25"
-                              />
+                              <g key={`cline-${gi}`}>
+                                {/* Main energy beam */}
+                                <line x1="50%" y1="50%" x2={`${cx}%`} y2={`${cy}%`}
+                                  stroke={`url(#fold${gi})`} strokeWidth="2" filter="url(#foldGlow)">
+                                  <animate attributeName="stroke-dasharray" values="0,150;75,75;150,0;75,75;0,150" dur={`${3.5 + gi * 0.6}s`} repeatCount="indefinite"/>
+                                </line>
+                                {/* Pulse particle traveling along line */}
+                                <circle r="2" fill={colors[gi]} opacity="0.8">
+                                  <animate attributeName="cx" values={`50%;${cx}%;50%`} dur={`${2 + gi * 0.5}s`} repeatCount="indefinite"/>
+                                  <animate attributeName="cy" values={`50%;${cy}%;50%`} dur={`${2 + gi * 0.5}s`} repeatCount="indefinite"/>
+                                  <animate attributeName="r" values="2;4;2" dur={`${2 + gi * 0.5}s`} repeatCount="indefinite"/>
+                                  <animate attributeName="opacity" values="0.8;0.2;0.8" dur={`${2 + gi * 0.5}s`} repeatCount="indefinite"/>
+                                </circle>
+                                {/* Secondary ghost pulse - offset phase */}
+                                <circle r="1.5" fill={colors[gi]} opacity="0.3">
+                                  <animate attributeName="cx" values={`${cx}%;50%;${cx}%`} dur={`${3 + gi * 0.4}s`} repeatCount="indefinite"/>
+                                  <animate attributeName="cy" values={`${cy}%;50%;${cy}%`} dur={`${3 + gi * 0.4}s`} repeatCount="indefinite"/>
+                                  <animate attributeName="opacity" values="0.3;0.6;0.3" dur={`${3 + gi * 0.4}s`} repeatCount="indefinite"/>
+                                </circle>
+                              </g>
                             );
                           })}
+
+
                         </svg>
 
                         {/* Animated star field */}
@@ -3284,37 +3330,7 @@ const runSearch = async (q: string) => {
                           );
                         })}
 
-                        {/* Connection lines SVG */}
-                        <svg className="absolute inset-0 w-full h-full pointer-events-none" style={{ zIndex: 0 }}>
-                          <defs>
-                            <linearGradient id="lineGrad0" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stopColor="#a855f7" stopOpacity="0.4"/><stop offset="100%" stopColor="#a855f7" stopOpacity="0.05"/></linearGradient>
-                            <linearGradient id="lineGrad1" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stopColor="#22c55e" stopOpacity="0.4"/><stop offset="100%" stopColor="#22c55e" stopOpacity="0.05"/></linearGradient>
-                            <linearGradient id="lineGrad2" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stopColor="#3b82f6" stopOpacity="0.4"/><stop offset="100%" stopColor="#3b82f6" stopOpacity="0.05"/></linearGradient>
-                            <linearGradient id="lineGrad3" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stopColor="#f59e0b" stopOpacity="0.4"/><stop offset="100%" stopColor="#f59e0b" stopOpacity="0.05"/></linearGradient>
-                            <linearGradient id="lineGrad4" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stopColor="#ef4444" stopOpacity="0.4"/><stop offset="100%" stopColor="#ef4444" stopOpacity="0.05"/></linearGradient>
-                            <filter id="glow"><feGaussianBlur stdDeviation="2" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-                          </defs>
-                          {tasteDNA.topGenres.slice(0, 5).map((_g: string, gi: number) => {
-                            const n = Math.min(5, tasteDNA.topGenres.length);
-                            const angle = (gi / n) * Math.PI * 2 - Math.PI / 2;
-                            const cx = 50 + Math.cos(angle) * 33;
-                            const cy = 50 + Math.sin(angle) * 33;
-                            return (
-                              <g key={`lines-${gi}`}>
-                                <line x1="50%" y1="50%" x2={`${cx}%`} y2={`${cy}%`} stroke={`url(#lineGrad${gi})`} strokeWidth="2" filter="url(#glow)" />
-                                <line x1="50%" y1="50%" x2={`${cx}%`} y2={`${cy}%`} stroke={["#a855f7","#22c55e","#3b82f6","#f59e0b","#ef4444"][gi]} strokeWidth="0.5" opacity="0.6" strokeDasharray="3 6" />
-                              </g>
-                            );
-                          })}
-                          {/* Cross connections */}
-                          {tasteDNA.topGenres.length >= 3 && tasteDNA.topGenres.slice(0, 5).map((_g: string, gi: number) => {
-                            const n = Math.min(5, tasteDNA.topGenres.length);
-                            if (gi >= n - 1) return null;
-                            const a1 = (gi / n) * Math.PI * 2 - Math.PI / 2;
-                            const a2 = ((gi + 1) / n) * Math.PI * 2 - Math.PI / 2;
-                            return <line key={`xc-${gi}`} x1={`${50 + Math.cos(a1) * 33}%`} y1={`${50 + Math.sin(a1) * 33}%`} x2={`${50 + Math.cos(a2) * 33}%`} y2={`${50 + Math.sin(a2) * 33}%`} stroke="rgba(255,255,255,0.05)" strokeWidth="1" strokeDasharray="2 4" />;
-                          })}
-                        </svg>
+                        
 
                         {/* Genre nodes */}
                         {tasteDNA.topGenres.slice(0, 5).map((genre: string, gi: number) => {
