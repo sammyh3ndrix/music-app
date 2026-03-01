@@ -130,6 +130,18 @@ class ApiClient {
     return data;
   }
 
+  // Generic public methods
+  async get(path: string) {
+    return this.request(path);
+  }
+
+  async post(path: string, body?: any) {
+    return this.request(path, {
+      method: "POST",
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+  }
+
   // Auth
   async register(email: string, username: string, password: string) {
     const data = await this.request("/auth/register", {
