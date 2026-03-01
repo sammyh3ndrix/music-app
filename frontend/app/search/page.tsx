@@ -4306,58 +4306,22 @@ return (
                                       </p>
                                     </div>
                                     <span className="text-xs font-mono" style={{ color: "rgba(255,255,255,0.4)" }}>{Math.floor(track.duration_ms / 60000)}:{String(Math.floor((track.duration_ms % 60000) / 1000)).padStart(2, "0")}</span>
-                                    {track._why?.length ? <span className="px-2 py-1 rounded-md text-[10px] font-bold" style={{ background: "rgba(168,85,247,0.12)", color: "var(--accent)", border: "1px solid rgba(168,85,247,0.2)" }}>Why: {track._why.join(" ? ")}</span> : null}
                                     {audioFeatures[track.id] && (
                                       <div className="flex gap-1">
-                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold" style={{ background: "rgba(59,130,246,0.12)", color: "#60a5fa" }}>{audioFeatures[track.id].bpm} BPM</span>
-                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold" style={{ background: "rgba(34,197,94,0.12)", color: "#22c55e" }}>{audioFeatures[track.id].key}</span>
+                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold" style={{ background: "rgba(59,130,246,0.08)", color: "#60a5fa" }}>{audioFeatures[track.id].bpm} BPM</span>
+                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold" style={{ background: "rgba(34,197,94,0.08)", color: "#22c55e" }}>{audioFeatures[track.id].key}</span>
                                       </div>
                                     )}
-                                    <button onClick={(e) => { e.stopPropagation(); runSearch(`analyze ${track.name} by ${track.artists?.[0]?.name || ""}`); }}
-                                      className="px-2 py-1.5 text-xs font-bold rounded-lg"
-                                      style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.2)", color: "#c084fc" }}
-                                      title="Analyze track">
-                                      Analyze
-                                    </button>
                                     <button onClick={(e) => { e.stopPropagation(); handleSaveTrack(track.id); }}
-                                      className="px-2 py-1.5 text-xs font-bold rounded-lg micro-heart"
-                                      style={{ background: savedTracks.has(track.id) ? "rgba(30,215,96,0.15)" : "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)", color: savedTracks.has(track.id) ? "#1ed760" : "inherit" }}>
+                                      className="w-8 h-8 rounded-lg flex items-center justify-center hover:scale-110 active:scale-90 transition-all"
+                                      style={{ color: savedTracks.has(track.id) ? "#a855f7" : "rgba(255,255,255,0.35)" }}>
                                       {savingTrack === track.id ? "..." : savedTracks.has(track.id) ? "♥" : "♡"}
                                     </button>
-                                    <button onClick={(e) => { e.stopPropagation(); toggleCompare(track.name); }}
-                                      className="px-2 py-1.5 text-xs font-bold rounded-lg micro-bounce"
-                                      style={{ background: compareSelection.includes(track.name) ? "rgba(168,85,247,0.2)" : "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
-                                      {compareSelection.includes(track.name) ? "✓" : "⚔"}
-                                    </button>
-                                    <button onClick={(e) => { e.stopPropagation(); stopHoverPreview(); playTrack({ id: track.id, title: track.name, artist: track.artists?.map((a:any)=>a.name).join(", "), artwork: track.album?.images?.[0]?.url, preview_url: track.preview_url || previewFallbacks[track.id]?.deezerPreview }, { fallbackAnalyze: false }); }}
-                                      className="px-3 py-2 text-sm font-bold rounded-lg"
-                                      style={{ background: playingPreview === track.id ? "rgba(30,215,96,0.2)" : "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.12)", minWidth: "76px" }}
-                                      title={track.preview_url ? "Play 30s preview" : "No preview"}>
-                                      {playingPreview === track.id ? "Pause" : "Preview"}
-                                    </button>
-                                    <div className="px-2 py-1 rounded-md text-[10px] font-bold" style={{
-                                      background: (track.preview_url || previewFallbacks[track.id]?.deezerPreview) ? "rgba(30,215,96,0.12)" : (previewFallbacks[track.id]?.soundcloudLink ? "rgba(255,85,0,0.12)" : "rgba(255,255,255,0.05)"),
-                                      color: (track.preview_url || previewFallbacks[track.id]?.deezerPreview) ? "#1ed760" : (previewFallbacks[track.id]?.soundcloudLink ? "#ff5500" : "rgba(255,255,255,0.6)")
-                                    }}>
-                                      {track.preview_url ? "Spotify preview" : (previewFallbacks[track.id]?.deezerPreview ? "Deezer preview" : (previewFallbacks[track.id]?.soundcloudLink ? "SoundCloud link" : "YouTube fallback"))}
-                                    </div>
-                                    {!track.preview_url && !previewFallbacks[track.id]?.deezerPreview && previewFallbacks[track.id]?.soundcloudLink && (
-                                      <a href={previewFallbacks[track.id]?.soundcloudLink} target="_blank" rel="noopener noreferrer"
-                                         onClick={(e) => e.stopPropagation()}
-                                         className="px-2 py-1 rounded-md text-[10px] font-bold"
-                                         style={{ background: "rgba(255,85,0,0.12)", color: "#ff5500", border: "1px solid rgba(255,85,0,0.3)" }}>
-                                        Open SC
-                                      </a>
-                                    )}
                                     <button onClick={(e) => { e.stopPropagation(); runSearch(`analyze ${track.name} by ${track.artists?.[0]?.name || ""}`); }}
-                                      className="px-4 py-2.5 text-sm font-bold rounded-lg"
-                                      style={{ background: "rgba(168,85,247,0.1)", color: "var(--accent)", border: "1px solid rgba(168,85,247,0.2)" }}>Analyze</button>
-                                    <button onClick={(e) => { e.stopPropagation(); runSearch(normalizeQuery(`songs like ${track.name} by ${track.artists?.[0]?.name || ""}`)); }}
-                                      className="px-3 py-2 text-sm font-bold rounded-lg"
-                                      style={{ background: "rgba(59,130,246,0.1)", color: "#60a5fa", border: "1px solid rgba(59,130,246,0.2)" }}>More Like This</button>
-                                    <button onClick={(e) => { e.stopPropagation(); queueTrack(track); }}
-                                      className="px-3 py-2 text-sm font-bold rounded-lg"
-                                      style={{ background: "rgba(34,197,94,0.1)", color: "#22c55e", border: "1px solid rgba(34,197,94,0.2)" }}>Queue</button>
+                                      className="px-3 py-1.5 text-xs font-bold rounded-lg transition-all hover:scale-[1.02]"
+                                      style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.2)", color: "#c084fc" }}>
+                                      Analyze
+                                    </button>
                                   </div>
                                 );
                               })}
