@@ -1373,18 +1373,27 @@ function SearchPageInner() {
     const artwork = track.artwork || track.artwork_url || track.album?.images?.[0]?.url || "";
 
     // Always use YouTube mini player for full streaming experience
-    try {
-      const yt: any = await api.youtubeSearchPreview(`${title} ${artist} official audio`, 1).catch(() => null);
-      const first = yt?.items?.[0];
-      if (first?.video_id) {
-        if (audioRef.current) { audioRef.current.pause(); setIsPlaying(false); }
-        setYoutubeNowPlaying(first);
-        playInMiniPlayer(first.video_id, title, artist, artwork || first.thumbnail);
-        setPlayingPreview(id);
-        setIsPlaying(true);
-        return;
-      }
-    } catch {}
+    // Try multiple search queries for best match
+    const ytQueries = [
+      `${title} ${artist}`,
+      `${title} ${artist} official audio`,
+      `${title} ${artist} official music video`,
+      `${title} ${artist} lyrics`,
+    ];
+    for (const q of ytQueries) {
+      try {
+        const yt: any = await api.youtubeSearchPreview(q, 1).catch(() => null);
+        const first = yt?.items?.[0];
+        if (first?.video_id) {
+          if (audioRef.current) { audioRef.current.pause(); setIsPlaying(false); }
+          setYoutubeNowPlaying(first);
+          playInMiniPlayer(first.video_id, title, artist, artwork || first.thumbnail);
+          setPlayingPreview(id);
+          setIsPlaying(true);
+          return;
+        }
+      } catch {}
+    }
 
     // Fallback: try Spotify/Deezer preview if YouTube unavailable
     const resolvePlayableUrl = async () => {
