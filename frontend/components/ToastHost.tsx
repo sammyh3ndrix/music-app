@@ -4,13 +4,26 @@ import { useEffect, useState } from "react";
 
 type Toast = { id: number; message: string };
 
+const toMessage = (input: any): string => {
+  if (typeof input === "string") return input;
+  if (input == null) return "Something went wrong";
+  if (Array.isArray(input)) return input.map((x) => toMessage(x)).join("; ");
+  if (typeof input === "object") {
+    if (typeof input.detail === "string") return input.detail;
+    if (Array.isArray(input.detail)) return input.detail.map((x:any) => x?.msg || JSON.stringify(x)).join("; ");
+    if (typeof input.msg === "string") return input.msg;
+    try { return JSON.stringify(input); } catch { return "Request failed"; }
+  }
+  return String(input);
+};
+
 export default function ToastHost() {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   useEffect(() => {
     const onError = (e: Event) => {
       const ce = e as CustomEvent;
-      const message = ce.detail?.message || "Something went wrong";
+      const message = toMessage(ce.detail?.message || ce.detail || "Something went wrong");
       const id = Date.now() + Math.random();
       setToasts((t) => [...t, { id, message }].slice(-3));
       setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3500);

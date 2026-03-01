@@ -7,22 +7,58 @@ from app.auth import get_current_user
 from collections import Counter
 from datetime import datetime, timezone, timedelta
 import httpx
+import os
+
+SPOTIFY_CLIENT_ID = os.getenv("SPOTIFY_CLIENT_ID", "")
+SPOTIFY_CLIENT_SECRET = os.getenv("SPOTIFY_CLIENT_SECRET", "")
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 
 
 # ─── Spotify Stats ───
 
-def spotify_headers(user: User):
+def spotify_headers(user: User, db: Session | None = None):
     if not user.spotify_access_token:
         raise HTTPException(status_code=400, detail="Spotify not linked")
+
+    # validate token quickly
+    test = httpx.get("https://api.spotify.com/v1/me", headers={"Authorization": f"Bearer {user.spotify_access_token}"}, timeout=6)
+    if test.status_code == 401 and user.spotify_refresh_token and db:
+        try:
+            token_resp = httpx.post(
+                "https://accounts.spotify.com/api/token",
+                data={
+                    "grant_type": "refresh_token",
+                    "refresh_token": user.spotify_refresh_token,
+                    "client_id": SPOTIFY_CLIENT_ID,
+                    "client_secret": SPOTIFY_CLIENT_SECRET,
+                },
+                timeout=10,
+            )
+            if token_resp.status_code == 200:
+                payload = token_resp.json()
+                user.spotify_access_token = payload.get("access_token")
+                if payload.get("refresh_token"):
+                    user.spotify_refresh_token = payload.get("refresh_token")
+                if payload.get("expires_in"):
+                    user.spotify_expires_at = datetime.now(timezone.utc) + timedelta(seconds=int(payload.get("expires_in")))
+                db.commit()
+            else:
+                raise HTTPException(status_code=401, detail="Spotify token expired. Reconnect Spotify.")
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(status_code=401, detail="Spotify token refresh failed. Reconnect Spotify.")
+    elif test.status_code == 401:
+        raise HTTPException(status_code=401, detail="Spotify token expired. Reconnect Spotify.")
+
     return {"Authorization": f"Bearer {user.spotify_access_token}"}
 
 
 @router.get("/spotify/profile")
 def spotify_profile(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Get Spotify user profile info."""
-    headers = spotify_headers(user)
+    headers = spotify_headers(user, db)
     resp = httpx.get("https://api.spotify.com/v1/me", headers=headers)
     if resp.status_code != 200:
         raise HTTPException(status_code=502, detail="Failed to fetch Spotify profile")
@@ -46,7 +82,7 @@ def spotify_top_artists(
     db: Session = Depends(get_db),
 ):
     """Get top artists with genre breakdown."""
-    headers = spotify_headers(user)
+    headers = spotify_headers(user, db)
     resp = httpx.get(
         f"https://api.spotify.com/v1/me/top/artists?time_range={time_range}&limit={limit}",
         headers=headers,
@@ -96,7 +132,7 @@ def spotify_top_tracks(
     db: Session = Depends(get_db),
 ):
     """Get top tracks with analysis."""
-    headers = spotify_headers(user)
+    headers = spotify_headers(user, db)
     resp = httpx.get(
         f"https://api.spotify.com/v1/me/top/tracks?time_range={time_range}&limit={limit}",
         headers=headers,
@@ -150,7 +186,7 @@ def spotify_recently_played(
     db: Session = Depends(get_db),
 ):
     """Get recently played with listening patterns."""
-    headers = spotify_headers(user)
+    headers = spotify_headers(user, db)
     resp = httpx.get(
         f"https://api.spotify.com/v1/me/player/recently-played?limit={limit}",
         headers=headers,
@@ -207,7 +243,7 @@ def spotify_genre_progression(
     db: Session = Depends(get_db),
 ):
     """Compare genre preferences across time ranges to show taste evolution."""
-    headers = spotify_headers(user)
+    headers = spotify_headers(user, db)
     progression = {}
 
     for time_range, label in [("short_term", "Last 4 Weeks"), ("medium_term", "Last 6 Months"), ("long_term", "All Time")]:
@@ -338,7 +374,7 @@ def combined_taste_profile(
     # From Spotify
     if user.spotify_linked:
         try:
-            headers = spotify_headers(user)
+            headers = spotify_headers(user, db)
             
             # Top artists for genres
             resp = httpx.get(

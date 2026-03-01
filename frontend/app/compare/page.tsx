@@ -32,7 +32,7 @@ const SUGGESTIONS: Record<CompareMode, [string, string][][]> = {
     [["Eminem", "Jay-Z"], ["Post Malone", "The Weeknd"], ["Doja Cat", "Megan Thee Stallion"], ["A$AP Rocky", "Travis Scott"], ["Yeat", "Ken Carson"], ["Childish Gambino", "Tyler The Creator"]],
     [["Pop Smoke", "Fivio Foreign"], ["Lil Durk", "Lil Baby"], ["Nicki Minaj", "Cardi B"], ["Bad Bunny", "J Balvin"], ["Chris Brown", "Usher"], ["Mac Miller", "Kid Cudi"]],
     [["Destroy Lonely", "Yeat"], ["Don Toliver", "SoFaygo"], ["YoungBoy NBA", "Lil Durk"], ["Tory Lanez", "PartyNextDoor"], ["Bryson Tiller", "6LACK"], ["Anderson .Paak", "Bruno Mars"]],
-    [["Rihanna", "BeyoncÃ©"], ["Lil Wayne", "Drake"], ["Nipsey Hussle", "Tupac"], ["Ice Cube", "Dr. Dre"], ["Snoop Dogg", "Wiz Khalifa"], ["Migos", "Rae Sremmurd"]],
+    [["Rihanna", "Beyoncé"], ["Lil Wayne", "Drake"], ["Nipsey Hussle", "Tupac"], ["Ice Cube", "Dr. Dre"], ["Snoop Dogg", "Wiz Khalifa"], ["Migos", "Rae Sremmurd"]],
     [["Roddy Ricch", "Polo G"], ["Jack Harlow", "Lil Nas X"], ["Summer Walker", "H.E.R."], ["Daniel Caesar", "Brent Faiyaz"], ["Denzel Curry", "JID"], ["Pusha T", "Freddie Gibbs"]],
     [["Cardi B", "GloRilla"], ["Central Cee", "Dave"], ["Stormzy", "Skepta"], ["Wizkid", "Burna Boy"], ["Rema", "Ckay"], ["Tems", "Ayra Starr"]],
     [["Billie Eilish", "Olivia Rodrigo"], ["Harry Styles", "The Weeknd"], ["Dua Lipa", "Doja Cat"], ["Ariana Grande", "SZA"], ["Sabrina Carpenter", "Chappell Roan"], ["Latto", "Ice Spice"]],
@@ -73,7 +73,7 @@ const ALL_GENRES = [
   "Synthwave", "Vaporwave", "Shoegaze", "Dream Pop", "Post-Punk", "New Wave", "Disco",
 ];
 
-/* â”€â”€ Autocomplete Input â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ── Autocomplete Input ─────────────────────────────────────── */
 
 interface Suggestion { id: string; name: string; image?: string; sub?: string; }
 
@@ -127,7 +127,7 @@ function AutoInput({ value, onChange, placeholder, color, label, onSelect, mode,
       <div className="flex items-center justify-between mb-2">
         <label className="text-[11px] font-bold uppercase tracking-widest" style={{ color }}>{label}</label>
         {canRemove && onRemove && (
-          <button onClick={onRemove} className="text-[10px] px-2 py-0.5 rounded-md transition hover:bg-white/10" style={{ color: "var(--text-dim)" }}>âœ• Remove</button>
+          <button onClick={onRemove} className="text-[10px] px-2 py-0.5 rounded-md transition hover:bg-white/10" style={{ color: "var(--text-dim)" }}>✕ Remove</button>
         )}
       </div>
       <div className="relative">
@@ -166,7 +166,7 @@ function AutoInput({ value, onChange, placeholder, color, label, onSelect, mode,
   );
 }
 
-/* â”€â”€ Skeleton Loader â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ── Skeleton Loader ─────────────────────────────────────── */
 
 function ComparisonSkeleton({ cols }: { cols: number }) {
   return (
@@ -184,7 +184,7 @@ function ComparisonSkeleton({ cols }: { cols: number }) {
   );
 }
 
-/* â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ── Helpers ─────────────────────────────────────── */
 
 const confidenceColor = (c: number) => c >= 80 ? "#22c55e" : c >= 60 ? "#f59e0b" : "#ef4444";
 const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -200,7 +200,7 @@ const summarizeInsight = (answer: string) => {
   return answer
     .split("\n")
     .map((line) => line.replace(/^[-•?\s]+/, "").trim())
-    .filter((line) => line && !line.startsWith("??") && !line.startsWith("??") && !line.startsWith("?") && !line.startsWith("??") && !line.startsWith("??") && !line.startsWith("??") && !line.startsWith("?"))
+    .filter((line) => line && !line.startsWith("") && !line.startsWith("") && !line.startsWith("?") && !line.startsWith("") && !line.startsWith("") && !line.startsWith("") && !line.startsWith("?"))
     .slice(0, 3);
 };
 const parseSections = (text: string) => {
@@ -209,9 +209,9 @@ const parseSections = (text: string) => {
   let currentKey = "";
   let currentLines: string[] = [];
   const HEADER_MAP: [string, string][] = [
-    ["ðŸŽ¤ ", "__entity__"], ["ðŸŽµ ", "__entity__"], ["ðŸŽ§ ", "__entity__"],
-    ["âš¡ KEY DIFFERENCES", "differences"], ["ðŸ¤ SIMILARITIES", "similarities"],
-    ["ðŸŒ IMPACT", "impact"], ["ðŸ‘‘ PIONEERS", "pioneers"],
+    ["🎤 ", "__entity__"], ["🎵 ", "__entity__"], ["🎧 ", "__entity__"],
+    ["⚡ KEY DIFFERENCES", "differences"], ["🤝 SIMILARITIES", "similarities"],
+    ["🌍 IMPACT", "impact"], ["👑 PIONEERS", "pioneers"],
   ];
   for (const line of lines) {
     let matched = false;
@@ -222,7 +222,7 @@ const parseSections = (text: string) => {
         currentLines = []; matched = true; break;
       }
     }
-    if (!matched && !line.startsWith("â”")) currentLines.push(line);
+    if (!matched && !line.startsWith("━")) currentLines.push(line);
   }
   if (currentKey) sections[currentKey] = currentLines.join("\n").trim();
   return sections;
@@ -255,7 +255,7 @@ function buildGenreItems(profile: any, sectionKey: string): { label: string; val
   }
 }
 
-/* â”€â”€ Main Component â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ── Main Component ─────────────────────────────────────── */
 
 function ComparePageInner() {
   const [mode, setMode] = useState<CompareMode>("artists");
@@ -312,7 +312,7 @@ function ComparePageInner() {
     setSuggestionWindowStart(0);
   }, [mode]);
 
-  // Rotate suggestions every 8s â€” all cards switch at the same time
+  // Rotate suggestions every 8s — all cards switch at the same time
   useEffect(() => {
     const len = suggestionPool.length;
     if (!len || currentSuggestions.length === 0) return;
@@ -385,7 +385,7 @@ function ComparePageInner() {
       if (data?.tracks?.b) Object.assign(pB, data.tracks.b);
       profiles.push(pB);
 
-      // Extra items (3rd, 4th) â€” parallel fetch
+      // Extra items (3rd, 4th) — parallel fetch
       if (filled.length > 2) {
         const extras = await Promise.all(filled.slice(2).map(item => {
           const ep = mode === "genres"
@@ -415,7 +415,7 @@ function ComparePageInner() {
     }
   };
 
-  /* â”€â”€ RENDER â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  /* ── RENDER ─────────────────────────────────────── */
 
   const colCount = allProfiles.length || filledInputs.length || 2;
   const isGenre = result?.intent === "compare_genres";
@@ -428,13 +428,13 @@ function ComparePageInner() {
       <div className="flex-1 flex items-center justify-center">
       <div className={`w-full max-w-6xl px-6 ${showResults || loading ? "py-8" : ""}`} style={{ marginTop: "0" }}>
 
-        {/* â”€â”€ PAGE HEADER â”€â”€ */}
+        {/* ── PAGE HEADER ── */}
         <div className="text-center mb-10 animate-fade-up">
           <h1 className="text-4xl font-bold tracking-tight mb-2">Compare</h1>
           <p className="text-sm" style={{ color: "var(--text-dim)" }}>Side-by-side AI-powered analysis</p>
         </div>
 
-        {/* â”€â”€ MODE SELECTOR â”€â”€ */}
+        {/* ── MODE SELECTOR ── */}
         {!showResults && (
           <div className="flex justify-center gap-2 mb-10 animate-fade-up">
             {MODES.map((m) => (
@@ -452,7 +452,7 @@ function ComparePageInner() {
           </div>
         )}
 
-        {/* â”€â”€ INPUT SECTION â”€â”€ */}
+        {/* ── INPUT SECTION ── */}
         {!showResults && !loading && (
           <div className="animate-fade-up space-y-5">
             {/* Input row */}
@@ -461,7 +461,7 @@ function ComparePageInner() {
                 <div key={idx} className="contents">
                   {idx > 0 && (
                     <div className="flex flex-col items-center gap-1 pb-3">
-                      <button onClick={() => swapInputs(idx - 1, idx)} className="text-[10px] transition hover:text-white" style={{ color: "var(--text-dim)" }} title="Swap">â‡„</button>
+                      <button onClick={() => swapInputs(idx - 1, idx)} className="text-[10px] transition hover:text-white" style={{ color: "var(--text-dim)" }} title="Swap">⇄</button>
                       <div className="w-9 h-9 rounded-full flex items-center justify-center text-[10px] font-black shrink-0"
                         style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.25)", color: "var(--accent)" }}>VS</div>
                     </div>
@@ -496,7 +496,7 @@ function ComparePageInner() {
                   boxShadow: canCompare ? "0 0 20px rgba(168,85,247,0.25)" : "none",
                   opacity: canCompare ? 1 : 0.5,
                 }}>
-                Compare {currentMode.label} â†’
+                Compare {currentMode.label} →
               </button>
             </div>
 
@@ -520,7 +520,7 @@ function ComparePageInner() {
           </div>
         )}
 
-        {/* â”€â”€ LOADING SKELETON â”€â”€ */}
+        {/* ── LOADING SKELETON ── */}
         {loading && (
           <div className="animate-fade-up">
             <p className="text-center text-xs mb-6" style={{ color: "var(--text-dim)" }}>
@@ -530,14 +530,14 @@ function ComparePageInner() {
           </div>
         )}
 
-        {/* â”€â”€ RESULTS â”€â”€ */}
+        {/* ── RESULTS ── */}
         {showResults && (
           <div ref={resultsRef} className="space-y-5 animate-fade-up">
 
             {/* Result header */}
             <div className="flex items-center justify-between flex-wrap gap-3">
               <div className="flex items-center gap-3">
-                <button onClick={goBack} className="text-xs px-3 py-1.5 rounded-lg transition hover:bg-white/10" style={{ color: "var(--text-dim)", border: "1px solid var(--card-border)" }}>â† Edit</button>
+                <button onClick={goBack} className="text-xs px-3 py-1.5 rounded-lg transition hover:bg-white/10" style={{ color: "var(--text-dim)", border: "1px solid var(--card-border)" }}>← Edit</button>
                 <h2 className="text-xl font-bold">
                   {filledInputs.map((n, i) => (
                     <span key={i}>
@@ -548,9 +548,9 @@ function ComparePageInner() {
                 </h2>
               </div>
               <div className="flex items-center gap-2">
-                <button onClick={() => swapInputs(0, 1)} className="text-[10px] px-3 py-1.5 rounded-lg font-medium transition hover:bg-white/10" style={{ color: "var(--text-dim)", border: "1px solid var(--card-border)" }}>â‡„ Swap</button>
+                <button onClick={() => swapInputs(0, 1)} className="text-[10px] px-3 py-1.5 rounded-lg font-medium transition hover:bg-white/10" style={{ color: "var(--text-dim)", border: "1px solid var(--card-border)" }}>⇄ Swap</button>
                 <button onClick={copyResults} className="text-[10px] px-3 py-1.5 rounded-lg font-medium transition hover:bg-white/10" style={{ color: copied ? "#22c55e" : "var(--text-dim)", border: "1px solid var(--card-border)" }}>
-                  {copied ? "âœ“ Copied" : "ðŸ“‹ Copy"}
+                  {copied ? "✓ Copied" : "📋 Copy"}
                 </button>
                 {result.confidence && (
                   <span className="text-[10px] px-3 py-1.5 rounded-full font-semibold" style={{
@@ -561,7 +561,7 @@ function ComparePageInner() {
               </div>
             </div>
 
-            {/* â”€â”€ GENRE RESULTS â”€â”€ */}
+            {/* ── GENRE RESULTS ── */}
             {isGenre && (
               <>
                 {/* Genre identity stat cards */}
@@ -613,7 +613,7 @@ function ComparePageInner() {
                             <div className="px-5 pb-4 space-y-1.5">
                               {(sec.bullets || []).map((line: string, i: number) => (
                                 <div key={i} className="flex items-start gap-2.5 py-0.5">
-                                  <span className="text-[10px] mt-0.5 shrink-0" style={{ color }}>â–¸</span>
+                                  <span className="text-[10px] mt-0.5 shrink-0" style={{ color }}>▸</span>
                                   <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line}</p>
                                 </div>
                               ))}
@@ -653,9 +653,9 @@ function ComparePageInner() {
                     {/* Confidence strip */}
                     {intel.confidence && (
                       <div className="flex items-center gap-3 px-4 py-2.5 rounded-lg" style={{ background: `${confidenceColor(intel.confidence)}08`, border: `1px solid ${confidenceColor(intel.confidence)}20` }}>
-                        <span className="text-xs">âœ…</span>
+                        <span className="text-xs">✅</span>
                         <span className="text-[10px] font-bold" style={{ color: confidenceColor(intel.confidence) }}>{intel.confidence}%</span>
-                        <p className="text-[10px]" style={{ color: "var(--text-dim)" }}>{(intel.evidence || []).join(" Â· ")}</p>
+                        <p className="text-[10px]" style={{ color: "var(--text-dim)" }}>{(intel.evidence || []).join(" · ")}</p>
                       </div>
                     )}
                   </div>
@@ -663,7 +663,7 @@ function ComparePageInner() {
               </>
             )}
 
-            {/* â”€â”€ ARTIST RESULTS â”€â”€ */}
+            {/* ── ARTIST RESULTS ── */}
             {!isGenre && !isTrack && (
               <>
                 {/* Profile cards */}
@@ -684,7 +684,7 @@ function ComparePageInner() {
                           <div className="h-2 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.04)" }}>
                             <div className="h-full rounded-full transition-all duration-1000" style={{ width: `${p.popularity || 0}%`, background: SLOT_COLORS[i] }} />
                           </div>
-                          {p.spotify_url && <a href={p.spotify_url} target="_blank" rel="noopener noreferrer" className="text-[10px] mt-1 inline-block transition hover:text-white" style={{ color: "var(--text-dim)" }}>Open on Spotify â†’</a>}
+                          {p.spotify_url && <a href={p.spotify_url} target="_blank" rel="noopener noreferrer" className="text-[10px] mt-1 inline-block transition hover:text-white" style={{ color: "var(--text-dim)" }}>Open on Spotify →</a>}
                         </div>
                       )}
                     </div>
@@ -696,7 +696,7 @@ function ComparePageInner() {
                   const maxF = Math.max(...allProfiles.map(p => p.followers || 0));
                   return (
                     <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.15s" }}>
-                      <h3 className="text-sm font-bold mb-4">ðŸ“Š Follower Comparison</h3>
+                      <h3 className="text-sm font-bold mb-4">📊 Follower Comparison</h3>
                       <div className="space-y-3">
                         {allProfiles.map((p, i) => (
                           <div key={i}>
@@ -717,7 +717,7 @@ function ComparePageInner() {
                 {/* Popularity comparison */}
                 {allProfiles.length >= 2 && allProfiles.every(p => p.popularity != null) && (
                   <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.2s" }}>
-                    <h3 className="text-sm font-bold mb-4">ðŸ”¥ Popularity</h3>
+                    <h3 className="text-sm font-bold mb-4">🔥 Popularity</h3>
                     <div className="gap-6" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
                       {allProfiles.map((p, i) => (
                         <div key={i} className="text-center">
@@ -736,7 +736,7 @@ function ComparePageInner() {
                 {(() => {
                   const sections = parseSections(result.answer || "");
                   const sectionKeys = Object.keys(sections);
-                  const entityKeys = sectionKeys.filter(k => k.startsWith("ðŸŽ¤") || k.startsWith("ðŸŽµ") || k.startsWith("ðŸŽ§"));
+                  const entityKeys = sectionKeys.filter(k => k.startsWith("🎤") || k.startsWith("🎵") || k.startsWith("🎧"));
 
                   return (
                     <>
@@ -754,12 +754,12 @@ function ComparePageInner() {
 
                       {sections["differences"] && (
                         <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.3s" }}>
-                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span style={{ color: "#f59e0b" }}>âš¡</span> Key Differences</h3>
+                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span style={{ color: "#f59e0b" }}>⚡</span> Key Differences</h3>
                           <div className="space-y-2">
                             {sections["differences"].split("\n").filter(l => l.trim()).map((line, i) => (
                               <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(245,158,11,0.04)", border: "1px solid rgba(245,158,11,0.08)" }}>
-                                <span className="text-[10px] mt-0.5 shrink-0" style={{ color: "#f59e0b" }}>â–¸</span>
-                                <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line.replace(/^â€¢ ?/, "")}</p>
+                                <span className="text-[10px] mt-0.5 shrink-0" style={{ color: "#f59e0b" }}>▸</span>
+                                <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line.replace(/^• ?/, "")}</p>
                               </div>
                             ))}
                           </div>
@@ -768,12 +768,12 @@ function ComparePageInner() {
 
                       {sections["similarities"] && (
                         <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.35s" }}>
-                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span style={{ color: "#22c55e" }}>ðŸ¤</span> Similarities</h3>
+                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span style={{ color: "#22c55e" }}>🤝</span> Similarities</h3>
                           <div className="space-y-2">
                             {sections["similarities"].split("\n").filter(l => l.trim()).map((line, i) => (
                               <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(34,197,94,0.04)", border: "1px solid rgba(34,197,94,0.08)" }}>
-                                <span className="text-[10px] mt-0.5 shrink-0" style={{ color: "#22c55e" }}>â–¸</span>
-                                <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line.replace(/^â€¢ ?/, "")}</p>
+                                <span className="text-[10px] mt-0.5 shrink-0" style={{ color: "#22c55e" }}>▸</span>
+                                <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line.replace(/^• ?/, "")}</p>
                               </div>
                             ))}
                           </div>
@@ -782,12 +782,12 @@ function ComparePageInner() {
 
                       {sections["impact"] && (
                         <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.4s" }}>
-                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span>ðŸŒ</span> Impact & Legacy</h3>
+                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span>🌍</span> Impact & Legacy</h3>
                           <div className="space-y-2">
                             {sections["impact"].split("\n").filter(l => l.trim()).map((line, i) => (
                               <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(168,85,247,0.04)", border: "1px solid rgba(168,85,247,0.08)" }}>
-                                <span className="text-[10px] mt-0.5 shrink-0" style={{ color: "var(--accent)" }}>â–¸</span>
-                                <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line.replace(/^â€¢ ?/, "")}</p>
+                                <span className="text-[10px] mt-0.5 shrink-0" style={{ color: "var(--accent)" }}>▸</span>
+                                <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line.replace(/^• ?/, "")}</p>
                               </div>
                             ))}
                           </div>
@@ -797,7 +797,7 @@ function ComparePageInner() {
                       {/* Genre DNA tags */}
                       {allProfiles.some(p => p.genres?.length > 0) && (
                         <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.45s" }}>
-                          <h3 className="text-sm font-bold mb-4">ðŸ·ï¸ Genre DNA</h3>
+                          <h3 className="text-sm font-bold mb-4">🏷️ Genre DNA</h3>
                           <div className="gap-6" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
                             {allProfiles.map((p, i) => (
                               <div key={i}>
@@ -819,7 +819,7 @@ function ComparePageInner() {
               </>
             )}
 
-            {/* â”€â”€ TRACK RESULTS â”€â”€ */}
+            {/* ── TRACK RESULTS ── */}
             {isTrack && (() => {
               const trackProfiles = allProfiles.filter(p => p.title);
               if (trackProfiles.length < 2) return null;
@@ -851,7 +851,7 @@ function ComparePageInner() {
                         </div>
                         <div className="space-y-1.5 text-xs">
                           <div className="flex justify-between"><span style={{ color: "var(--text-dim)" }}>Duration</span><span className="font-mono">{t.duration_ms ? formatDuration(t.duration_ms) : "?"}</span></div>
-                          <div className="flex justify-between"><span style={{ color: "var(--text-dim)" }}>Popularity</span><span className="font-mono font-bold">{t.popularity ?? "?"}/100</span></div>
+                          <div className="flex justify-between"><span style={{ color: "var(--text-dim)" }}>Popularity</span><span className="font-mono font-bold">{(t.popularity ?? "?")}/100</span></div>
                           <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.04)" }}>
                             <div className="h-full rounded-full" style={{ width: `${t.popularity || 0}%`, background: SLOT_COLORS[i] }} />
                           </div>
@@ -863,7 +863,7 @@ function ComparePageInner() {
                   {/* Audio DNA bars */}
                   {trackProfiles.length >= 2 && trackProfiles.every(t => t.features) && (
                     <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.15s" }}>
-                      <h3 className="text-sm font-bold mb-5">ðŸŽ›ï¸ Audio DNA</h3>
+                      <h3 className="text-sm font-bold mb-5">🎛️ Audio DNA</h3>
                       {["energy", "danceability", "valence", "acousticness", "speechiness", "instrumentalness"].map((metric) => {
                         const labels: Record<string, string> = { energy: "Energy", danceability: "Danceability", valence: "Mood", acousticness: "Acousticness", speechiness: "Speechiness", instrumentalness: "Instrumentalness" };
                         return (
@@ -900,12 +900,12 @@ function ComparePageInner() {
                       <>
                         {sections["differences"] && (
                           <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.25s" }}>
-                            <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span style={{ color: "#f59e0b" }}>âš¡</span> Key Differences</h3>
+                            <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span style={{ color: "#f59e0b" }}>⚡</span> Key Differences</h3>
                             <div className="space-y-2">
                               {sections["differences"].split("\n").filter(l => l.trim()).map((line, i) => (
                                 <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(245,158,11,0.04)" }}>
-                                  <span className="text-[10px] mt-0.5 shrink-0" style={{ color: "#f59e0b" }}>â–¸</span>
-                                  <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line.replace(/^â€¢ ?/, "")}</p>
+                                  <span className="text-[10px] mt-0.5 shrink-0" style={{ color: "#f59e0b" }}>▸</span>
+                                  <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line.replace(/^• ?/, "")}</p>
                                 </div>
                               ))}
                             </div>
@@ -913,12 +913,12 @@ function ComparePageInner() {
                         )}
                         {sections["similarities"] && (
                           <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.3s" }}>
-                            <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span style={{ color: "#22c55e" }}>ðŸ¤</span> Similarities</h3>
+                            <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span style={{ color: "#22c55e" }}>🤝</span> Similarities</h3>
                             <div className="space-y-2">
                               {sections["similarities"].split("\n").filter(l => l.trim()).map((line, i) => (
                                 <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(34,197,94,0.04)" }}>
-                                  <span className="text-[10px] mt-0.5 shrink-0" style={{ color: "#22c55e" }}>â–¸</span>
-                                  <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line.replace(/^â€¢ ?/, "")}</p>
+                                  <span className="text-[10px] mt-0.5 shrink-0" style={{ color: "#22c55e" }}>▸</span>
+                                  <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line.replace(/^• ?/, "")}</p>
                                 </div>
                               ))}
                             </div>
@@ -931,14 +931,14 @@ function ComparePageInner() {
               );
             })()}
 
-            {/* â”€â”€ NEW COMPARISON â”€â”€ */}
+            {/* ── NEW COMPARISON ── */}
             <div className="text-center pt-6 animate-fade-up" style={{ animationDelay: "0.5s" }}>
               <button onClick={resetAll}
                 className="px-6 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200"
                 style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--card-border)", color: "var(--text-dim)" }}
                 onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(168,85,247,0.4)"; e.currentTarget.style.color = "white"; }}
                 onMouseLeave={e => { e.currentTarget.style.borderColor = "var(--card-border)"; e.currentTarget.style.color = "var(--text-dim)"; }}>
-                â† New Comparison
+                ← New Comparison
               </button>
             </div>
 
@@ -962,6 +962,8 @@ export default function ComparePage() {
     </Suspense>
   );
 }
+
+
 
 
 

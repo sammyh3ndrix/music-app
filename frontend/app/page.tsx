@@ -237,7 +237,7 @@ export default function Home() {
         {/* Navbar */}
         <nav className="landing-nav animate-fade-up">
           <div className="text-base font-semibold tracking-wide" style={{ color: "var(--fg)" }}>
-            <span style={{ color: "var(--accent)" }}>â—</span>&nbsp;&nbsp;MUSIC PLATFORM
+            <span style={{ color: "var(--accent)" }}>●</span>&nbsp;&nbsp;MUSIC PLATFORM
           </div>
           <div className="flex items-center gap-8">
             <Link href="/artists" className="nav-link">
@@ -336,59 +336,6 @@ export default function Home() {
             )}
 
 
-            <section className="animate-fade-up delay-5 mt-10 w-full max-w-4xl rounded-3xl p-5 text-left" style={{ background: "linear-gradient(180deg, rgba(18,24,36,0.78), rgba(12,14,18,0.8))", border: "1px solid rgba(255,255,255,0.12)", boxShadow: "0 20px 60px rgba(0,0,0,0.35), 0 0 36px rgba(148,163,184,0.10)" }}>
-              <div className="flex items-center justify-between mb-5">
-                <p className="text-[11px] font-bold tracking-[0.28em] uppercase" style={{ color: "rgba(226,232,240,0.9)" }}>Daily Picks</p>
-                <span className="text-xs px-3 py-1 rounded-full" style={{ color: "rgba(255,255,255,0.65)", border: "1px solid rgba(255,255,255,0.16)", background: "rgba(255,255,255,0.04)" }}>Updated daily</span>
-              </div>
-
-              {!dailyPicks.length ? (
-                <div className="rounded-2xl p-8 text-center" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}>
-                  <p className="text-base font-medium">No recommendations yet—sync a platform to personalize.</p>
-                </div>
-              ) : (
-                <>
-                  {featuredPick && (
-                    <div className="rounded-2xl p-5 mb-4" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.1)" }}>
-                      <div className="flex flex-col sm:flex-row gap-4 sm:items-center">
-                        <img src={featuredPick.artwork} alt={featuredPick.artist} className="w-24 h-24 rounded-xl object-cover" style={{ border: "1px solid rgba(255,255,255,0.14)" }} />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-2xl font-bold truncate">{featuredPick.track}</p>
-                          <p className="text-sm mt-1" style={{ color: "rgba(255,255,255,0.72)" }}>{featuredPick.artist}</p>
-                          <span className="inline-block mt-2 px-2.5 py-1 rounded-full text-[11px]" style={{ color: "rgba(226,232,240,0.95)", background: "rgba(148,163,184,0.16)", border: "1px solid rgba(148,163,184,0.35)" }}>{featuredPick.genre}</span>
-                          <p className="text-xs mt-3" style={{ color: "rgba(255,255,255,0.62)" }}>{featuredPick.reason}</p>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-2 mt-4">
-                        <Link href={`/search?q=${encodeURIComponent(`preview ${featuredPick.track} by ${featuredPick.artist}`)}`} className="px-3 py-2 rounded-xl text-xs font-semibold" style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)" }}>Play Preview</Link>
-                        <button onClick={() => setSavedPickIds((prev) => prev.includes(featuredPick.id) ? prev.filter((id) => id !== featuredPick.id) : [...prev, featuredPick.id])} className="px-3 py-2 rounded-xl text-xs font-semibold" style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)" }}>{savedPickIds.includes(featuredPick.id) ? "Added" : "Add to Library"}</button>
-                        <Link href={`/search?q=${encodeURIComponent(`who sounds like ${featuredPick.artist}`)}`} className="px-3 py-2 rounded-xl text-xs font-semibold" style={{ background: "rgba(148,163,184,0.16)", border: "1px solid rgba(148,163,184,0.35)", color: "rgba(226,232,240,0.95)" }}>Explore Artist</Link>
-                      </div>
-                    </div>
-                  )}
-
-                  {dailyPicks.length > 1 && (
-                    <div className="flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory" style={{ scrollbarWidth: "thin" }}>
-                      {dailyPicks.slice(1, 7).map((pick) => (
-                        <article key={pick.id} className="snap-start shrink-0 w-[260px] rounded-2xl p-4" style={{ background: "rgba(255,255,255,0.035)", border: "1px solid rgba(255,255,255,0.1)" }}>
-                          <div className="flex items-center gap-3 mb-3">
-                            <img src={pick.artwork} alt={pick.artist} className="w-14 h-14 rounded-lg object-cover" />
-                            <div className="min-w-0">
-                              <p className="text-sm font-semibold truncate">{pick.track}</p>
-                              <p className="text-xs truncate" style={{ color: "rgba(255,255,255,0.62)" }}>{pick.artist}</p>
-                            </div>
-                          </div>
-                          <div className="flex gap-2">
-                            <Link href={`/search?q=${encodeURIComponent(`preview ${pick.track} by ${pick.artist}`)}`} className="text-[11px] px-2.5 py-1.5 rounded-lg" style={{ background: "rgba(255,255,255,0.08)" }}>Play Preview</Link>
-                            <Link href={`/search?q=${encodeURIComponent(`who sounds like ${pick.artist}`)}`} className="text-[11px] px-2.5 py-1.5 rounded-lg" style={{ background: "rgba(148,163,184,0.16)", color: "rgba(226,232,240,0.95)", border: "1px solid rgba(148,163,184,0.35)" }}>Explore Artist</Link>
-                          </div>
-                        </article>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-            </section>
             {/* Features Carousel */}
             <FeatureCarousel features={FEATURES} />
           </div>

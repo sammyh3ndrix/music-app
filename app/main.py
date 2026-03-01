@@ -11,18 +11,19 @@ from collections import defaultdict, deque
 from apscheduler.schedulers.background import BackgroundScheduler
 from app.services.background_jobs import refresh_provider_tokens_job
 from app.routes import (
+    youtube as youtube_router,
     auth, users, tracks, uploads, likes, onboarding, spotify,
     catalogs, recommendations, similarity, stats,
     advanced_analysis, voice_search, ask_music, leaderboard,
-    artist_studio, deezer, profiles, audiomack, integrations, playlists, chat, integration_health, search_index,
+    artist_studio, deezer, profiles, audiomack, integrations, playlists, chat, integration_health, search_index, ask_v2,
 )
 
-# Create all tables (dev only â€” use Alembic migrations in prod)
+# Create all tables (dev only — use Alembic migrations in prod)
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="Music Platform API",
-    description="Phase 5 â€” Advanced Analysis, Voice Search, Ask Music AI Search Bar.",
+    description="Phase 5 — Advanced Analysis, Voice Search, Ask Music AI Search Bar.",
     version="0.5.0",
 )
 
@@ -105,6 +106,13 @@ app.include_router(playlists.router)
 app.include_router(chat.router)
 app.include_router(integration_health.router)
 app.include_router(search_index.router)
+app.include_router(ask_v2.router)
+
+# Lyrics + Concerts
+from app.routes import lyrics as lyrics_router
+from app.routes import concerts as concerts_router
+app.include_router(lyrics_router.router)
+app.include_router(concerts_router.router)
 
 
 @app.get("/")
@@ -130,8 +138,8 @@ def root():
             "Cross-platform taste profile",
             "Deep track analysis (BPM, key, energy, mood, 808s, timbre)",
             "Advanced side-by-side comparison",
-            "Voice search (audio upload â†’ transcribe â†’ search)",
-            "Ask Music â€” natural language search bar",
+            "Voice search (audio upload → transcribe → search)",
+            "Ask Music — natural language search bar",
         ],
     }
 
@@ -160,4 +168,11 @@ async def request_guard(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Request-ID"] = req_id
     return response
+app.include_router(youtube_router.router)
 
+from app.routes import genius as genius_router
+app.include_router(genius_router.router)
+from app.routes import music_features as features_router
+app.include_router(features_router.router)
+from app.routes import shazam as shazam_router
+app.include_router(shazam_router.router)

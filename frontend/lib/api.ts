@@ -1,5 +1,16 @@
 ﻿const API_BASE = "/api";
 
+const normalizeErrorMessage = (error: any): string => {
+  if (!error) return "Request failed";
+  if (typeof error === "string") return error;
+  if (typeof error.detail === "string") return error.detail;
+  if (Array.isArray(error.detail)) {
+    return error.detail.map((d: any) => d?.msg || JSON.stringify(d)).join("; ");
+  }
+  if (typeof error.msg === "string") return error.msg;
+  try { return JSON.stringify(error); } catch { return "Request failed"; }
+};
+
 type RequestConfig = {
   cacheTtlMs?: number;
   skipCache?: boolean;
@@ -80,21 +91,26 @@ class ApiClient {
     }
 
     if (res.status === 401) {
-      this.clearToken();
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("app:error", { detail: { message: "Session expired. Please log in again." } }));
-        window.location.href = "/login";
+      const shouldLogout = path.startsWith("/auth") || path.startsWith("/users/me") || path.startsWith("/onboarding");
+      if (shouldLogout) {
+        this.clearToken();
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("app:error", { detail: { message: "Session expired. Please log in again." } }));
+          window.location.href = "/login";
+        }
+      } else if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("app:error", { detail: { message: "Provider authorization expired. Reconnect integration if needed." } }));
       }
       throw new Error("Unauthorized");
     }
 
     if (!res.ok) {
       const error = await res.json().catch(() => ({ detail: "Request failed" }));
-      const message = error.detail || "Request failed";
+      const message = normalizeErrorMessage(error);
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("app:error", { detail: { message } }));
       }
-      throw new Error(message);
+      throw new Error(typeof message === "string" ? message : normalizeErrorMessage(message));
     }
 
     const data = await res.json();
@@ -151,6 +167,10 @@ class ApiClient {
     return this.request(`/spotify/track/${spotifyId}`, {}, { skipCache: true });
   }
 
+  async albumTracks(albumId: string) {
+    return this.request(`/spotify/album/${albumId}/tracks`, {}, { skipCache: true });
+  }
+
   // Stats
   async topArtists(timeRange = "medium_term", limit = 20) {
     return this.request(`/stats/spotify/top-artists?time_range=${timeRange}&limit=${limit}`, {}, { cacheTtlMs: 60_000 });
@@ -194,7 +214,47 @@ class ApiClient {
 
   // Ask Music
   async askMusic(query: string) {
-    return this.request(`/ask?q=${encodeURIComponent(query)}`, {}, { skipCache: true });
+    return this.request(`/ask/v2?q=${encodeURIComponent(query)}`, {}, { skipCache: true });
+  }
+
+  async audioFeatures(trackId: string) {
+    return this.request(`/api/spotify/audio-features/${trackId}`);
+  }
+
+  async audioFeaturesBatch(ids: string[]) {
+    return this.request(`/api/spotify/audio-features-batch?ids=${ids.join(",")}`);
+  }
+
+  async playlistDna(playlistId: string) {
+    return this.request(`/api/spotify/playlist/${playlistId}/dna`);
+  }
+
+  async artistNetwork(artistId: string) {
+    return this.request(`/api/spotify/artist/${artistId}/network`);
+  }
+
+  async searchLyrics(artist: string, title: string) {
+    return this.request(`/api/lyrics/search?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`);
+  }
+
+  async artistConcerts(name: string) {
+    return this.request(`/api/concerts/artist?name=${encodeURIComponent(name)}`);
+  }
+
+  async googleMusicVenues(location = "Cliffwood, NJ", radiusM = 15000) {
+    return this.request(`/api/concerts/venues?location=${encodeURIComponent(location)}&radius_m=${radiusM}`);
+  }
+
+  async saveTrackToSpotify(trackId: string) {
+    return this.request("/api/spotify/me/save-track", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ track_id: trackId }) });
+  }
+
+  async createSpotifyPlaylist(name: string, description: string, trackUris: string[]) {
+    return this.request("/api/spotify/me/create-playlist", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, description, track_uris: trackUris }) });
+  }
+
+  getDiscoverySignals() {
+    return this.request("/ask/discover", {}, { cacheTtlMs: 300_000 });
   }
 
   // Leaderboard
@@ -334,6 +394,9 @@ class ApiClient {
   async localPlaylists() {
     return this.request("/playlists/local", {}, { skipCache: true });
   }
+  async playlistTracks(playlistId: string) {
+    return this.request(`/spotify/playlists/${playlistId}/tracks`, {}, { skipCache: true });
+  }
   async createLocalPlaylist(payload: { name: string; description?: string; tracks?: any[] }) {
     return this.request("/playlists/local", { method: "POST", body: JSON.stringify(payload) }, { skipCache: true });
   }
@@ -423,6 +486,85 @@ class ApiClient {
     return this.request(`/deezer/track/${trackId}`, {}, { cacheTtlMs: 30_000 });
   }
 
+  async youtubeSearchPreview(q: string, limit = 5) {
+    return this.request(`/youtube/search_preview?q=${encodeURIComponent(q)}&limit=${limit}`, {}, { cacheTtlMs: 60_000 });
+  }
+
+  async youtubeTrendingMusic(region = "US", limit = 10) {
+    try {
+      return await this.request(`/youtube/trending_music?region=${encodeURIComponent(region)}&limit=${limit}`, {}, { cacheTtlMs: 120_000 });
+    } catch {
+      return { items: [], fallback: true };
+    }
+  }
+
+
+  // Artist Profile
+  async artistProfile(artistId: string) {
+    return this.request(`/spotify/artist/${artistId}/profile`);
+  }
+
+  async shazamAutocomplete(term: string) {
+    return this.request(`/api/shazam/autocomplete?term=${encodeURIComponent(term)}`);
+  }
+
+  // Shazam Recognition
+  async shazamRecognize(audioBlob: Blob) {
+    const formData = new FormData();
+    formData.append("file", audioBlob, "recording.webm");
+    const token = this.getToken();
+    const res = await fetch("/api/shazam/recognize", {
+      method: "POST",
+      headers: token ? { Authorization: "Bearer " + token } : {},
+      body: formData,
+    });
+    if (!res.ok) throw new Error("Recognition failed");
+    return res.json();
+  }
+
+  // Genius Lyrics
+  async geniusSearch(q: string) {
+    return this.request(`/genius/search?q=${encodeURIComponent(q)}`, {}, { cacheTtlMs: 300_000 });
+  }
+  async geniusLyrics(songId: number) {
+    return this.request(`/genius/lyrics/${songId}`, {}, { cacheTtlMs: 600_000 });
+  }
+
+  // Music Features
+  async moodPlaylist(mood: string, limit = 20) {
+    return this.request(`/features/mood-playlist?mood=${encodeURIComponent(mood)}&limit=${limit}`);
+  }
+  async releaseRadar(limit = 20) {
+    return this.request(`/features/release-radar?limit=${limit}`, {}, { cacheTtlMs: 300_000 });
+  }
+  async bpmMatch(trackId: string, limit = 10) {
+    return this.request(`/features/bpm-match?track_id=${encodeURIComponent(trackId)}&limit=${limit}`);
+  }
+  async musicRoast() {
+    return this.request(`/features/roast`);
+  }
+  async songBridge(start: string, end: string) {
+    return this.request(`/features/bridge?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`);
+  }
+  async concertPredict(artist: string, location = "New Jersey") {
+    return this.request(`/features/concert-predict?artist=${encodeURIComponent(artist)}&location=${encodeURIComponent(location)}`);
+  }
+  async playlistSurgery(playlistId: string) {
+    return this.request(`/features/playlist-surgery?playlist_id=${encodeURIComponent(playlistId)}`);
+  }
+  async sampleDetection(track: string, artist = "") {
+    return this.request(`/features/samples?track=${encodeURIComponent(track)}&artist=${encodeURIComponent(artist)}`);
+  }
+  async listeningTimeline() {
+    return this.request(`/features/timeline`, {}, { cacheTtlMs: 300_000 });
+  }
+  async musicQuiz(topic = "general music", difficulty = "medium") {
+    return this.request(`/features/quiz?topic=${encodeURIComponent(topic)}&difficulty=${encodeURIComponent(difficulty)}`);
+  }
+  async tasteMatch() {
+    return this.request(`/features/taste-match`, {}, { cacheTtlMs: 120_000 });
+  }
+
   // Onboarding
   async getGoals() {
     return this.request("/onboarding/goals", {}, { cacheTtlMs: 120_000 });
@@ -434,6 +576,8 @@ class ApiClient {
 }
 
 export const api = new ApiClient();
+
+
 
 
 

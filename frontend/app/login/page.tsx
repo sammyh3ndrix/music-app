@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import WebGLBackground from "@/components/WebGLBackground";
 import Link from "next/link";
@@ -12,15 +12,33 @@ function LoginForm() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirect = searchParams.get("redirect") || "/dashboard";
+
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("login_remember_v1");
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed?.email) setEmail(String(parsed.email));
+      if (parsed?.password) setPassword(String(parsed.password));
+      if (typeof parsed?.rememberMe === "boolean") setRememberMe(parsed.rememberMe);
+    } catch {}
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setLoading(true);
     try {
+      if (rememberMe) {
+        try { localStorage.setItem("login_remember_v1", JSON.stringify({ email, password, rememberMe: true })); } catch {}
+      } else {
+        try { localStorage.removeItem("login_remember_v1"); } catch {}
+      }
       await api.login(email, password);
       router.push(redirect);
     } catch (err: any) {
@@ -60,6 +78,7 @@ function LoginForm() {
             <div>
               <label className="block text-xs font-medium mb-2" style={{ color: "var(--text-dim)" }}>Email</label>
               <input
+                autoComplete="email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -71,6 +90,7 @@ function LoginForm() {
             <div>
               <label className="block text-xs font-medium mb-2" style={{ color: "var(--text-dim)" }}>Password</label>
               <input
+                autoComplete="current-password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -79,12 +99,39 @@ function LoginForm() {
                 required
               />
             </div>
+            <div className="flex items-center justify-between gap-3">
+              <label className="flex items-center gap-2 text-sm select-none" style={{ color: "var(--text-dim)" }}>
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="w-4 h-4 rounded"
+                  style={{ accentColor: "#a855f7" }}
+                />
+                Remember me
+              </label>
+              <button
+                type="button"
+                onClick={() => { try { localStorage.removeItem("login_remember_v1"); } catch {}; setEmail(""); setPassword(""); setRememberMe(false); }}
+                className="text-xs font-bold px-2.5 py-1 rounded-md transition-all hover:brightness-110"
+                style={{ background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.25)", color: "#f87171" }}>
+                Forget saved login
+              </button>
+            </div>
             <button type="submit" disabled={loading} className="btn-primary w-full mt-2" style={{ opacity: loading ? 0.5 : 1 }}>
               {loading ? "Signing in..." : "Sign In"}
             </button>
           </form>
 
-          <p className="mt-8 text-center text-sm" style={{ color: "var(--text-dim)" }}>
+          <div className="mt-6 p-4 rounded-xl" style={{ background: "rgba(168,85,247,0.08)", border: "1px solid rgba(168,85,247,0.2)" }}>
+            <p className="text-sm font-semibold" style={{ color: "rgba(255,255,255,0.9)" }}>New here?</p>
+            <p className="text-xs mt-1" style={{ color: "var(--text-dim)" }}>Create an account to save your vault, sync platforms, and unlock AI music intelligence features.</p>
+            <Link href="/register" className="inline-block mt-3 px-3 py-2 rounded-lg text-sm font-bold transition-all hover:brightness-110" style={{ background: "rgba(168,85,247,0.16)", border: "1px solid rgba(168,85,247,0.28)", color: "var(--accent)" }}>
+              Create account
+            </Link>
+          </div>
+
+          <p className="mt-5 text-center text-sm" style={{ color: "var(--text-dim)" }}>
             Don't have an account?{" "}
             <Link href="/register" className="transition hover:text-white" style={{ color: "var(--accent)" }}>
               Create one
