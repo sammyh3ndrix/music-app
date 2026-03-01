@@ -201,6 +201,9 @@ export default function MiniPlayer() {
   const fmt = (s: number) => `${Math.floor(s / 60)}:${Math.floor(s % 60).toString().padStart(2, "0")}`;
   const progress = ps.duration ? (ps.currentTime / ps.duration) * 100 : 0;
 
+  // Hide when not logged in
+  const hasToken = typeof window !== "undefined" && !!localStorage.getItem("token");
+  if (!hasToken) return null;
   if (!visible || !state?.videoId) return null;
 
   const isVideo = mode === "video";
