@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { playTrackGlobal } from "@/components/PlayableTrack";
 import { api } from "@/lib/api";
 import Nav from "@/components/Nav";
 import { useRouter } from "next/navigation";
@@ -204,7 +205,7 @@ export default function UndergroundPage() {
                               {track.album?.images?.[2] ? <img src={track.album.images[2].url} alt="" className="w-full h-full object-cover" /> : null}
                             </div>
                             <div className="flex-1 min-w-0">
-                              <p className="text-sm truncate">{track.name}</p>
+                              <p className="text-sm truncate cursor-pointer hover:underline" onClick={(e) => { e.stopPropagation(); playTrackGlobal(track.name, track.artists?.map((a: any) => a.name).join(", "), track.album?.images?.[0]?.url); }}>{track.name}</p>
                               <p className="text-xs truncate" style={{ color: "var(--text-dim)" }}>{track.artists?.map((a: any) => a.name).join(", ")}</p>
                             </div>
                           </button>
@@ -414,7 +415,7 @@ export default function UndergroundPage() {
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center justify-between gap-3">
                                 <div className="min-w-0">
-                                  <p className="text-sm font-bold truncate">{item.track?.title}</p>
+                                  <p className="text-sm font-bold truncate cursor-pointer hover:underline" onClick={() => playTrackGlobal(item.track?.title, item.track?.artist, item.track?.artwork_url)}>{item.track?.title}</p>
                                   <p className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>{item.track?.artist}</p>
                                 </div>
 
@@ -447,8 +448,8 @@ export default function UndergroundPage() {
                               )}
 
                               <div className="mt-3 flex gap-2">
-                                <button className="px-3 py-2 rounded-lg text-xs font-semibold" style={{ background: "rgba(255,255,255,.06)", border: "1px solid rgba(255,255,255,.12)", color: "var(--text-secondary)" }}>
-                                  Preview
+                                <button onClick={() => playTrackGlobal(item.track?.title, item.track?.artist, item.track?.artwork_url)} className="px-3 py-2 rounded-lg text-xs font-semibold" style={{ background: "rgba(139,92,246,.15)", border: "1px solid rgba(139,92,246,.25)", color: "#c084fc" }}>
+                                  ▶ Play
                                 </button>
                                 <button onClick={() => router.push(`/search?q=${encodeURIComponent(`analyze ${item.track?.title} by ${item.track?.artist}`)}`)} className="px-3 py-2 rounded-lg text-xs font-semibold" style={{ background: "rgba(255,255,255,.06)", border: "1px solid rgba(255,255,255,.12)", color: "var(--text-secondary)" }}>
                                   Analyze

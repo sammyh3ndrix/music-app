@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
+import { playTrackGlobal } from "@/components/PlayableTrack";
 import { api } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import Nav from "@/components/Nav";

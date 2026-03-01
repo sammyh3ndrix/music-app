@@ -1382,7 +1382,6 @@ function SearchPageInner() {
         playInMiniPlayer(first.video_id, title, artist, artwork || first.thumbnail);
         setPlayingPreview(id);
         setIsPlaying(true);
-        setNowPlaying({ title, artist, artwork, id });
         return;
       }
     } catch {}

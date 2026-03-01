@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { Suspense, useEffect, useState, useRef, type ReactNode } from "react";
+import { playTrackGlobal } from "@/components/PlayableTrack";
 import { api } from "@/lib/api";
 import Nav from "@/components/Nav";
 import { useRouter, useSearchParams } from "next/navigation";
