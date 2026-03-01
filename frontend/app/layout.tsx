@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import ToastHost from "@/components/ToastHost";
+import MiniPlayerMount from "@/components/MiniPlayerMount";
 import InterfaceBootstrap from "@/components/InterfaceBootstrap";
 
 export const metadata: Metadata = {
@@ -23,6 +24,7 @@ export default function RootLayout({
         <InterfaceBootstrap />
         {children}
         <ToastHost />
+        <MiniPlayerMount />
       </body>
     </html>
   );

@@ -174,7 +174,7 @@ export default function MiniPlayer() {
   const isVideo = mode === "video";
 
   return (
-    <div className="sticky bottom-0 z-50 w-full" style={{ animation: "mpGlow 4s ease-in-out infinite" }}>
+    <div className="fixed bottom-0 left-0 right-0 z-[9999]" style={{ animation: "mpGlow 4s ease-in-out infinite" }}>
       <div className="rounded-t-2xl overflow-hidden" style={{
         background: "linear-gradient(180deg, rgba(18,14,30,0.98) 0%, rgba(10,8,20,0.99) 100%)",
         border: "1px solid rgba(168,85,247,0.15)",
