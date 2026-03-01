@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, Suspense } from "react";
 import { api } from "@/lib/api";
 import Nav from "@/components/Nav";
+import { playInMiniPlayer } from "@/components/MiniPlayer";
 // WebGL removed for clarity on functional pages
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -1400,7 +1401,7 @@ function SearchPageInner() {
       try {
         const yt: any = await api.youtubeSearchPreview(`${title} ${artist} official music video`, 1).catch(() => null);
         const first = yt?.items?.[0];
-        if (first?.video_id) { setYoutubeNowPlaying(first); return; }
+        if (first?.video_id) { setYoutubeNowPlaying(first); playInMiniPlayer(first.video_id, title, artist, artwork || first.thumbnail); return; }
       } catch {}
       setSearchError("No playable preview found for this track yet.");
       setTimeout(() => setSearchError((cur) => (cur === "No playable preview found for this track yet." ? null : cur)), 2500);
@@ -3617,7 +3618,7 @@ return (
                             <div className="text-sm font-bold line-clamp-2 mb-1">{v.title || v.seed_query}</div>
                             <div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.6)" }}>{v.channel || "YouTube"}</div>
                             <div className="mt-3 flex gap-2">
-                              <button onClick={() => setYoutubeNowPlaying(v)}
+                              <button onClick={() => { setYoutubeNowPlaying(v); playInMiniPlayer(v.video_id, v.title || "", v.channel || "", v.thumbnail || ""); }}
                                 className="px-2.5 py-1 rounded-md text-xs font-bold"
                                 style={{ background: "rgba(255,0,0,0.16)", border: "1px solid rgba(255,0,0,0.35)", color: "#ff6b6b" }}>Play Video</button>
                               <a href={v.url} target="_blank" rel="noopener noreferrer"
