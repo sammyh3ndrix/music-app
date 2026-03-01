@@ -3677,17 +3677,19 @@ return (
               {/* === RESULTS STATE: in-place === */}
               {hasResults && !loading && (
                 <div className="px-5 pb-6 animate-fade-up">
-                  {/* Back button */}
-                  <button onClick={() => { setResults(null); setSpotifyResults([]); setQuery(""); inputRef.current?.focus(); }}
-                    className="flex items-center gap-2 mb-4 text-base font-bold transition-all hover:opacity-80" style={{ color: "rgba(255,255,255,0.6)" }}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M19 12H5"/><polyline points="12 19 5 12 12 5"/>
-                    </svg>
-                    Back to Search
-                  </button>
+                  {/* Back button - hidden for album (has its own) */}
+                  {results?.intent !== "album_tracks" && (
+                    <button onClick={() => { setResults(null); setSpotifyResults([]); setQuery(""); inputRef.current?.focus(); }}
+                      className="flex items-center gap-2 mb-4 text-base font-bold transition-all hover:opacity-80" style={{ color: "rgba(255,255,255,0.6)" }}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M19 12H5"/><polyline points="12 19 5 12 12 5"/>
+                      </svg>
+                      Back to Search
+                    </button>
+                  )}
 
-                  {/* Mode chips */}
-                  <div className="mb-4 flex flex-wrap gap-1.5">
+                  {/* Mode chips - hidden for album view */}
+                  <div className="mb-4 flex flex-wrap gap-1.5" style={{ display: results?.intent === "album_tracks" ? "none" : undefined }}>
                     {[
                       { id: "auto", label: "Auto" }, { id: "ask", label: "Ask" }, { id: "tracks", label: "Tracks" },
                       { id: "artists", label: "Artists" }, { id: "discover", label: "Discover" },
@@ -3706,7 +3708,7 @@ return (
                     ))}
                   </div>
 
-                  {relatedQueries.length > 0 && (
+                  {relatedQueries.length > 0 && results?.intent !== "album_tracks" && (
                     <div className="mb-4 rounded-xl p-3" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)" }}>
                       <div className="text-xs font-bold mb-2" style={{ color: "rgba(255,255,255,0.5)" }}>People also searched for</div>
                       <div className="flex flex-wrap gap-2">
@@ -3810,8 +3812,8 @@ return (
                     )}
                   </>)}
 
-                  {/* Regular AI Insight Card */}
-                  {results && !results.sections && (
+                  {/* Regular AI Insight Card - hidden for album */}
+                  {results && !results.sections && results?.intent !== "album_tracks" && (
                     <div className="mb-6">
                       <div className="rounded-xl p-5" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(168,85,247,0.15)" }}>
                         {/* Track header */}
