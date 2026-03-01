@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, Suspense } from "react";
 import { api } from "@/lib/api";
 import Nav from "@/components/Nav";
-import { playInMiniPlayer } from "@/components/MiniPlayer";
+import MiniPlayer, { playInMiniPlayer } from "@/components/MiniPlayer";
 // WebGL removed for clarity on functional pages
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -4338,6 +4338,10 @@ return (
                   )}
                 </div>
               )}
+            
+              {/* ===== MINI PLAYER (sticky bottom of middle pane) ===== */}
+              <MiniPlayer />
+
             </div>
 
             {/* ===== RIGHT RAIL: intelligence panel (collapsible) ===== */}

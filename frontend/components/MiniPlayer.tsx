@@ -138,16 +138,7 @@ export default function MiniPlayer() {
 
   return (
     <div
-      className="fixed z-[9999] transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)]"
-      style={expanded ? {
-        bottom: "16px", right: "16px", left: "16px",
-        maxWidth: "560px",
-        marginLeft: "auto",
-      } : {
-        bottom: "16px", right: "16px",
-        width: "420px",
-        maxWidth: "calc(100vw - 32px)",
-      }}
+      className="sticky bottom-0 z-50 w-full transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)]"
     >
       <div
         className="rounded-2xl overflow-hidden mini-player-glow transition-all duration-500"
