@@ -376,7 +376,7 @@ export default function MiniPlayer() {
         {queue.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-center px-6">
             <div className="w-16 h-16 rounded-full flex items-center justify-center mb-4" style={{ background: "rgba(168,85,247,0.08)" }}>
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="rgba(168,85,247,0.4)" strokeWidth="1.5"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="rgba(168,85,247,0.4)" strokeWidth="1.5"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
             </div>
             <p className="text-sm font-bold mb-1" style={{ color: "rgba(255,255,255,0.5)" }}>Your queue is empty</p>
             <p className="text-xs" style={{ color: "rgba(255,255,255,0.25)" }}>Play a song and we'll queue up similar tracks, or add songs manually</p>
@@ -386,7 +386,13 @@ export default function MiniPlayer() {
             <p className="text-[10px] font-bold tracking-widest px-2 mb-2 mt-1" style={{ color: "rgba(255,255,255,0.3)" }}>NEXT UP &middot; {queue.length} {queue.length === 1 ? "track" : "tracks"}</p>
             {queue.filter(q => !q.title.startsWith("__FETCH")).map((item, i) => (
               <div key={`${item.title}-${i}`}
-                className="flex items-center gap-3 px-2 py-2 rounded-lg group cursor-pointer transition-all hover:bg-white/[0.04]"
+                draggable
+                onDragStart={(e) => { e.dataTransfer.setData("text/plain", String(i)); e.dataTransfer.effectAllowed = "move"; (e.target as HTMLElement).style.opacity = "0.4"; }}
+                onDragEnd={(e) => { (e.target as HTMLElement).style.opacity = "1"; }}
+                onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; (e.currentTarget as HTMLElement).style.borderTop = "2px solid #a855f7"; }}
+                onDragLeave={(e) => { (e.currentTarget as HTMLElement).style.borderTop = "none"; }}
+                onDrop={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).style.borderTop = "none"; const from = parseInt(e.dataTransfer.getData("text/plain")); if (!isNaN(from) && from !== i) { moveInQueue(from, i); setQueueVersion(v => v + 1); } }}
+                className="flex items-center gap-3 px-2 py-2 rounded-lg group cursor-grab active:cursor-grabbing transition-all hover:bg-white/[0.04]"
                 onClick={() => {
                   // Play this track, remove it and everything before it from queue
                   const realIndex = _queue.findIndex(q => q === item);
@@ -397,7 +403,10 @@ export default function MiniPlayer() {
                   if (item.videoId) playInMiniPlayer(item.videoId, item.title, item.artist, item.artwork);
                   else _searchAndPlay(item.title, item.artist, item.artwork);
                 }}>
-                <span className="text-xs font-mono w-5 text-right shrink-0" style={{ color: "rgba(255,255,255,0.25)" }}>{i + 1}</span>
+                <div className="flex items-center gap-1 shrink-0">
+                  <svg className="opacity-0 group-hover:opacity-100 transition-all cursor-grab" width="10" height="10" viewBox="0 0 10 16" fill="rgba(255,255,255,0.25)"><circle cx="3" cy="2" r="1.2"/><circle cx="7" cy="2" r="1.2"/><circle cx="3" cy="6" r="1.2"/><circle cx="7" cy="6" r="1.2"/><circle cx="3" cy="10" r="1.2"/><circle cx="7" cy="10" r="1.2"/></svg>
+                  <span className="text-xs font-mono w-5 text-right" style={{ color: "rgba(255,255,255,0.25)" }}>{i + 1}</span>
+                </div>
                 {item.artwork ? <img src={item.artwork} alt="" className="w-10 h-10 rounded-lg shrink-0" /> :
                   <div className="w-10 h-10 rounded-lg shrink-0 flex items-center justify-center" style={{ background: "rgba(255,255,255,0.04)" }}>
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="rgba(255,255,255,0.2)"><polygon points="7,3 21,12 7,21"/></svg>
@@ -452,7 +461,7 @@ export default function MiniPlayer() {
               <button onClick={() => setShowQueue(!showQueue)}
                 className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/5 transition-all relative"
                 style={{ color: showQueue ? "#a855f7" : "rgba(255,255,255,0.35)" }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
                 {queue.length > 0 && <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center" style={{ background: "#a855f7", color: "white" }}>{queue.length > 9 ? "9+" : queue.length}</span>}
               </button>
               <button onClick={() => setCollapsed(false)} className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/5 transition-all">
@@ -559,7 +568,7 @@ export default function MiniPlayer() {
                 className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/5 transition-all relative"
                 style={{ color: showQueue ? "#a855f7" : "rgba(255,255,255,0.35)" }}
                 title={`Queue (${queue.length})`}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
                 {queue.length > 0 && <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center" style={{ background: "#a855f7", color: "white" }}>{queue.length > 9 ? "9+" : queue.length}</span>}
               </button>
 
