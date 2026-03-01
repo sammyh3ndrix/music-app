@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
+import { useRouter } from "next/navigation";
 
 interface MiniPlayerState {
   videoId: string;
@@ -37,12 +38,61 @@ export function playInMiniPlayer(videoId: string, title: string, artist: string,
   listeners.forEach(fn => fn(state));
 }
 
+// ── Animated gradient keyframes (injected once) ──
+const GRADIENT_CSS_ID = "mini-player-gradient-css";
+function injectGradientCSS() {
+  if (typeof document === "undefined") return;
+  if (document.getElementById(GRADIENT_CSS_ID)) return;
+  const style = document.createElement("style");
+  style.id = GRADIENT_CSS_ID;
+  style.textContent = `
+    @keyframes borderGlow {
+      0%   { border-color: rgba(168,85,247,0.4); box-shadow: 0 0 20px rgba(168,85,247,0.15); }
+      33%  { border-color: rgba(59,130,246,0.4); box-shadow: 0 0 20px rgba(59,130,246,0.15); }
+      66%  { border-color: rgba(34,197,94,0.4); box-shadow: 0 0 20px rgba(34,197,94,0.15); }
+      100% { border-color: rgba(168,85,247,0.4); box-shadow: 0 0 20px rgba(168,85,247,0.15); }
+    }
+    @keyframes waveBar {
+      0%, 100% { height: 30%; }
+      50% { height: 90%; }
+    }
+    .mini-player-glow {
+      animation: borderGlow 6s ease-in-out infinite;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+// ── Waveform visualizer ──
+function WaveformBars({ playing }: { playing: boolean }) {
+  return (
+    <div className="flex items-end gap-[2px] h-4 mx-1">
+      {[0, 1, 2, 3, 4].map(i => (
+        <div
+          key={i}
+          className="w-[3px] rounded-full"
+          style={{
+            background: "linear-gradient(to top, #a855f7, #3b82f6)",
+            height: playing ? undefined : "30%",
+            animation: playing ? `waveBar ${0.4 + i * 0.12}s ease-in-out infinite` : "none",
+            animationDelay: `${i * 0.08}s`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
 export default function MiniPlayer() {
   const [state, setState] = useState<MiniPlayerState | null>(null);
   const [mode, setMode] = useState<"audio" | "video">("audio");
   const [visible, setVisible] = useState(false);
-  const [minimized, setMinimized] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [liked, setLiked] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const router = useRouter();
+
+  useEffect(() => { injectGradientCSS(); }, []);
 
   // On mount: restore last played
   useEffect(() => {
@@ -53,19 +103,16 @@ export default function MiniPlayer() {
       setMode(saved.mode || savedMode);
       setVisible(true);
     }
-
-    // Listen for play events from other components
     const handler = (s: MiniPlayerState) => {
       setState(s);
       setMode(s.mode || savedMode);
       setVisible(true);
-      setMinimized(false);
+      setExpanded(false);
     };
     listeners.add(handler);
     return () => { listeners.delete(handler); };
   }, []);
 
-  // Persist mode preference
   const toggleMode = useCallback(() => {
     const next = mode === "audio" ? "video" : "audio";
     setMode(next);
@@ -73,165 +120,178 @@ export default function MiniPlayer() {
     if (state) saveState({ ...state, mode: next });
   }, [mode, state]);
 
-  // Close player
   const close = useCallback(() => {
     setVisible(false);
-    // Don't clear localStorage — so it reloads on next visit
   }, []);
+
+  const analyzeTrack = useCallback(() => {
+    if (!state) return;
+    const q = `analyze ${state.title} by ${state.artist}`;
+    router.push(`/search?q=${encodeURIComponent(q)}`);
+  }, [state, router]);
 
   if (!visible || !state?.videoId) return null;
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const embedUrl = `https://www.youtube.com/embed/${state.videoId}?enablejsapi=1&controls=1&rel=0&playsinline=1&autoplay=1&origin=${encodeURIComponent(origin)}`;
-
   const isVideo = mode === "video";
 
   return (
     <div
-      className="fixed bottom-0 left-0 right-0 z-[9999] transition-all duration-500 ease-out"
-      style={{
-        transform: minimized ? "translateY(calc(100% - 48px))" : "translateY(0)",
+      className="fixed z-[9999] transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)]"
+      style={expanded ? {
+        bottom: "16px", right: "16px", left: "16px",
+        maxWidth: "560px",
+        marginLeft: "auto",
+      } : {
+        bottom: "16px", right: "16px",
+        width: "420px",
+        maxWidth: "calc(100vw - 32px)",
       }}
     >
-      {/* Backdrop blur strip */}
       <div
-        className="absolute inset-0 rounded-t-2xl"
+        className="rounded-2xl overflow-hidden mini-player-glow transition-all duration-500"
         style={{
-          background: "rgba(8,6,18,0.97)",
+          background: "rgba(12,10,20,0.98)",
           backdropFilter: "blur(40px)",
-          borderTop: "1px solid rgba(168,85,247,0.15)",
-          boxShadow: "0 -8px 40px rgba(0,0,0,0.6), 0 -2px 20px rgba(168,85,247,0.08)",
+          border: "1.5px solid rgba(168,85,247,0.3)",
         }}
-      />
+      >
+        {/* ── TOP BAR: YouTube + Audio|Video ── */}
+        <div className="flex items-center justify-between px-3 py-2"
+          style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+          {/* YouTube branding */}
+          <div className="flex items-center gap-1.5">
+            <svg width="18" height="13" viewBox="0 0 24 17" fill="none">
+              <rect width="24" height="17" rx="4" fill="#FF0000"/>
+              <path d="M9.5 4.5v8l7-4-7-4z" fill="#fff"/>
+            </svg>
+            <span className="text-[11px] font-bold" style={{ color: "rgba(255,255,255,0.5)" }}>YouTube</span>
+            <WaveformBars playing={true} />
+          </div>
 
-      <div className="relative">
-        {/* Top drag bar / minimize toggle */}
-        <div
-          className="flex items-center justify-center py-1.5 cursor-pointer group"
-          onClick={() => setMinimized(!minimized)}
-        >
-          <div
-            className="w-10 h-1 rounded-full transition-all group-hover:w-14"
-            style={{ background: "rgba(255,255,255,0.15)" }}
+          {/* Mode toggle + Close */}
+          <div className="flex items-center gap-2">
+            <button onClick={toggleMode}
+              className="flex items-center rounded-full overflow-hidden"
+              style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.08)" }}>
+              <span className="px-2.5 py-1 text-[10px] font-bold transition-all"
+                style={{
+                  background: !isVideo ? "rgba(168,85,247,0.3)" : "transparent",
+                  color: !isVideo ? "#c084fc" : "rgba(255,255,255,0.3)",
+                }}>Audio</span>
+              <span className="px-2.5 py-1 text-[10px] font-bold transition-all"
+                style={{
+                  background: isVideo ? "rgba(168,85,247,0.3)" : "transparent",
+                  color: isVideo ? "#c084fc" : "rgba(255,255,255,0.3)",
+                }}>Video</span>
+            </button>
+            {/* Expand/Collapse */}
+            <button onClick={() => setExpanded(!expanded)}
+              className="w-6 h-6 rounded-lg flex items-center justify-center transition-all hover:bg-white/10"
+              title={expanded ? "Collapse" : "Expand"}>
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="rgba(255,255,255,0.4)" strokeWidth="1.5">
+                {expanded ? (
+                  <><line x1="8" y1="4" x2="4" y2="8"/><polyline points="4,4 4,8 8,8"/></>
+                ) : (
+                  <><line x1="4" y1="8" x2="8" y2="4"/><polyline points="8,8 8,4 4,4"/></>
+                )}
+              </svg>
+            </button>
+            <button onClick={close}
+              className="w-6 h-6 rounded-lg flex items-center justify-center transition-all hover:bg-white/10"
+              title="Close">
+              <svg width="10" height="10" viewBox="0 0 10 10" stroke="rgba(255,255,255,0.35)" strokeWidth="1.5">
+                <line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        {/* ── VIDEO/AUDIO EMBED ── */}
+        <div className="relative w-full transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] overflow-hidden"
+          style={{
+            height: expanded && isVideo ? "0" : expanded ? "160px" : isVideo ? "0" : "80px",
+            paddingBottom: expanded && isVideo ? "56.25%" : !expanded && isVideo ? "42%" : "0",
+            background: "#000",
+          }}>
+          <iframe
+            ref={iframeRef}
+            src={embedUrl}
+            className="absolute inset-0 w-full h-full"
+            allow="autoplay; encrypted-media; picture-in-picture"
+            allowFullScreen
+            title={`${state.title} - ${state.artist}`}
+            style={{ border: "none" }}
           />
         </div>
 
-        {/* Minimized preview bar */}
-        {minimized && (
-          <div className="flex items-center gap-3 px-4 pb-2">
+        {/* ── TRACK INFO + CONTROLS ── */}
+        <div className="px-3 py-2.5">
+          {/* Song info row */}
+          <div className="flex items-center gap-2.5 mb-2">
             {state.artwork && (
-              <img src={state.artwork} alt="" className="w-8 h-8 rounded-lg" />
+              <img src={state.artwork} alt="" className="w-9 h-9 rounded-lg shadow-lg shrink-0" />
             )}
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold truncate">{state.title}</p>
-              <p className="text-[10px] truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{state.artist}</p>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping" style={{ background: "#ef4444" }} />
-                <span className="relative inline-flex rounded-full h-2 w-2" style={{ background: "#ef4444" }} />
-              </span>
-              <span className="text-[9px] font-bold" style={{ color: "#ef4444" }}>LIVE</span>
+              <p className="text-[13px] font-bold truncate leading-tight">{state.title}</p>
+              <p className="text-[11px] truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{state.artist}</p>
             </div>
           </div>
-        )}
 
-        {/* Full player */}
-        {!minimized && (
-          <div className="px-4 pb-4">
-            {/* Controls row */}
-            <div className="flex items-center justify-between mb-3">
-              {/* Track info */}
-              <div className="flex items-center gap-3 flex-1 min-w-0">
-                {state.artwork && (
-                  <img src={state.artwork} alt="" className="w-10 h-10 rounded-lg shadow-lg" />
-                )}
-                <div className="min-w-0">
-                  <p className="text-sm font-bold truncate">{state.title}</p>
-                  <p className="text-[11px] truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{state.artist}</p>
-                </div>
-              </div>
-
-              {/* Mode toggle */}
-              <div className="flex items-center gap-1 mx-3">
-                <button
-                  onClick={toggleMode}
-                  className="flex items-center rounded-full p-0.5 transition-all"
-                  style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.08)" }}
-                >
-                  <span
-                    className="px-3 py-1 rounded-full text-[11px] font-bold transition-all"
-                    style={{
-                      background: !isVideo ? "rgba(168,85,247,0.25)" : "transparent",
-                      color: !isVideo ? "#a855f7" : "rgba(255,255,255,0.35)",
-                    }}
-                  >
-                    Audio
-                  </span>
-                  <span
-                    className="px-3 py-1 rounded-full text-[11px] font-bold transition-all"
-                    style={{
-                      background: isVideo ? "rgba(168,85,247,0.25)" : "transparent",
-                      color: isVideo ? "#a855f7" : "rgba(255,255,255,0.35)",
-                    }}
-                  >
-                    Video
-                  </span>
-                </button>
-              </div>
-
-              {/* Actions */}
-              <div className="flex items-center gap-2">
-                <a
-                  href={`https://www.youtube.com/watch?v=${state.videoId}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all hover:brightness-125"
-                  style={{ background: "rgba(255,0,0,0.1)", color: "#ff4444", border: "1px solid rgba(255,0,0,0.15)" }}
-                >
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814z"/><polygon fill="#fff" points="9.545,15.568 15.818,12 9.545,8.432"/></svg>
-                  YouTube
-                </a>
-                <span
-                  className="px-2 py-0.5 rounded text-[8px] font-black tracking-wider"
-                  style={{ background: "rgba(34,197,94,0.1)", color: "#22c55e", border: "1px solid rgba(34,197,94,0.15)" }}
-                >
-                  OFFICIAL
-                </span>
-                <button
-                  onClick={close}
-                  className="w-7 h-7 rounded-lg flex items-center justify-center transition-all hover:brightness-150"
-                  style={{ background: "rgba(255,255,255,0.05)" }}
-                  title="Close player"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-
-            {/* YouTube iframe */}
-            <div
-              className="relative w-full rounded-xl overflow-hidden transition-all duration-500 ease-out"
+          {/* ── ACTION BUTTONS ── */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {/* Like */}
+            <button onClick={() => setLiked(!liked)}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition-all hover:scale-[1.04] active:scale-95"
               style={{
-                maxWidth: "100%",
-                height: isVideo ? "0" : "120px",
-                paddingBottom: isVideo ? "56.25%" : "0",
-                background: "#000",
-                border: "1px solid rgba(255,255,255,0.06)",
-              }}
-            >
-              <iframe
-                ref={iframeRef}
-                src={embedUrl}
-                className="absolute inset-0 w-full h-full rounded-xl"
-                allow="autoplay; encrypted-media; picture-in-picture"
-                allowFullScreen
-                title={`${state.title} - ${state.artist}`}
-                style={{ border: "none" }}
-              />
-            </div>
+                background: liked ? "rgba(239,68,68,0.15)" : "rgba(255,255,255,0.04)",
+                border: `1px solid ${liked ? "rgba(239,68,68,0.25)" : "rgba(255,255,255,0.06)"}`,
+                color: liked ? "#f87171" : "rgba(255,255,255,0.45)",
+              }}>
+              {liked ? "❤️" : "🤍"} {liked ? "Liked" : "Like"}
+            </button>
+
+            {/* Analyze */}
+            <button onClick={analyzeTrack}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition-all hover:scale-[1.04] active:scale-95"
+              style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.2)", color: "#c084fc" }}>
+              🧠 Analyze
+            </button>
+
+            {/* Official Source badge */}
+            <span className="px-2 py-1 rounded-md text-[8px] font-black tracking-widest"
+              style={{ background: "rgba(34,197,94,0.1)", color: "#4ade80", border: "1px solid rgba(34,197,94,0.15)" }}>
+              ✓ OFFICIAL
+            </span>
+
+            {/* Spacer */}
+            <div className="flex-1" />
+
+            {/* Open on YouTube */}
+            <a href={`https://www.youtube.com/watch?v=${state.videoId}`}
+              target="_blank" rel="noopener noreferrer"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition-all hover:scale-[1.04] active:scale-95"
+              style={{ background: "rgba(255,0,0,0.08)", border: "1px solid rgba(255,0,0,0.12)", color: "rgba(255,255,255,0.5)" }}>
+              Open on YouTube
+              <svg width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <path d="M1 7L7 1M7 1H2M7 1v5"/>
+              </svg>
+            </a>
           </div>
-        )}
+
+          {/* ── EXPANDED: Extra info ── */}
+          {expanded && (
+            <div className="mt-3 pt-2.5 flex items-center gap-3" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+              <div className="flex items-center gap-1.5">
+                <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "#ef4444" }} />
+                <span className="text-[10px] font-bold" style={{ color: "rgba(255,255,255,0.3)" }}>Playing from YouTube</span>
+              </div>
+              <div className="flex-1" />
+              <span className="text-[9px]" style={{ color: "rgba(255,255,255,0.2)" }}>Views count as official</span>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
