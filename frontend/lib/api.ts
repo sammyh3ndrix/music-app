@@ -118,7 +118,7 @@ class ApiClient {
     if (isGet && !cfg.skipCache) {
       this.cache.set(cacheKey, {
         data,
-        expiresAt: Date.now() + (cfg.cacheTtlMs ?? 20_000),
+        expiresAt: Date.now() + (cfg.cacheTtlMs ?? 60_000),
       });
     }
 

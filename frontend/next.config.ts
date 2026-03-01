@@ -1,4 +1,4 @@
-﻿import type { NextConfig } from "next";
+import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   async rewrites() {
@@ -9,10 +9,20 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // Performance optimizations
+  reactStrictMode: false, // Avoid double-renders in dev
+  images: {
+    remotePatterns: [
+      { protocol: "https", hostname: "**" },
+    ],
+    minimumCacheTTL: 3600,
+  },
+  experimental: {
+    optimizeCss: false,
+  },
+  compiler: {
+    removeConsole: process.env.NODE_ENV === "production" ? { exclude: ["error", "warn"] } : false,
+  },
 };
 
 export default nextConfig;
-
-
-
-
