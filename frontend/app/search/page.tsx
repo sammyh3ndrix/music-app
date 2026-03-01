@@ -4217,14 +4217,14 @@ return (
                                 {/* Hero: Album art + info with gradient bg */}
                                 <div className="relative rounded-2xl overflow-hidden mb-5" style={{ background: "linear-gradient(135deg, rgba(168,85,247,0.15) 0%, rgba(12,10,24,0.95) 60%)" }}>
                                   <div className="flex items-end gap-6 p-6">
-                                    {results.album.images?.[0] ? (
-                                      <img src={results.album.images[0].url} alt="" className="w-[180px] h-[180px] rounded-xl shadow-2xl shrink-0" style={{ boxShadow: "0 8px 40px rgba(0,0,0,0.5)" }} />
+                                    {(results.album.images?.[0] || spotifyResults?.[0]?.album?.images?.[0]) ? (
+                                      <img src={results.album.images?.[0]?.url || spotifyResults[0]?.album?.images?.[0]?.url} alt="" className="w-[200px] h-[200px] rounded-xl shadow-2xl shrink-0" style={{ boxShadow: "0 8px 40px rgba(0,0,0,0.5)" }} />
                                     ) : (
-                                      <div className="w-[180px] h-[180px] rounded-xl flex items-center justify-center text-5xl shrink-0" style={{ background: "rgba(168,85,247,0.1)" }}>&#127925;</div>
+                                      <div className="w-[200px] h-[200px] rounded-xl flex items-center justify-center text-5xl shrink-0" style={{ background: "rgba(168,85,247,0.1)" }}>&#127925;</div>
                                     )}
                                     <div className="flex-1 min-w-0 pb-1">
                                       <p className="text-[11px] font-bold tracking-widest mb-1" style={{ color: "rgba(168,85,247,0.7)" }}>ALBUM</p>
-                                      <h1 className="text-3xl font-black leading-tight mb-2 truncate" style={{ letterSpacing: "-0.02em" }}>{results.album.name}</h1>
+                                      <h1 className="text-4xl font-black leading-tight mb-2 truncate" style={{ letterSpacing: "-0.02em" }}>{results.album.name}</h1>
                                       <div className="flex items-center gap-2 flex-wrap">
                                         <button onClick={() => openArtistProfile(results.album.artists?.[0]?.id, results.album.artists?.[0]?.name)}
                                           className="text-sm font-bold hover:underline" style={{ color: "rgba(255,255,255,0.9)" }}>
@@ -4269,9 +4269,9 @@ return (
 
                                 {/* Column headers */}
                                 <div className="flex items-center gap-4 px-4 pb-2 mb-1" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
-                                  <span className="w-8 text-right text-[11px] font-bold" style={{ color: "rgba(255,255,255,0.35)" }}>#</span>
-                                  <span className="flex-1 text-[11px] font-bold" style={{ color: "rgba(255,255,255,0.35)" }}>Title</span>
-                                  <span className="w-[180px] text-[11px] font-bold hidden sm:block" style={{ color: "rgba(255,255,255,0.35)" }}>Artist</span>
+                                  <span className="w-8 text-right text-xs font-bold" style={{ color: "rgba(255,255,255,0.35)" }}>#</span>
+                                  <span className="flex-1 text-xs font-bold ml-14" style={{ color: "rgba(255,255,255,0.35)" }}>Title</span>
+                                  <span className="w-[200px] text-xs font-bold hidden sm:block" style={{ color: "rgba(255,255,255,0.35)" }}>Artist</span>
                                   <span className="w-8 flex items-center justify-center" style={{ color: "rgba(255,255,255,0.35)" }}>
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>
                                   </span>
@@ -4281,21 +4281,28 @@ return (
                                 <div className="space-y-0">
                                   {(shuffleMode ? [...spotifyResults].sort(() => Math.random() - 0.5) : spotifyResults).map((track: any, i: number) => (
                                     <div key={track.id || i}
-                                      className="flex items-center gap-4 px-4 py-2.5 rounded-lg group cursor-pointer transition-all hover:bg-white/[0.04]"
+                                      className="flex items-center gap-4 px-4 py-3 rounded-lg group cursor-pointer transition-all hover:bg-white/[0.04]"
                                       onClick={() => playTrack({ id: track.id, spotify_id: track.id, title: track.name, name: track.name, artist: track.artists?.map((a:any)=>a.name).join(", ") || "", artwork: track.album?.images?.[0]?.url, preview_url: track.preview_url })}>
                                       {/* Number / Play icon */}
                                       <div className="w-8 text-right shrink-0">
-                                        <span className="text-sm font-mono font-bold group-hover:hidden" style={{ color: "rgba(255,255,255,0.4)" }}>{i + 1}</span>
-                                        <svg className="hidden group-hover:block ml-auto" width="16" height="16" viewBox="0 0 24 24" fill="#a855f7"><polygon points="6,3 20,12 6,21"/></svg>
+                                        <span className="text-base font-mono font-bold group-hover:hidden" style={{ color: "rgba(255,255,255,0.4)" }}>{i + 1}</span>
+                                        <svg className="hidden group-hover:block ml-auto" width="18" height="18" viewBox="0 0 24 24" fill="#a855f7"><polygon points="6,3 20,12 6,21"/></svg>
                                       </div>
+                                      {/* Track artwork */}
+                                      {(track.album?.images?.[0]?.url || results.album?.images?.[0]?.url || spotifyResults?.[0]?.album?.images?.[0]?.url) && (
+                                        <img src={track.album?.images?.[0]?.url || results.album?.images?.[0]?.url || spotifyResults[0]?.album?.images?.[0]?.url} alt="" className="w-11 h-11 rounded-lg shrink-0" />
+                                      )}
                                       {/* Title + explicit badge */}
                                       <div className="flex-1 min-w-0">
-                                        <p className="text-[14px] font-semibold truncate leading-tight">{track.name}</p>
-                                        {track.explicit && <span className="inline-block mt-0.5 px-1 py-0 rounded text-[8px] font-black" style={{ background: "rgba(255,255,255,0.15)", color: "rgba(255,255,255,0.6)", lineHeight: "14px" }}>E</span>}
+                                        <p className="text-base font-bold truncate leading-tight">{track.name}</p>
+                                        <div className="flex items-center gap-1.5 mt-0.5">
+                                          {track.explicit && <span className="inline-block px-1 py-0 rounded text-[8px] font-black" style={{ background: "rgba(255,255,255,0.15)", color: "rgba(255,255,255,0.6)", lineHeight: "14px" }}>E</span>}
+                                          <p className="text-sm truncate sm:hidden" style={{ color: "rgba(255,255,255,0.4)" }}>{track.artists?.map((a:any)=>a.name).join(", ")}</p>
+                                        </div>
                                       </div>
                                       {/* Artist (hidden on small screens) */}
-                                      <div className="w-[180px] hidden sm:block min-w-0">
-                                        <p className="text-[13px] truncate" style={{ color: "rgba(255,255,255,0.4)" }}>
+                                      <div className="w-[200px] hidden sm:block min-w-0">
+                                        <p className="text-sm truncate" style={{ color: "rgba(255,255,255,0.45)" }}>
                                           {track.artists?.map((a:any)=>a.name).join(", ")}
                                         </p>
                                       </div>
@@ -4306,7 +4313,7 @@ return (
                                         {savedTracks.has(track.id) ? "♥" : "♡"}
                                       </button>
                                       {/* Duration */}
-                                      <span className="w-12 text-right text-[13px] font-mono shrink-0" style={{ color: "rgba(255,255,255,0.35)" }}>
+                                      <span className="w-14 text-right text-sm font-mono shrink-0" style={{ color: "rgba(255,255,255,0.4)" }}>
                                         {track.duration_ms ? `${Math.floor(track.duration_ms / 60000)}:${String(Math.floor((track.duration_ms % 60000) / 1000)).padStart(2, "0")}` : "--"}
                                       </span>
                                     </div>
