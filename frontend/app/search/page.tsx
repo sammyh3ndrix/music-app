@@ -532,7 +532,7 @@ function AnalysisView({ results, onPlay }: { results: any; onPlay?: (track: any)
               className="mt-4 flex items-center gap-3 px-6 py-3 rounded-xl font-bold text-base transition-all hover:scale-[1.03]"
               style={{ background: "linear-gradient(135deg, #a855f7, #7c3aed)", color: "white", boxShadow: "0 4px 20px rgba(168,85,247,0.35)" }}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="white"><polygon points="8,5 19,12 8,19"/></svg>
-              Play Preview
+              Play
             </button>
           )}
         </div>
@@ -4286,7 +4286,10 @@ return (
                                       e.dataTransfer.effectAllowed = "copy";
                                     }}
                                     >
-                                    <span className="text-sm font-mono w-8 text-right font-bold" style={{ color: "rgba(255,255,255,0.4)" }}>{String(i + 4).padStart(2, "0")}</span>
+                                    <div className="w-8 shrink-0 flex items-center justify-center">
+                                      <span className="text-sm font-mono font-bold group-hover:hidden" style={{ color: "rgba(255,255,255,0.4)" }}>{String(i + 4).padStart(2, "0")}</span>
+                                      <svg className="hidden group-hover:block" width="16" height="16" viewBox="0 0 24 24" fill="#a855f7"><polygon points="6,3 20,12 6,21"/></svg>
+                                    </div>
                                     {track.album?.images?.[0] ? <img src={track.album.images[0].url} alt="" className="w-14 h-14 rounded-xl object-cover" /> :
                                       <div className="w-14 h-14 rounded-xl flex items-center justify-center text-xl" style={{ background: "rgba(255,255,255,0.05)" }}>🎵</div>}
                                     <div className="flex-1 min-w-0">
