@@ -598,6 +598,12 @@ textarea:focus-visible {
   background: linear-gradient(90deg, rgba(192,132,252,1), rgba(96,165,250,1));
 }
 
+/* Vertical purple scrollbar for rail panes */
+.pretty-horizontal-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 10px;
+}
+
 
 /* Search page: home-like subtle animated background (no WebGL blob) */
 .search-animated-bg {

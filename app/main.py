@@ -176,3 +176,18 @@ from app.routes import music_features as features_router
 app.include_router(features_router.router)
 from app.routes import shazam as shazam_router
 app.include_router(shazam_router.router)
+
+# === NEW FEATURES (Industry-Breaking) ===
+from app.routes import audio_fingerprint, cross_trending, taste_graph, smart_playlist
+from app.routes import breakout, voice_search_v2, taste_compare, samples, mood_recs, lyrics_analysis
+
+app.include_router(audio_fingerprint.router)   # POST /audio/identify
+app.include_router(cross_trending.router)       # GET /trending/unified
+app.include_router(taste_graph.router)          # GET /taste/graph, /taste/query
+app.include_router(smart_playlist.router)       # POST /playlist/generate
+app.include_router(breakout.router)             # GET /breakout/detect
+app.include_router(voice_search_v2.router)      # POST /search/voice-v2
+app.include_router(taste_compare.router)        # GET /taste/compare/{a}/{b}
+app.include_router(samples.router)              # GET /samples/detect/{track}/{artist}
+app.include_router(mood_recs.router)            # GET /recommendations/mood
+app.include_router(lyrics_analysis.router)      # GET /lyrics/analyze/{track}/{artist}

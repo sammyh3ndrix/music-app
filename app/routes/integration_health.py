@@ -8,7 +8,7 @@ import os
 import httpx
 SOUNDCLOUD_TOKEN_URL = "https://secure.soundcloud.com/oauth/token"
 
-router = APIRouter(prefix="/integrations", tags=["integrations-health"])
+router = APIRouter(prefix="/integration-health", tags=["integrations-health"])
 
 
 @router.get("/health")

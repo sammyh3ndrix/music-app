@@ -343,16 +343,51 @@ Examples:
 Return ONLY the JSON object, no explanation."""
 
 
+def _is_complex_query(query: str) -> bool:
+    """Detect if a query needs the stronger model (GPT-4o)."""
+    q = query.lower().strip()
+    # Complex patterns that benefit from stronger reasoning
+    complex_patterns = [
+        # Multi-step / analytical
+        r"\b(compare|versus|vs\.?|difference between|better than)\b",
+        # Deep analysis
+        r"\b(analyze|analysis|breakdown|deep dive|explain why)\b",
+        # Vibe/mood descriptions (need nuanced understanding)
+        r"\b(vibe|vibes|mood|feeling|sounds? like|reminds? me of)\b.*\b(but|with|mixed|crossed|between)\b",
+        # Multi-artist / complex discovery
+        r"\b(if .+ and .+ had a|blend of|fusion of|cross between)\b",
+        # Opinion / subjective
+        r"\b(why (is|are|does)|what makes|how (does|did|is))\b",
+        # Long queries (usually more nuanced)
+        # Conversational follow-ups with context
+        r"\b(what about|and also|but what if|instead of)\b",
+    ]
+    import re as _re
+    for pat in complex_patterns:
+        if _re.search(pat, q):
+            return True
+    # Long queries tend to be more complex
+    if len(q.split()) > 12:
+        return True
+    return False
+
+
 def _llm_parse_intent(query: str, context: str = None) -> dict | None:
-    """Use GPT-4o-mini to parse music query intent. Returns structured dict or None on failure."""
+    """Parse music query intent. Uses GPT-4o-mini for simple queries, escalates to GPT-4o for complex ones."""
     if not OPENAI_API_KEY:
         return None
     try:
         from openai import OpenAI
         client = OpenAI(api_key=OPENAI_API_KEY)
+        
+        complex = _is_complex_query(query)
+        model = "gpt-4o" if complex else "gpt-4o-mini"
+        max_tok = 600 if complex else 400
+        print(f"[LLM INTENT] Using {model} (complex={complex}) for: {query[:80]}")
+        
         resp = client.chat.completions.create(
-            model="gpt-4o-mini",
-            max_tokens=400,
+            model=model,
+            max_tokens=max_tok,
             temperature=0,
             messages=[
                 {"role": "system", "content": _LLM_INTENT_SYSTEM},
@@ -362,7 +397,9 @@ def _llm_parse_intent(query: str, context: str = None) -> dict | None:
         text = resp.choices[0].message.content.strip()
         if text.startswith("```"):
             text = text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
-        return _json.loads(text)
+        result = _json.loads(text)
+        result["_model_used"] = model
+        return result
     except Exception as e:
         print(f"[LLM INTENT] Error: {e}")
         return None
@@ -1125,7 +1162,7 @@ def ask_music(
 
     intent_hint = _classify_query_intent(q_lower)
 
-    # --- LLM-powered intent parsing (GPT-4o-mini) ---
+    # --- LLM-powered intent parsing (hybrid: mini + 4o escalation) ---
     llm_intent = _llm_parse_intent(q, context=context_hint)
     if llm_intent:
         print(f"[LLM INTENT] {llm_intent}")

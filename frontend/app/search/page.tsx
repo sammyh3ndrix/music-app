@@ -2374,11 +2374,11 @@ const runSearch = async (q: string) => {
 
 
           {/* Two-panel shell — ALWAYS visible */}
-          <div className="grid gap-4" style={{ gridTemplateColumns: `${libraryOpen ? "280px" : "44px"} 1fr ${analyticsOpen ? "340px" : "44px"}`, transition: "grid-template-columns 0.3s ease" }}>
+          <div className="grid gap-4" style={{ gridTemplateColumns: `${libraryOpen ? "280px" : "44px"} 1fr ${analyticsOpen ? "340px" : "44px"}`, transition: "grid-template-columns 0.3s ease", height: "calc(100vh - 100px)" }}>
 
             {/* ===== LEFT RAIL: Music Lab Library ===== */}
             <aside className="rounded-2xl flex flex-col overflow-hidden transition-all duration-300"
-              style={{ background: "linear-gradient(180deg, rgba(18,10,32,0.92) 0%, rgba(8,6,18,0.95) 100%)", border: "1px solid rgba(168,85,247,0.12)", backdropFilter: "blur(20px)", boxShadow: "0 8px 40px rgba(168,85,247,0.08), 0 0 1px rgba(168,85,247,0.2)", minHeight: "calc(100vh - 160px)" }}>
+              style={{ background: "linear-gradient(180deg, rgba(18,10,32,0.92) 0%, rgba(8,6,18,0.95) 100%)", border: "1px solid rgba(168,85,247,0.12)", backdropFilter: "blur(20px)", boxShadow: "0 8px 40px rgba(168,85,247,0.08), 0 0 1px rgba(168,85,247,0.2)", maxHeight: "calc(100vh - 100px)", position: "sticky", top: "90px" }}>
 
               {/* Header with glow accent */}
               <div className="px-4 py-3.5 shrink-0 relative overflow-hidden"
@@ -2492,37 +2492,55 @@ const runSearch = async (q: string) => {
                     </div>
                   )}
 
-{/* Trending Near You */}
-                  {socialTrending.length > 0 && (
-                    <div className="w-full mt-8 pt-6" style={{ borderTop: "1px solid rgba(255,255,255,0.08)" }}>
-                      <div className="flex items-center justify-between mb-4 px-2">
-                        <h3 className="text-lg font-bold flex items-center gap-2" style={{ color: "rgba(255,255,255,0.7)" }}>
-                          <span className="relative flex h-3 w-3">
-                            <span className="absolute inline-flex h-full w-full rounded-full opacity-75" style={{ background: "#22c55e", animation: "socialPulse 2s infinite" }}></span>
-                            <span className="relative inline-flex rounded-full h-3 w-3" style={{ background: "#22c55e" }}></span>
-                          </span>
-                          Trending Near You
-                        </h3>
-                        <span className="text-xs" style={{ color: "rgba(255,255,255,0.35)" }}>Refreshes hourly</span>
+                  {/* AI DJ */}
+                  <div className="px-3 pt-3">
+                    <button onClick={() => setDjMode(!djMode)}
+                      className="w-full rounded-xl text-left transition-all hover:scale-[1.01] hover:brightness-125 dj-gradient relative overflow-hidden"
+                      style={{ border: "1px solid rgba(34,197,94,0.15)", minHeight: "90px" }}>
+                      {/* 3D constellation lines */}
+                      <svg className="absolute inset-0 w-full h-full pointer-events-none" style={{ opacity: 0.6 }}>
+                        <defs>
+                          <radialGradient id="djNode" cx="50%" cy="50%" r="50%">
+                            <stop offset="0%" stopColor="#22c55e" stopOpacity="0.9"/>
+                            <stop offset="100%" stopColor="#22c55e" stopOpacity="0"/>
+                          </radialGradient>
+                        </defs>
+                        {/* Connection lines */}
+                        <line x1="15%" y1="25%" x2="45%" y2="18%" stroke="rgba(34,197,94,0.25)" strokeWidth="1"/>
+                        <line x1="45%" y1="18%" x2="78%" y2="30%" stroke="rgba(34,197,94,0.2)" strokeWidth="0.8"/>
+                        <line x1="78%" y1="30%" x2="88%" y2="65%" stroke="rgba(34,197,94,0.15)" strokeWidth="0.6"/>
+                        <line x1="45%" y1="18%" x2="60%" y2="55%" stroke="rgba(34,197,94,0.2)" strokeWidth="0.8"/>
+                        <line x1="15%" y1="25%" x2="25%" y2="70%" stroke="rgba(34,197,94,0.2)" strokeWidth="0.8"/>
+                        <line x1="25%" y1="70%" x2="60%" y2="55%" stroke="rgba(34,197,94,0.18)" strokeWidth="0.7"/>
+                        <line x1="60%" y1="55%" x2="88%" y2="65%" stroke="rgba(34,197,94,0.15)" strokeWidth="0.6"/>
+                        <line x1="25%" y1="70%" x2="55%" y2="85%" stroke="rgba(34,197,94,0.12)" strokeWidth="0.5"/>
+                        <line x1="55%" y1="85%" x2="88%" y2="65%" stroke="rgba(34,197,94,0.1)" strokeWidth="0.5"/>
+                        <line x1="78%" y1="30%" x2="45%" y2="18%" stroke="rgba(34,197,94,0.12)" strokeWidth="0.5"/>
+                        <line x1="15%" y1="25%" x2="60%" y2="55%" stroke="rgba(34,197,94,0.08)" strokeWidth="0.4" strokeDasharray="3,3"/>
+                        <line x1="45%" y1="18%" x2="55%" y2="85%" stroke="rgba(34,197,94,0.06)" strokeWidth="0.4" strokeDasharray="3,3"/>
+                        {/* Nodes - varying sizes for depth */}
+                        <circle cx="15%" cy="25%" r="4" fill="url(#djNode)" stroke="rgba(34,197,94,0.5)" strokeWidth="1"/>
+                        <circle cx="45%" cy="18%" r="5" fill="url(#djNode)" stroke="rgba(34,197,94,0.6)" strokeWidth="1.2"/>
+                        <circle cx="78%" cy="30%" r="3.5" fill="url(#djNode)" stroke="rgba(34,197,94,0.4)" strokeWidth="0.8"/>
+                        <circle cx="60%" cy="55%" r="4.5" fill="url(#djNode)" stroke="rgba(34,197,94,0.55)" strokeWidth="1"/>
+                        <circle cx="25%" cy="70%" r="3" fill="url(#djNode)" stroke="rgba(34,197,94,0.35)" strokeWidth="0.7"/>
+                        <circle cx="88%" cy="65%" r="2.5" fill="url(#djNode)" stroke="rgba(34,197,94,0.3)" strokeWidth="0.6"/>
+                        <circle cx="55%" cy="85%" r="2" fill="url(#djNode)" stroke="rgba(34,197,94,0.25)" strokeWidth="0.5"/>
+                        {/* Tiny distant nodes for depth */}
+                        <circle cx="35%" cy="40%" r="1.5" fill="rgba(34,197,94,0.2)"/>
+                        <circle cx="70%" cy="45%" r="1" fill="rgba(34,197,94,0.15)"/>
+                        <circle cx="92%" cy="20%" r="1" fill="rgba(34,197,94,0.1)"/>
+                        <circle cx="8%" cy="55%" r="1.2" fill="rgba(34,197,94,0.12)"/>
+                      </svg>
+                      <div className="relative p-3.5" style={{ zIndex: 1 }}>
+                        <div className="flex items-center gap-2">
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="5"/></svg>
+                          <span className="text-sm font-bold">AI DJ</span>
+                        </div>
+                        <p className="text-[11px] mt-1" style={{ color: "rgba(255,255,255,0.4)" }}>Describe a vibe, get a mix</p>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        {socialTrending.map((t: any, i: number) => (
-                          <button key={`trending-${i}`} onClick={() => t.spotify_id ? runSearch(`analyze ${t.title} by ${t.artist}`) : null}
-                            className="flex items-center gap-3 p-3 rounded-xl text-left transition-all hover:brightness-110 hover:scale-[1.01]"
-                            style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}>
-                            {t.image && <img src={t.image} alt="" className="w-11 h-11 rounded-lg object-cover shrink-0" />}
-                            <div className="flex-1 min-w-0">
-                              <p className="text-sm font-bold truncate">{t.title}</p>
-                              <p className="text-xs truncate" style={{ color: "rgba(255,255,255,0.45)" }}>{t.artist}</p>
-                              {t.genre && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full mt-0.5 inline-block" style={{ background: "rgba(34,197,94,0.1)", color: "#22c55e" }}>{t.genre}</span>}
-                            </div>
-                            <span className="text-xs font-bold shrink-0" style={{ color: "#22c55e" }}>{t.listeners}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
+                    </button>
+                  </div>
 
                   {/* Stacked orbit nav — unique to us */}
                   <div className="px-3 pt-3 pb-1">
@@ -3013,27 +3031,7 @@ const runSearch = async (q: string) => {
                     </div>
                   </div>
 
-                  {/* Music Map + AI DJ + Social Discovery */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
-                    <button onClick={() => setShowMusicMap(!showMusicMap)}
-                      className="relative p-4 rounded-xl text-left transition-all hover:scale-[1.01] group overflow-hidden"
-                      style={{ background: "linear-gradient(135deg, rgba(168,85,247,0.08), rgba(59,130,246,0.06))", border: "1px solid rgba(168,85,247,0.15)" }}>
-                      <div className="flex items-center gap-2 mb-1">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a855f7" strokeWidth="2"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="5" r="1.5"/><circle cx="19" cy="5" r="1.5"/><circle cx="19" cy="19" r="1.5"/><line x1="12" y1="9" x2="5" y2="6.5"/><line x1="15" y1="12" x2="19" y2="5"/><line x1="15" y1="14" x2="19" y2="19"/></svg>
-                        <span className="text-sm font-bold">Music Map</span>
-                      </div>
-                      <p className="text-xs" style={{ color: "rgba(255,255,255,0.45)" }}>Your artist constellation</p>
-                    </button>
-                    <button onClick={() => setDjMode(!djMode)}
-                      className="relative p-4 rounded-xl text-left transition-all hover:scale-[1.01] group overflow-hidden dj-gradient"
-                      style={{ border: "1px solid rgba(34,197,94,0.15)" }}>
-                      <div className="flex items-center gap-2 mb-1">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="5"/></svg>
-                        <span className="text-sm font-bold">AI DJ</span>
-                      </div>
-                      <p className="text-xs" style={{ color: "rgba(255,255,255,0.45)" }}>Describe a vibe, get a mix</p>
-                    </button>
-                  </div>
+
 
                   {showMusicMap && tasteDNA && (
                     <div className="mb-6 rounded-2xl p-5 relative overflow-hidden animate-in fade-in duration-500" style={{ background: "rgba(12,10,24,0.95)", border: "1px solid rgba(168,85,247,0.15)", minHeight: "320px" }}>
@@ -3071,62 +3069,55 @@ const runSearch = async (q: string) => {
                     </div>
                   )}
 
-                  {djMode && (
-                    <div className="mb-6 rounded-2xl p-5 dj-gradient animate-in fade-in duration-500" style={{ border: "1px solid rgba(34,197,94,0.15)" }}>
-                      <div className="flex justify-between items-center mb-3">
-                        <h3 className="text-lg font-bold flex items-center gap-2">
-                          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
-                          AI DJ Mode
-                        </h3>
-                        <button onClick={() => setDjMode(false)} className="text-xs px-3 py-1 rounded-full" style={{ background: "rgba(255,255,255,0.05)" }}>Close</button>
-                      </div>
-                      <p className="text-sm mb-3" style={{ color: "rgba(255,255,255,0.5)" }}>Describe a vibe and I will build you a mix</p>
-                      <div className="flex gap-2 mb-3">
-                        <input value={djVibe} onChange={(e) => setDjVibe(e.target.value)}
-                          onKeyDown={(e) => e.key === "Enter" && handleDjMode()}
-                          placeholder="Sunday morning cooking breakfast..."
-                          className="flex-1 px-4 py-3 rounded-xl text-sm bg-transparent" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", color: "var(--fg)" }} />
-                        <button onClick={handleDjMode} disabled={djBuilding}
-                          className="px-5 py-3 rounded-xl text-sm font-bold transition-all hover:scale-105"
-                          style={{ background: "rgba(34,197,94,0.2)", border: "1px solid rgba(34,197,94,0.3)", color: "#22c55e" }}>
-                          {djBuilding ? "Mixing..." : "Mix"}
-                        </button>
-                      </div>
-                      <div className="flex gap-2 flex-wrap">
-                        {["Late night drive", "Coffee shop vibes", "Gym energy", "Rainy day chill", "House party", "Focus mode"].map(v => (
-                          <button key={v} onClick={() => setDjVibe(v)}
-                            className="px-3 py-1.5 rounded-full text-xs font-bold transition-all hover:scale-105"
-                            style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>{v}</button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {socialTrending.length > 0 && (
-                    <div className="mb-6">
-                      <h3 className="text-sm font-bold mb-3 flex items-center gap-2" style={{ color: "rgba(255,255,255,0.6)" }}>
-                        <span className="relative flex h-2.5 w-2.5">
-                          <span className="absolute inline-flex h-full w-full rounded-full opacity-75" style={{ background: "#22c55e", animation: "socialPulse 2s infinite" }}></span>
-                          <span className="relative inline-flex rounded-full h-2.5 w-2.5" style={{ background: "#22c55e" }}></span>
-                        </span>
-                        Trending Near You
-                      </h3>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                        {socialTrending.map((t: any, i: number) => (
-                          <button key={i} onClick={() => runSearch(`analyze ${t.title} by ${t.artist}`)}
-                            className="flex items-center gap-2 p-2.5 rounded-xl text-left transition-all hover:brightness-110"
-                            style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}>
-                            {t.image && <img src={t.image} alt="" className="w-9 h-9 rounded-lg object-cover" />}
-                            <div className="flex-1 min-w-0">
-                              <p className="text-xs font-bold truncate">{t.title}</p>
-                              <p className="text-[10px] truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{t.artist}</p>
-                            </div>
-                            <span className="text-[10px] font-bold shrink-0" style={{ color: "#22c55e" }}>{t.listeners} nearby</span>
+                  {/* AI DJ slide-up panel */}
+                  <div className="fixed left-0 right-0 bottom-0 transition-all duration-700 ease-out"
+                    style={{
+                      transform: djMode ? "translateY(0)" : "translateY(100%)",
+                      opacity: djMode ? 1 : 0,
+                      zIndex: 9999,
+                      pointerEvents: djMode ? "auto" : "none",
+                    }}>
+                    <div className="max-w-3xl mx-auto px-6 pb-8">
+                      <div className="rounded-2xl p-6 dj-gradient" style={{ border: "1px solid rgba(34,197,94,0.2)", boxShadow: "0 -10px 60px rgba(0,0,0,0.5), 0 0 40px rgba(34,197,94,0.1)", backdropFilter: "blur(20px)" }}>
+                        <div className="flex justify-between items-center mb-4">
+                          <h3 className="text-lg font-bold flex items-center gap-2">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
+                            AI DJ Mode
+                          </h3>
+                          <button onClick={() => setDjMode(false)} className="text-xs px-3 py-1.5 rounded-full transition-all hover:scale-105" style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)" }}>Close</button>
+                        </div>
+                        <p className="text-sm mb-4" style={{ color: "rgba(255,255,255,0.5)" }}>Describe a vibe and I'll build you a mix</p>
+                        <div className="flex gap-2 mb-4"
+                          style={{
+                            background: "rgba(20,20,25,0.98)",
+                            border: "1px solid rgba(34,197,94,0.25)",
+                            borderRadius: "18px",
+                            padding: "6px",
+                          }}>
+                          <input value={djVibe} onChange={(e) => setDjVibe(e.target.value)}
+                            onKeyDown={(e) => e.key === "Enter" && handleDjMode()}
+                            placeholder="Sunday morning cooking breakfast..."
+                            className="flex-1 px-5 py-4 bg-transparent focus:outline-none"
+                            style={{ color: "var(--fg)", fontSize: "16px" }}
+                            autoFocus={djMode} />
+                          <button onClick={handleDjMode} disabled={djBuilding}
+                            className="px-6 py-3.5 text-sm font-bold rounded-xl transition-all hover:scale-105"
+                            style={{ background: "rgba(34,197,94,0.2)", border: "1px solid rgba(34,197,94,0.3)", color: "#22c55e" }}>
+                            {djBuilding ? "Mixing..." : "Mix"}
                           </button>
-                        ))}
+                        </div>
+                        <div className="flex gap-2 flex-wrap">
+                          {["Late night drive", "Coffee shop vibes", "Gym energy", "Rainy day chill", "House party", "Focus mode"].map(v => (
+                            <button key={v} onClick={() => setDjVibe(v)}
+                              className="px-3 py-1.5 rounded-full text-xs font-bold transition-all hover:scale-105"
+                              style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>{v}</button>
+                          ))}
+                        </div>
                       </div>
                     </div>
-                  )}
+                  </div>
+
+                  
 
                   {/* Recommended Songs carousel */}
                   {dailyRecs.length > 0 && (
@@ -3243,6 +3234,47 @@ const runSearch = async (q: string) => {
                         Your Music Constellation
                       </h3>
                       <div className="relative w-full rounded-2xl overflow-hidden" style={{ height: "340px", background: "radial-gradient(ellipse at center, rgba(168,85,247,0.04) 0%, rgba(12,10,24,0.95) 70%)", border: "1px solid rgba(168,85,247,0.1)" }}>
+                        {/* 3D connection lines between genre nodes */}
+                        <svg className="absolute inset-0 w-full h-full pointer-events-none" style={{ zIndex: 0 }}>
+                          {tasteDNA.topGenres?.slice(0, 5).map((genre: string, gi: number) => {
+                            const angle = (gi / 5) * Math.PI * 2 - Math.PI / 2;
+                            const cx = 50 + Math.cos(angle) * 35;
+                            const cy = 50 + Math.sin(angle) * 35;
+                            const colors = ["#a855f7","#22c55e","#3b82f6","#f59e0b","#ef4444"];
+                            return tasteDNA.topGenres?.slice(0, 5).map((g2: string, gj: number) => {
+                              if (gj <= gi) return null;
+                              const angle2 = (gj / 5) * Math.PI * 2 - Math.PI / 2;
+                              const cx2 = 50 + Math.cos(angle2) * 35;
+                              const cy2 = 50 + Math.sin(angle2) * 35;
+                              const dist = Math.abs(gi - gj);
+                              return (
+                                <line key={`line-${gi}-${gj}`}
+                                  x1={`${cx}%`} y1={`${cy}%`} x2={`${cx2}%`} y2={`${cy2}%`}
+                                  stroke={colors[gi]}
+                                  strokeWidth={dist === 1 ? "1.5" : "0.8"}
+                                  opacity={dist === 1 ? 0.35 : 0.15}
+                                  strokeDasharray={dist > 2 ? "4,4" : "none"}
+                                />
+                              );
+                            });
+                          })}
+                          {/* Lines from center (YOU) to each node */}
+                          {tasteDNA.topGenres?.slice(0, 5).map((genre: string, gi: number) => {
+                            const angle = (gi / 5) * Math.PI * 2 - Math.PI / 2;
+                            const cx = 50 + Math.cos(angle) * 35;
+                            const cy = 50 + Math.sin(angle) * 35;
+                            const colors = ["#a855f7","#22c55e","#3b82f6","#f59e0b","#ef4444"];
+                            return (
+                              <line key={`center-${gi}`}
+                                x1="50%" y1="50%" x2={`${cx}%`} y2={`${cy}%`}
+                                stroke={colors[gi]}
+                                strokeWidth="1"
+                                opacity="0.25"
+                              />
+                            );
+                          })}
+                        </svg>
+
                         {/* Animated star field */}
                         {Array.from({ length: 40 }, (_, si) => {
                           const size = si % 5 === 0 ? 3 : si % 3 === 0 ? 2 : 1;
@@ -4036,7 +4068,7 @@ const runSearch = async (q: string) => {
 
             {/* ===== RIGHT RAIL: intelligence panel (collapsible) ===== */}
             <aside className="rounded-2xl flex flex-col overflow-hidden intel-rail-live transition-all duration-300"
-              style={{ background: "rgba(12,10,24,0.85)", border: "1px solid rgba(255,255,255,0.12)", backdropFilter: "blur(16px)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
+              style={{ background: "rgba(12,10,24,0.85)", border: "1px solid rgba(255,255,255,0.12)", backdropFilter: "blur(16px)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)", maxHeight: "calc(100vh - 100px)", position: "sticky", top: "90px" }}>
               <button onClick={() => setAnalyticsOpen(!analyticsOpen)}
                 className="flex items-center gap-2 px-3 py-3 text-sm font-bold w-full shrink-0"
                 style={{ borderBottom: "1px solid rgba(255,255,255,0.08)", color: "rgba(255,255,255,0.8)" }}>
@@ -4045,7 +4077,7 @@ const runSearch = async (q: string) => {
                 {analyticsOpen && <span className="flex-1 text-left text-base font-extrabold tracking-wide">Intelligent Analytics</span>}
                 <span style={{ fontSize: "12px", color: "rgba(255,255,255,0.4)" }}>{analyticsOpen ? String.fromCharCode(9654) : String.fromCharCode(9664)}</span>
               </button>
-              {analyticsOpen ? (<div className="p-5 flex-1 flex flex-col gap-3 overflow-y-auto" style={{ scrollbarWidth: "thin" }}>
+              {analyticsOpen ? (<div className="p-5 flex-1 flex flex-col gap-3 overflow-y-auto pretty-horizontal-scroll" style={{ scrollbarWidth: "thin" }}>
 
               {/* Query-aware header when results exist */}
               {hasResults && results ? (
