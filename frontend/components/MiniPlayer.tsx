@@ -66,8 +66,10 @@ function ensurePlayerDiv() {
 function showPlayerDiv(show: boolean) {
   if (!_playerDiv) return;
   if (show) {
-    _playerDiv.style.cssText = "position:relative;width:100%;height:100%;overflow:hidden;z-index:1;border-radius:8px;";
+    // Position above the player bar, full width, 16:9
+    _playerDiv.style.cssText = "position:fixed;left:0;right:0;bottom:100px;z-index:9998;background:#000;aspect-ratio:16/9;max-height:40vh;overflow:hidden;border-top:1px solid rgba(168,85,247,0.15);";
   } else {
+    // Hidden but still playing audio
     _playerDiv.style.cssText = "position:fixed;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;bottom:0;left:0;z-index:-1;";
   }
 }
@@ -143,12 +145,12 @@ export default function MiniPlayer() {
     return () => { listeners.delete(handler); };
   }, []);
 
+  // Don't move the iframe DOM (causes reload). Just toggle visibility via CSS.
   useEffect(() => {
-    if (!collapsed && mode === "video" && videoContainerRef.current && _playerDiv) {
-      videoContainerRef.current.appendChild(_playerDiv);
+    if (!_playerDiv) return;
+    if (!collapsed && mode === "video") {
       showPlayerDiv(true);
     } else {
-      if (_playerDiv && _playerDiv.parentElement !== document.body) document.body.appendChild(_playerDiv);
       showPlayerDiv(false);
     }
   }, [mode, visible, collapsed]);
@@ -218,7 +220,7 @@ export default function MiniPlayer() {
 
         {/* Video container */}
         {isVideo && (
-          <div ref={videoContainerRef} className="w-full" style={{ aspectRatio: "16/9", maxHeight: "40vh", background: "#000" }} />
+          <div className="w-full" style={{ aspectRatio: "16/9", maxHeight: "40vh", background: "#000" }} />
         )}
 
         {/* Progress bar - full width, clickable, Spotify-style */}
