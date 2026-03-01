@@ -988,6 +988,7 @@ function SearchPageInner() {
   const [dailyAlbums, setDailyAlbums] = useState<any[]>([]);
   const [albumHistory, setAlbumHistory] = useState<string[]>([]);
   const [shuffleMode, setShuffleMode] = useState(false);
+  const [albumTrackMenu, setAlbumTrackMenu] = useState<string | null>(null);
   const [dailyArtists, setDailyArtists] = useState<any[]>([]);
   const [trySomethingNew, setTrySomethingNew] = useState<any[]>([]);
   const [youtubePreviews, setYoutubePreviews] = useState<any[]>([]);
@@ -4280,7 +4281,7 @@ return (
                                 </div>
 
                                 {/* Track list */}
-                                <div className="space-y-0">
+                                <div className="space-y-0" onClick={() => albumTrackMenu && setAlbumTrackMenu(null)}>
                                   {(shuffleMode ? [...spotifyResults].sort(() => Math.random() - 0.5) : spotifyResults).map((track: any, i: number) => (
                                     <div key={track.id || i}
                                       className="flex items-center gap-4 px-4 py-3 rounded-lg group cursor-pointer transition-all hover:bg-white/[0.04]"
@@ -4318,6 +4319,45 @@ return (
                                       <span className="w-14 text-right text-sm font-mono shrink-0" style={{ color: "rgba(255,255,255,0.4)" }}>
                                         {track.duration_ms ? `${Math.floor(track.duration_ms / 60000)}:${String(Math.floor((track.duration_ms % 60000) / 1000)).padStart(2, "0")}` : "--"}
                                       </span>
+                                      {/* ⋯ More menu */}
+                                      <div className="relative opacity-0 group-hover:opacity-100 transition-all shrink-0">
+                                        <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(albumTrackMenu === track.id ? null : track.id); }}
+                                          className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition-all"
+                                          style={{ color: "rgba(255,255,255,0.5)" }}>
+                                          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+                                        </button>
+                                        {albumTrackMenu === track.id && (
+                                          <div className="absolute right-0 top-10 z-50 w-48 rounded-xl py-1.5 shadow-2xl" 
+                                            style={{ background: "rgba(30,30,35,0.98)", border: "1px solid rgba(255,255,255,0.1)", backdropFilter: "blur(20px)" }}>
+                                            <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); runSearch(`analyze ${track.name} by ${track.artists?.map((a:any)=>a.name).join(", ") || ""}`); }}
+                                              className="w-full text-left px-4 py-2.5 text-sm font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                                              style={{ color: "rgba(255,255,255,0.8)" }}>
+                                              <span style={{ fontSize: "15px" }}>&#129504;</span> Analyze
+                                            </button>
+                                            <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); queueTrack(track); }}
+                                              className="w-full text-left px-4 py-2.5 text-sm font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                                              style={{ color: "rgba(255,255,255,0.8)" }}>
+                                              <span style={{ fontSize: "15px" }}>&#128203;</span> Add to Queue
+                                            </button>
+                                            <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); handleSaveTrack(track.id); }}
+                                              className="w-full text-left px-4 py-2.5 text-sm font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                                              style={{ color: "rgba(255,255,255,0.8)" }}>
+                                              <span style={{ fontSize: "15px" }}>{savedTracks.has(track.id) ? "♥" : "♡"}</span> {savedTracks.has(track.id) ? "Saved" : "Save"}
+                                            </button>
+                                            <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); runSearch(`songs like ${track.name} by ${track.artists?.map((a:any)=>a.name).join(", ") || ""}`); }}
+                                              className="w-full text-left px-4 py-2.5 text-sm font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                                              style={{ color: "rgba(255,255,255,0.8)" }}>
+                                              <span style={{ fontSize: "15px" }}>&#127911;</span> Similar Songs
+                                            </button>
+                                            <div className="my-1" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }} />
+                                            <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); openArtistProfile(track.artists?.[0]?.id, track.artists?.[0]?.name); }}
+                                              className="w-full text-left px-4 py-2.5 text-sm font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                                              style={{ color: "rgba(255,255,255,0.8)" }}>
+                                              <span style={{ fontSize: "15px" }}>&#127908;</span> Go to Artist
+                                            </button>
+                                          </div>
+                                        )}
+                                      </div>
                                     </div>
                                   ))}
                                 </div>
