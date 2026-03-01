@@ -139,7 +139,19 @@ export default function MiniPlayer() {
 
   useEffect(() => {
     const saved = loadState();
-    if (saved) { setState(saved); setMode(saved.mode || loadMode()); setVisible(true); loadVideo(saved.videoId, () => forceUpdate(n => n + 1)); }
+    if (saved) {
+      setState(saved);
+      setMode(saved.mode || loadMode());
+      setVisible(true);
+      // Only load video if player isn't already playing this track
+      if (_currentVideoId !== saved.videoId) {
+        loadVideo(saved.videoId, () => forceUpdate(n => n + 1));
+      } else {
+        // Player already active — just hook up the UI refresh
+        _onStateUpdate = () => forceUpdate(n => n + 1);
+        startTimer();
+      }
+    }
     const handler = (s: MiniPlayerState) => { setState(s); setMode(s.mode || loadMode()); setVisible(true); setCollapsed(false); loadVideo(s.videoId, () => forceUpdate(n => n + 1)); };
     listeners.add(handler);
     return () => { listeners.delete(handler); };
