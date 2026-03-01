@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, Suspense } from "react";
 import { api } from "@/lib/api";
 import Nav from "@/components/Nav";
-import { playInMiniPlayer } from "@/components/MiniPlayer";
+import { playInMiniPlayer, addToQueue, playTrackAndQueueSimilar, playAlbumAndQueue, QueueItem } from "@/components/MiniPlayer";
 // WebGL removed for clarity on functional pages
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -3270,8 +3270,13 @@ return (
                             style={{ background: playingPreview === (t.spotify_id || t.id) ? "rgba(168,85,247,0.12)" : "rgba(255,255,255,0.03)", border: playingPreview === (t.spotify_id || t.id) ? "1px solid rgba(168,85,247,0.3)" : "1px solid rgba(255,255,255,0.08)" }}
                             onClick={() => runSearch(`analyze ${t.title || t.name} by ${t.artist}`)}>
                             <div className="flex items-center gap-2.5 mb-2">
-                              <img src={t.artwork || t.image || t.album?.images?.[0]?.url || t.artwork_url || ""} onError={(e) => { (e.target as HTMLImageElement).style.display="none"; }} alt=""
-                                className="w-12 h-12 rounded-lg object-cover" />
+                              <div className="relative group/play shrink-0">
+                                <img src={t.artwork || t.image || t.album?.images?.[0]?.url || t.artwork_url || ""} onError={(e) => { (e.target as HTMLImageElement).style.display="none"; }} alt=""
+                                  className="w-12 h-12 rounded-lg object-cover" />
+                                <div className="absolute inset-0 rounded-lg flex items-center justify-center opacity-0 group-hover/play:opacity-100 transition-all" style={{ background: "rgba(0,0,0,0.4)" }}>
+                                  <svg width="16" height="16" viewBox="0 0 24 24" fill="white"><polygon points="8,5 19,12 8,19"/></svg>
+                                </div>
+                              </div>
                               <div className="min-w-0">
                                 <div className="text-sm font-bold truncate">{t.title || t.name}</div>
                                 <div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{t.artist}</div>
@@ -3286,9 +3291,9 @@ return (
                               <button onClick={() => runSearch(`analyze ${(t.title || t.name)} by ${t.artist}`)}
                                 className="text-[10px] px-2 py-1 rounded-md flex-1"
                                 style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.25)", color: "var(--accent)" }}>Analyze</button>
-                              <button onClick={() => runSearch(`songs like ${(t.title || t.name)} by ${t.artist}`)}
+                              <button onClick={(e) => { e.stopPropagation(); addToQueue({ title: t.title || t.name, artist: t.artist, artwork: t.artwork || t.image || t.album?.images?.[0]?.url, source: "user" }); }}
                                 className="text-[10px] px-2 py-1 rounded-md flex-1"
-                                style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)" }}>Similar</button>
+                                style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)" }}>+ Queue</button>
                             </div>
                           </div>
                         ))}
@@ -3315,7 +3320,14 @@ return (
                           <div key={`album-${a.name}-${i}`} className="shrink-0 w-[248px] rounded-xl p-3.5 transition-all hover:brightness-110 cursor-pointer"
                             style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}
                             onClick={() => openAlbumTracks(a.name, a.artist)}>
-                            {a.artwork && <img src={a.artwork} alt="" className="w-full h-[140px] rounded-lg object-cover mb-2" onError={(e) => { (e.target as HTMLImageElement).style.display="none"; }} />}
+                            <div className="relative group/album">
+                              {a.artwork && <img src={a.artwork} alt="" className="w-full h-[140px] rounded-lg object-cover mb-2" onError={(e) => { (e.target as HTMLImageElement).style.display="none"; }} />}
+                              <button onClick={(e) => { e.stopPropagation(); openAlbumTracks(a.name, a.artist); }}
+                                className="absolute bottom-4 right-2 w-12 h-12 rounded-full flex items-center justify-center opacity-0 group-hover/album:opacity-100 translate-y-2 group-hover/album:translate-y-0 transition-all duration-200 shadow-xl hover:scale-105"
+                                style={{ background: "linear-gradient(135deg, #a855f7, #7c3aed)", boxShadow: "0 4px 15px rgba(168,85,247,0.4)" }}>
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="white"><polygon points="8,5 19,12 8,19"/></svg>
+                              </button>
+                            </div>
                             <div className="text-sm font-bold truncate">{a.name}</div>
                             <div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{a.artist}</div>
                           </div>
@@ -3543,7 +3555,14 @@ return (
                           <div key={`new-${t.id || i}`} className="shrink-0 w-[248px] rounded-xl p-3.5 transition-all hover:brightness-110 cursor-pointer"
                             style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}
                             onClick={() => runSearch(`analyze ${t.title} by ${t.artist}`)}>
-                            {t.artwork && <img src={t.artwork} alt="" className="w-full h-[130px] rounded-lg object-cover mb-2" />}
+                            <div className="relative group/tryplay">
+                              {t.artwork && <img src={t.artwork} alt="" className="w-full h-[130px] rounded-lg object-cover mb-2" />}
+                              <button onClick={(e) => { e.stopPropagation(); playTrack({ id: t.id, title: t.title, artist: t.artist, artwork: t.artwork, preview_url: t.preview_url }); }}
+                                className="absolute bottom-4 right-2 w-10 h-10 rounded-full flex items-center justify-center opacity-0 group-hover/tryplay:opacity-100 translate-y-2 group-hover/tryplay:translate-y-0 transition-all duration-200 shadow-xl hover:scale-105"
+                                style={{ background: "linear-gradient(135deg, #a855f7, #7c3aed)", boxShadow: "0 4px 15px rgba(168,85,247,0.4)" }}>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="white"><polygon points="8,5 19,12 8,19"/></svg>
+                              </button>
+                            </div>
                             <div className="text-sm font-bold truncate">{t.title}</div>
                             <div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.55)" }}>{t.artist}</div>
                             <div className="text-[11px] mt-1" style={{ color: "var(--accent)" }}>{t.genre_hint}</div>
@@ -3554,9 +3573,9 @@ return (
                               <button onClick={(e) => { e.stopPropagation(); runSearch(`analyze ${t.title} by ${t.artist}`); }}
                                 className="px-2.5 py-1 rounded-md text-[11px] font-bold"
                                 style={{ background: "rgba(168,85,247,0.12)", color: "var(--accent)", border: "1px solid rgba(168,85,247,0.22)" }}>Analyze</button>
-                              <button onClick={(e) => { e.stopPropagation(); runSearch(normalizeQuery(`songs like ${t.title} by ${t.artist}`)); }}
+                              <button onClick={(e) => { e.stopPropagation(); addToQueue({ title: t.title, artist: t.artist, artwork: t.artwork, source: "user" }); }}
                                 className="px-2.5 py-1 rounded-md text-[11px] font-bold"
-                                style={{ background: "rgba(59,130,246,0.12)", color: "#60a5fa", border: "1px solid rgba(59,130,246,0.22)" }}>Similar</button>
+                                style={{ background: "rgba(59,130,246,0.12)", color: "#60a5fa", border: "1px solid rgba(59,130,246,0.22)" }}>+ Queue</button>
                             </div>
                           </div>
                         ))}
