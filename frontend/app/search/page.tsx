@@ -16,7 +16,51 @@ function FeatureResultsView({ results, onPlay, onSearch }: { results: any; onPla
   // --- LYRICS ---
   if (intent === "lyrics_search") {
     const ld = results.lyrics_data;
-    return (
+  
+  // === NEW FEATURE FUNCTIONS ===
+  async function identifyAudio() {
+    if (!audioIdFile) return;
+    setAudioIdLoading(true);
+    try {
+      const fd = new FormData(); fd.append("file", audioIdFile);
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+      const r = await fetch("/api/audio/identify", { method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {}, body: fd });
+      setAudioIdResult(await r.json());
+    } catch (e) { console.error(e); }
+    setAudioIdLoading(false);
+  }
+
+  async function loadBreakouts() {
+    setBreakoutLoading(true);
+    try { setBreakoutArtists(await api.get("/breakout/detect")); } catch (e) { console.error(e); }
+    setBreakoutLoading(false);
+  }
+
+  async function loadMoodRecs() {
+    setMoodLoading(true);
+    try { setMoodRecs(await api.get("/recommendations/mood")); } catch (e) { console.error(e); }
+    setMoodLoading(false);
+  }
+
+  async function loadCrossTrending() {
+    setCrossTrendingLoading(true);
+    try { setCrossTrending(await api.get("/trending/unified")); } catch (e) { console.error(e); }
+    setCrossTrendingLoading(false);
+  }
+
+  async function analyzeLyrics(track: string, artist: string) {
+    setLyricsLoading(true);
+    try { setLyricsResult(await api.get(`/lyrics/analyze/${encodeURIComponent(track)}/${encodeURIComponent(artist)}`)); } catch (e) { console.error(e); }
+    setLyricsLoading(false);
+  }
+
+  async function detectSamples(track: string, artist: string) {
+    setSamplesLoading(true);
+    try { setSamplesResult(await api.get(`/samples/detect/${encodeURIComponent(track)}/${encodeURIComponent(artist)}`)); } catch (e) { console.error(e); }
+    setSamplesLoading(false);
+  }
+
+  return (
       <div className="animate-fade-up p-6">
         {ld ? (
           <div>
@@ -914,6 +958,22 @@ function SearchPageInner() {
   const [djMode, setDjMode] = useState(false);
   const [djVibe, setDjVibe] = useState("");
   const [djBuilding, setDjBuilding] = useState(false);
+
+  // === NEW FEATURE STATES ===
+  const [audioIdFile, setAudioIdFile] = useState<File | null>(null);
+  const [audioIdResult, setAudioIdResult] = useState<any>(null);
+  const [audioIdLoading, setAudioIdLoading] = useState(false);
+  const audioIdRef = useRef<HTMLInputElement>(null);
+  const [breakoutArtists, setBreakoutArtists] = useState<any>(null);
+  const [breakoutLoading, setBreakoutLoading] = useState(false);
+  const [moodRecs, setMoodRecs] = useState<any>(null);
+  const [moodLoading, setMoodLoading] = useState(false);
+  const [crossTrending, setCrossTrending] = useState<any>(null);
+  const [crossTrendingLoading, setCrossTrendingLoading] = useState(false);
+  const [lyricsResult, setLyricsResult] = useState<any>(null);
+  const [lyricsLoading, setLyricsLoading] = useState(false);
+  const [samplesResult, setSamplesResult] = useState<any>(null);
+  const [samplesLoading, setSamplesLoading] = useState(false);
   const [showMusicMap, setShowMusicMap] = useState(false);
   const [socialTrending, setSocialTrending] = useState<any[]>([]);
   const [artistOrigins, setArtistOrigins] = useState<any[]>([]);
@@ -1061,6 +1121,9 @@ function SearchPageInner() {
 
     const loadDiscovery = async () => {
       setDiscoveryLoading(true);
+      // Load new features in parallel
+      loadMoodRecs();
+      loadCrossTrending();
       // Fetch YouTube trending independently so errors in main flow don't block it
       api.youtubeTrendingMusic("US", 25).then((ytTrending: any) => {
         const rawItems = ytTrending?.items || [];
@@ -2834,6 +2897,11 @@ const runSearch = async (q: string) => {
                       className="px-2 py-2 rounded-lg text-sm transition-all hover:brightness-110"
                       style={{ background: "rgba(255,255,255,0.05)" }}
                       title="Voice search">🎤</button>
+                    <input ref={audioIdRef} type="file" accept="audio/*" className="hidden" onChange={(e) => { setAudioIdFile(e.target.files?.[0] || null); }} />
+                    <button type="button" onClick={() => audioIdRef.current?.click()}
+                      className="px-2 py-2 rounded-lg text-sm transition-all hover:brightness-110"
+                      style={{ background: audioIdFile ? "rgba(168,85,247,0.2)" : "rgba(255,255,255,0.05)" }}
+                      title="Audio ID - identify a song">🎵</button>
                     <button type="button" onClick={() => setTheme(t => t === "dark" ? "light" : "dark")}
                       className="px-2 py-2 rounded-lg text-sm transition-all hover:brightness-110"
                       style={{ background: "rgba(255,255,255,0.05)" }}
@@ -2858,6 +2926,30 @@ const runSearch = async (q: string) => {
                         {sug}
                       </button>
                     ))}
+                  </div>
+                )}
+
+                {/* Audio ID result */}
+                {audioIdFile && (
+                  <div className="mt-2 px-2 flex items-center gap-2">
+                    <span className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>🎵 {audioIdFile.name}</span>
+                    <button onClick={identifyAudio} disabled={audioIdLoading}
+                      className="px-3 py-1 rounded-lg text-xs font-bold"
+                      style={{ background: "rgba(168,85,247,0.2)", color: "#a855f7", border: "1px solid rgba(168,85,247,0.3)" }}>
+                      {audioIdLoading ? "Identifying..." : "Identify Song"}</button>
+                    <button onClick={() => { setAudioIdFile(null); setAudioIdResult(null); }}
+                      className="text-xs px-2 py-1 rounded-lg" style={{ background: "rgba(255,255,255,0.05)" }}>✕</button>
+                  </div>
+                )}
+                {audioIdResult?.identified && (
+                  <div className="mt-2 mx-2 p-3 rounded-xl flex items-center gap-3" style={{ background: "rgba(168,85,247,0.08)", border: "1px solid rgba(168,85,247,0.2)" }}>
+                    {audioIdResult.artwork_url && <img src={audioIdResult.artwork_url} alt="" className="w-12 h-12 rounded-lg" />}
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-bold">{audioIdResult.title}</p>
+                      <p className="text-xs" style={{ color: "rgba(255,255,255,0.5)" }}>{audioIdResult.artist}</p>
+                    </div>
+                    <button onClick={() => runSearch(`analyze ${audioIdResult.title} by ${audioIdResult.artist}`)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-bold" style={{ background: "rgba(168,85,247,0.2)", color: "#a855f7" }}>Analyze</button>
                   </div>
                 )}
 
@@ -3119,6 +3211,29 @@ const runSearch = async (q: string) => {
 
                   
 
+                  {/* Mood-Aware Recommendations */}
+                  {moodRecs?.tracks?.length > 0 && (
+                    <div className="w-full mb-6 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.08)" }}>
+                      <div className="flex items-center justify-between mb-3 px-2">
+                        <h3 className="text-lg font-bold flex items-center gap-2" style={{ color: "rgba(255,255,255,0.7)" }}>
+                          <span style={{ color: "#3b82f6" }}>☀️</span> {moodRecs.mood?.context || "For You Right Now"}
+                        </h3>
+                        <span className="text-xs" style={{ color: "rgba(255,255,255,0.35)" }}>{moodRecs.mood?.description}</span>
+                      </div>
+                      <div className="flex gap-3 overflow-x-auto pb-2 pretty-horizontal-scroll" style={{ scrollbarWidth: "thin" }}>
+                        {moodRecs.tracks.slice(0, 12).map((t: any, i: number) => (
+                          <div key={`mood-${i}`} className="shrink-0 w-[160px] rounded-xl p-3 cursor-pointer transition-all hover:brightness-110"
+                            style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}
+                            onClick={() => runSearch(`analyze ${t.title} by ${t.artist}`)}>
+                            {t.artwork && <img src={t.artwork} alt="" className="w-full aspect-square rounded-lg mb-2" />}
+                            <p className="text-xs font-bold truncate">{t.title}</p>
+                            <p className="text-[10px] truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{t.artist}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Recommended Songs carousel */}
                   {dailyRecs.length > 0 && (
                     <div className="w-full mt-auto pt-8" style={{ borderTop: "1px solid rgba(255,255,255,0.10)" }}>
@@ -3233,104 +3348,94 @@ const runSearch = async (q: string) => {
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a855f7" strokeWidth="1.5"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="5" r="1.5"/><circle cx="19" cy="5" r="1.5"/><circle cx="5" cy="19" r="1.5"/><circle cx="19" cy="19" r="1.5"/><line x1="12" y1="9" x2="5" y2="6.5" opacity="0.4"/><line x1="15" y1="12" x2="19" y2="5" opacity="0.4"/><line x1="12" y1="15" x2="5" y2="19" opacity="0.4"/><line x1="15" y1="14" x2="19" y2="19" opacity="0.4"/></svg>
                         Your Music Constellation
                       </h3>
-                      <div className="relative w-full rounded-2xl overflow-hidden" style={{ height: "340px", background: "radial-gradient(ellipse at center, rgba(168,85,247,0.04) 0%, rgba(12,10,24,0.95) 70%)", border: "1px solid rgba(168,85,247,0.1)" }}>
-                        {/* 5D Folding Connection Lines */}
-                        <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none" style={{ zIndex: 0 }}>
-                          <defs>
-                            {["#a855f7","#22c55e","#3b82f6","#f59e0b","#ef4444"].map((c, i) => (
-                              <g key={`defs-${i}`}>
-                                <linearGradient id={`fold${i}`} x1="0%" y1="0%" x2="100%" y2="100%">
-                                  <stop offset="0%" stopColor={c} stopOpacity="0.6"><animate attributeName="stopOpacity" values="0.6;0.1;0.6" dur={`${3 + i * 0.5}s`} repeatCount="indefinite"/></stop>
-                                  <stop offset="100%" stopColor={c} stopOpacity="0.05"><animate attributeName="stopOpacity" values="0.05;0.4;0.05" dur={`${3 + i * 0.5}s`} repeatCount="indefinite"/></stop>
-                                </linearGradient>
-                              </g>
-                            ))}
-                            <filter id="foldGlow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-                          </defs>
-
-                          {/* Interconnect lines - pulsating folding web */}
-                          {tasteDNA.topGenres?.slice(0, 5).map((_g: string, gi: number) => {
-                            const n = Math.min(5, tasteDNA.topGenres.length);
-                            const colors = ["#a855f7","#22c55e","#3b82f6","#f59e0b","#ef4444"];
-                            const a1 = (gi / n) * Math.PI * 2 - Math.PI / 2;
-                            const cx1 = 50 + Math.cos(a1) * 33;
-                            const cy1 = 50 + Math.sin(a1) * 33;
-                            return tasteDNA.topGenres?.slice(0, 5).map((_g2: string, gj: number) => {
-                              if (gj <= gi) return null;
-                              const a2 = (gj / n) * Math.PI * 2 - Math.PI / 2;
-                              const cx2 = 50 + Math.cos(a2) * 33;
-                              const cy2 = 50 + Math.sin(a2) * 33;
-                              const mid = gi + gj;
-                              return (
-                                <g key={`web-${gi}-${gj}`}>
-                                  {/* Primary line - folds in and out */}
-                                  <line x1={`${cx1}%`} y1={`${cy1}%`} x2={`${cx2}%`} y2={`${cy2}%`}
-                                    stroke={`url(#fold${gi})`} strokeWidth="1.8" filter="url(#foldGlow)">
-                                    <animate attributeName="stroke-dasharray" values="0,200;40,10,40,110;100,100;200,0;100,100;40,10,40,110;0,200" dur={`${5 + mid * 0.4}s`} repeatCount="indefinite"/>
-                                    <animate attributeName="stroke-dashoffset" values="0;80;0;-80;0" dur={`${7 + mid * 0.5}s`} repeatCount="indefinite"/>
-                                    <animate attributeName="stroke-width" values="1.8;0.4;1.8;2.5;1.8" dur={`${4 + gi * 0.6}s`} repeatCount="indefinite"/>
-                                  </line>
-                                  {/* Ghost fold - counter-phase */}
-                                  <line x1={`${cx1}%`} y1={`${cy1}%`} x2={`${cx2}%`} y2={`${cy2}%`}
-                                    stroke={colors[gj]} strokeWidth="0.8">
-                                    <animate attributeName="stroke-dasharray" values="2,20;15,5;2,20;8,12;2,20" dur={`${6 + mid * 0.3}s`} repeatCount="indefinite"/>
-                                    <animate attributeName="opacity" values="0.1;0.5;0.1;0.3;0.1" dur={`${3.5 + gi * 0.5}s`} repeatCount="indefinite"/>
-                                    <animate attributeName="stroke-width" values="0.8;2;0.8;0.3;0.8" dur={`${5 + gj * 0.4}s`} repeatCount="indefinite"/>
-                                  </line>
-                                  {/* Third layer - ultra thin breathing line */}
-                                  <line x1={`${cx1}%`} y1={`${cy1}%`} x2={`${cx2}%`} y2={`${cy2}%`}
-                                    stroke={colors[gi]} strokeWidth="0.3">
-                                    <animate attributeName="opacity" values="0;0.6;0;0.3;0" dur={`${8 + mid * 0.6}s`} repeatCount="indefinite"/>
-                                  </line>
-                                </g>
-                              );
-                            });
-                          })}
-
-                          {/* Center-to-node energy lines */}
-                          {tasteDNA.topGenres?.slice(0, 5).map((_g: string, gi: number) => {
-                            const n = Math.min(5, tasteDNA.topGenres.length);
-                            const colors = ["#a855f7","#22c55e","#3b82f6","#f59e0b","#ef4444"];
-                            const angle = (gi / n) * Math.PI * 2 - Math.PI / 2;
-                            const cx = 50 + Math.cos(angle) * 33;
-                            const cy = 50 + Math.sin(angle) * 33;
-                            return (
-                              <g key={`cline-${gi}`}>
-                                {/* Main energy beam */}
-                                <line x1="50%" y1="50%" x2={`${cx}%`} y2={`${cy}%`}
-                                  stroke={`url(#fold${gi})`} strokeWidth="2" filter="url(#foldGlow)">
-                                  <animate attributeName="stroke-dasharray" values="0,150;75,75;150,0;75,75;0,150" dur={`${3.5 + gi * 0.6}s`} repeatCount="indefinite"/>
-                                </line>
-                                {/* Pulse particle traveling along line */}
-                                <circle r="2" fill={colors[gi]} opacity="0.8">
-                                  <animate attributeName="cx" values={`50%;${cx}%;50%`} dur={`${2 + gi * 0.5}s`} repeatCount="indefinite"/>
-                                  <animate attributeName="cy" values={`50%;${cy}%;50%`} dur={`${2 + gi * 0.5}s`} repeatCount="indefinite"/>
-                                  <animate attributeName="r" values="2;4;2" dur={`${2 + gi * 0.5}s`} repeatCount="indefinite"/>
-                                  <animate attributeName="opacity" values="0.8;0.2;0.8" dur={`${2 + gi * 0.5}s`} repeatCount="indefinite"/>
-                                </circle>
-                                {/* Secondary ghost pulse - offset phase */}
-                                <circle r="1.5" fill={colors[gi]} opacity="0.3">
-                                  <animate attributeName="cx" values={`${cx}%;50%;${cx}%`} dur={`${3 + gi * 0.4}s`} repeatCount="indefinite"/>
-                                  <animate attributeName="cy" values={`${cy}%;50%;${cy}%`} dur={`${3 + gi * 0.4}s`} repeatCount="indefinite"/>
-                                  <animate attributeName="opacity" values="0.3;0.6;0.3" dur={`${3 + gi * 0.4}s`} repeatCount="indefinite"/>
-                                </circle>
-                              </g>
-                            );
-                          })}
+                      <div className="relative w-full rounded-2xl overflow-hidden" style={{ height: "400px", background: "radial-gradient(ellipse at center, rgba(168,85,247,0.06) 0%, rgba(8,6,18,0.98) 60%)", border: "1px solid rgba(168,85,247,0.12)" }}>
 
 
-                        </svg>
-
-                        {/* Animated star field */}
-                        {Array.from({ length: 40 }, (_, si) => {
-                          const size = si % 5 === 0 ? 3 : si % 3 === 0 ? 2 : 1;
-                          return (
-                            <div key={`cstar-${si}`} className="absolute rounded-full constellation-star"
-                              style={{ width: `${size}px`, height: `${size}px`, background: si % 7 === 0 ? "rgba(168,85,247,0.4)" : si % 5 === 0 ? "rgba(59,130,246,0.3)" : "rgba(255,255,255,0.25)", left: `${3 + Math.sin(si * 0.7) * 45 + 50}%`, top: `${3 + Math.cos(si * 1.1) * 45 + 50}%`, animationDelay: `${si * 0.2}s`, animationDuration: `${2 + (si % 4)}s` }} />
-                          );
-                        })}
 
                         
+
+                        {/* Stellated Polyhedron Wireframe */}
+                        <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 200 200" style={{ zIndex: 0 }}>
+                          <defs>
+                            <radialGradient id="polyGlow" cx="50%" cy="50%" r="50%">
+                              <stop offset="0%" stopColor="#a855f7" stopOpacity="0.15"/>
+                              <stop offset="100%" stopColor="#a855f7" stopOpacity="0"/>
+                            </radialGradient>
+                            <filter id="wireGlow"><feGaussianBlur stdDeviation="1.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+                          </defs>
+
+                          {/* Background glow */}
+                          <circle cx="100" cy="100" r="80" fill="url(#polyGlow)"/>
+
+                          {/* OUTER SHELL - icosahedron vertices projected to 2D */}
+                          {(() => {
+                            const outer = [
+                              [100,18],[145,35],[160,82],[145,130],[118,158],
+                              [82,158],[55,130],[40,82],[55,35],[100,65],
+                              [130,75],[130,110],[100,135],[70,110],[70,75],
+                              [100,48],[120,55],[135,95],[110,140],[90,140],
+                              [65,95],[80,55],[100,100]
+                            ];
+                            const edges: [number,number][] = [
+                              // Outer shell
+                              [0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7],[7,8],[8,0],
+                              [0,9],[1,10],[2,11],[3,12],[4,13],[5,13],[6,14],[7,14],[8,9],
+                              // Inner shell connections
+                              [9,10],[10,11],[11,12],[12,13],[13,14],[14,9],
+                              // Cross braces
+                              [0,15],[1,16],[2,17],[3,18],[4,19],[5,20],[6,20],[7,21],[8,15],
+                              [15,16],[16,17],[17,18],[18,19],[19,20],[20,21],[21,15],
+                              // Spokes to center
+                              [9,22],[10,22],[11,22],[12,22],[13,22],[14,22],
+                              [15,22],[16,22],[17,22],[18,22],[19,22],[20,22],[21,22],
+                              // Extra depth lines
+                              [0,12],[1,13],[2,14],[3,9],[4,10],[5,11],[6,9],[7,10],[8,11],
+                              [0,16],[1,17],[2,18],[3,19],[4,20],[5,21],[6,15],[7,16],[8,17],
+                              [15,10],[16,11],[17,12],[18,13],[19,14],[20,9],[21,10],
+                              [0,22],[1,22],[2,22],[3,22],[4,22],[5,22],[6,22],[7,22],[8,22],
+                            ];
+                            const colors = ["rgba(168,85,247,","rgba(120,100,200,","rgba(80,70,160,","rgba(59,130,246,"];
+                            return (
+                              <g>
+                                {/* Animated wireframe lines */}
+                                {edges.map(([a,b], i) => {
+                                  const depth = (a >= 15 || b >= 15) ? (a >= 22 || b >= 22 ? 3 : 2) : (a >= 9 || b >= 9) ? 1 : 0;
+                                  const opBase = [0.55, 0.4, 0.3, 0.2][depth];
+                                  const w = [2.5, 1.8, 1.2, 0.8][depth];
+                                  const c = colors[depth];
+                                  const dur = 4 + (i % 7) * 0.8;
+                                  const dashDur = 6 + (i % 5) * 1.2;
+                                  return (
+                                    <line key={`e${i}`} x1={outer[a][0]} y1={outer[a][1]} x2={outer[b][0]} y2={outer[b][1]}
+                                      stroke={`${c}${opBase})`} strokeWidth={w}
+                                      filter={depth === 0 ? "url(#wireGlow)" : undefined}>
+                                      <animate attributeName="opacity" values={`${opBase};${opBase*2.5};${opBase};${opBase*0.4};${opBase}`} dur={`${dur}s`} repeatCount="indefinite"/>
+                                      <animate attributeName="stroke-dasharray" values={`0,300;${40+i%30},${10+i%15};0,300`} dur={`${dashDur}s`} repeatCount="indefinite"/>
+                                    </line>
+                                  );
+                                })}
+                                {/* Glowing vertex nodes */}
+                                {outer.map(([x,y], i) => {
+                                  const isOuter = i < 9;
+                                  const isCenter = i === 22;
+                                  const r = isCenter ? 0 : isOuter ? 3 : i < 15 ? 2.5 : 1.8;
+                                  const c = isOuter ? "#a855f7" : i < 15 ? "#7c6bc4" : "#5046a0";
+                                  if (isCenter) return null;
+                                  return (
+                                    <g key={`n${i}`}>
+                                      <circle cx={x} cy={y} r={r * 2.5} fill={`${c}15`}>
+                                        <animate attributeName="r" values={`${r*2};${r*3.5};${r*2}`} dur={`${2.5 + i%4 * 0.5}s`} repeatCount="indefinite"/>
+                                      </circle>
+                                      <circle cx={x} cy={y} r={r} fill={c} opacity={isOuter ? 0.9 : 0.5}>
+                                        <animate attributeName="opacity" values={`${isOuter?0.9:0.5};${isOuter?1:0.8};${isOuter?0.9:0.5}`} dur={`${3 + i%3}s`} repeatCount="indefinite"/>
+                                      </circle>
+                                    </g>
+                                  );
+                                })}
+                              </g>
+                            );
+                          })()}
+                        </svg>
 
                         {/* Genre nodes */}
                         {tasteDNA.topGenres.slice(0, 5).map((genre: string, gi: number) => {
@@ -3350,17 +3455,62 @@ const runSearch = async (q: string) => {
                           );
                         })}
 
+                        {/* Lines connecting genre nodes + center */}
+                        <svg className="absolute inset-0 w-full h-full pointer-events-none" style={{ zIndex: 2 }}>
+                          {tasteDNA.topGenres.slice(0, 5).map((_g: string, gi: number) => {
+                            const colors = ["#a855f7","#22c55e","#3b82f6","#f59e0b","#ef4444"];
+                            const n = Math.min(5, tasteDNA.topGenres.length);
+                            const a1 = (gi / n) * Math.PI * 2 - Math.PI / 2;
+                            const x1 = 50 + Math.cos(a1) * 33;
+                            const y1 = 50 + Math.sin(a1) * 33;
+                            return (
+                              <g key={`nlines-${gi}`}>
+                                {/* Line to center (YOU) */}
+                                <line x1={`${x1}%`} y1={`${y1}%`} x2="50%" y2="50%"
+                                  stroke={colors[gi]} strokeWidth="2.5" filter="url(#wireGlow)">
+                                  <animate attributeName="opacity" values="0.7;0.35;0.7;0.9;0.7" dur={`${3 + gi * 0.5}s`} repeatCount="indefinite"/>
+                                  <animate attributeName="stroke-dasharray" values="0,500;80,20;0,500" dur={`${5 + gi * 0.7}s`} repeatCount="indefinite"/>
+                                </line>
+                                {/* Traveling pulse to center */}
+                                <circle r="3.5" fill={colors[gi]}>
+                                  <animate attributeName="cx" values={`${x1}%;50%;${x1}%`} dur={`${2.5 + gi * 0.4}s`} repeatCount="indefinite"/>
+                                  <animate attributeName="cy" values={`${y1}%;50%;${y1}%`} dur={`${2.5 + gi * 0.4}s`} repeatCount="indefinite"/>
+                                  <animate attributeName="opacity" values="1;0.3;1" dur={`${2.5 + gi * 0.4}s`} repeatCount="indefinite"/>
+                                </circle>
+                                {/* Lines to other genre nodes */}
+                                {tasteDNA.topGenres.slice(0, 5).map((_g2: string, gj: number) => {
+                                  if (gj <= gi) return null;
+                                  const a2 = (gj / n) * Math.PI * 2 - Math.PI / 2;
+                                  const x2 = 50 + Math.cos(a2) * 33;
+                                  const y2 = 50 + Math.sin(a2) * 33;
+                                  const mid = gi + gj;
+                                  return (
+                                    <g key={`nl-${gi}-${gj}`}>
+                                      <line x1={`${x1}%`} y1={`${y1}%`} x2={`${x2}%`} y2={`${y2}%`}
+                                        stroke={colors[gi]} strokeWidth="2">
+                                        <animate attributeName="opacity" values="0.5;0.85;0.5;0.3;0.5" dur={`${4 + mid * 0.3}s`} repeatCount="indefinite"/>
+                                        <animate attributeName="stroke-dasharray" values="0,300;50,15,50,185;0,300" dur={`${6 + mid * 0.4}s`} repeatCount="indefinite"/>
+                                      </line>
+                                      {/* Ghost line counter-phase */}
+                                      <line x1={`${x1}%`} y1={`${y1}%`} x2={`${x2}%`} y2={`${y2}%`}
+                                        stroke={colors[gj]} strokeWidth="1">
+                                        <animate attributeName="opacity" values="0.25;0.6;0.25" dur={`${3.5 + mid * 0.2}s`} repeatCount="indefinite"/>
+                                      </line>
+                                    </g>
+                                  );
+                                })}
+                              </g>
+                            );
+                          })}
+                        </svg>
+
                         {/* Center node: YOU */}
                         <div className="absolute constellation-center rounded-full flex flex-col items-center justify-center"
                           style={{ left: "50%", top: "50%", transform: "translate(-50%, -50%)", width: "64px", height: "64px", background: "radial-gradient(circle, rgba(168,85,247,0.25) 0%, rgba(168,85,247,0.05) 100%)", border: "2px solid rgba(168,85,247,0.5)", zIndex: 3, boxShadow: "0 0 40px rgba(168,85,247,0.15), inset 0 0 20px rgba(168,85,247,0.1)" }}>
                           <span className="text-sm font-black" style={{ color: "#a855f7", textShadow: "0 0 12px rgba(168,85,247,0.5)" }}>YOU</span>
                         </div>
 
-                        {/* Outer ring */}
-                        <svg className="absolute inset-0 w-full h-full pointer-events-none" style={{ zIndex: 0 }}>
-                          <circle cx="50%" cy="50%" r="33%" fill="none" stroke="rgba(168,85,247,0.06)" strokeWidth="1" strokeDasharray="4 8" />
-                          <circle cx="50%" cy="50%" r="18%" fill="none" stroke="rgba(168,85,247,0.04)" strokeWidth="1" strokeDasharray="2 6" />
-                        </svg>
+
                       </div>
                     </div>
                   )}
@@ -3391,6 +3541,36 @@ const runSearch = async (q: string) => {
                               <button onClick={(e) => { e.stopPropagation(); runSearch(normalizeQuery(`songs like ${t.title} by ${t.artist}`)); }}
                                 className="px-2.5 py-1 rounded-md text-[11px] font-bold"
                                 style={{ background: "rgba(59,130,246,0.12)", color: "#60a5fa", border: "1px solid rgba(59,130,246,0.22)" }}>Similar</button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Cross-Platform Trending */}
+                  {crossTrending?.tracks?.length > 0 && (
+                    <div className="w-full mt-6 pt-5" style={{ borderTop: "1px solid rgba(255,255,255,0.08)" }}>
+                      <div className="flex items-center justify-between mb-3 px-2">
+                        <h3 className="text-lg font-bold flex items-center gap-2" style={{ color: "rgba(255,255,255,0.7)" }}>
+                          <span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping" style={{ background: "#22c55e" }}></span><span className="relative inline-flex rounded-full h-2.5 w-2.5" style={{ background: "#22c55e" }}></span></span>
+                          Trending Across Platforms
+                        </h3>
+                        <span className="text-[10px]" style={{ color: "rgba(255,255,255,0.3)" }}>Spotify · Apple Music · YouTube</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {crossTrending.tracks.slice(0, 10).map((t: any, i: number) => (
+                          <div key={`ct-${i}`} className="flex items-center gap-2.5 p-2.5 rounded-xl cursor-pointer transition-all hover:brightness-110"
+                            style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)" }}
+                            onClick={() => runSearch(`analyze ${t.title} by ${t.artist}`)}>
+                            {t.artwork && <img src={t.artwork} alt="" className="w-10 h-10 rounded-lg" />}
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-bold truncate">{t.title}</p>
+                              <p className="text-[10px] truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{t.artist}</p>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <span className="text-xs font-bold" style={{ color: t.platform_count >= 3 ? "#22c55e" : t.platform_count >= 2 ? "#f59e0b" : "rgba(255,255,255,0.5)" }}>{t.heat_score}</span>
+                              <p className="text-[8px]" style={{ color: "rgba(255,255,255,0.25)" }}>{t.platform_count}x platform</p>
                             </div>
                           </div>
                         ))}
@@ -3538,6 +3718,81 @@ const runSearch = async (q: string) => {
                   {/* Deep Analysis View */}
                   {!artistProfile && results?.sections && !["lyrics_search","mood_playlist","release_radar","music_roast","song_bridge","concert_predict","sample_detection","listening_timeline","music_quiz","taste_match","bpm_match","playlist_surgery"].includes(results?.intent) && (
                     <div className="flex-1"><AnalysisView results={results} onPlay={playTrack} /></div>
+
+                    {/* Lyrics Analysis + Sample Detection */}
+                    {results?.track?.title && results?.track?.artist && (
+                      <div className="mt-4 flex gap-2 flex-wrap">
+                        <button onClick={() => analyzeLyrics(results.track.title, results.track.artist)} disabled={lyricsLoading}
+                          className="px-4 py-2 rounded-xl text-xs font-bold transition-all hover:scale-[1.02]"
+                          style={{ background: "rgba(34,197,94,0.1)", border: "1px solid rgba(34,197,94,0.2)", color: "#22c55e" }}>
+                          {lyricsLoading ? "Analyzing..." : "📝 Deep Lyrics Analysis"}</button>
+                        <button onClick={() => detectSamples(results.track.title, results.track.artist)} disabled={samplesLoading}
+                          className="px-4 py-2 rounded-xl text-xs font-bold transition-all hover:scale-[1.02]"
+                          style={{ background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.2)", color: "#ef4444" }}>
+                          {samplesLoading ? "Detecting..." : "🔗 Find Samples"}</button>
+                      </div>
+                    )}
+
+                    {/* Lyrics Result */}
+                    {lyricsResult?.analysis && (
+                      <div className="mt-4 rounded-xl p-4" style={{ background: "rgba(34,197,94,0.05)", border: "1px solid rgba(34,197,94,0.15)" }}>
+                        <h4 className="text-sm font-bold mb-2 flex items-center gap-2" style={{ color: "#22c55e" }}>📝 Lyrics Analysis</h4>
+                        <p className="text-sm mb-3" style={{ color: "rgba(255,255,255,0.7)" }}>{lyricsResult.analysis.summary}</p>
+                        <div className="flex flex-wrap gap-1 mb-3">
+                          {lyricsResult.analysis.themes?.map((t: string) => (
+                            <span key={t} className="text-[10px] px-2 py-0.5 rounded-full" style={{ background: "rgba(34,197,94,0.1)", color: "#22c55e" }}>{t}</span>
+                          ))}
+                        </div>
+                        <div className="flex gap-4 mb-3">
+                          <span className="text-xs" style={{ color: "rgba(255,255,255,0.5)" }}>Sentiment: <b style={{ color: (lyricsResult.analysis.sentiment?.score||0) > 0 ? "#22c55e" : "#ef4444" }}>{lyricsResult.analysis.sentiment?.overall}</b></span>
+                          <span className="text-xs" style={{ color: "rgba(255,255,255,0.5)" }}>Rhymes: <b>{lyricsResult.analysis.rhyme_analysis?.density}</b></span>
+                          <span className="text-xs font-bold" style={{ color: "#a855f7" }}>Score: {lyricsResult.analysis.overall_score}/100</span>
+                        </div>
+                        {lyricsResult.analysis.rhyme_analysis?.notable_bars?.map((b: string, i: number) => (
+                          <p key={i} className="text-xs italic px-3 py-1.5 rounded-lg mb-1" style={{ background: "rgba(255,255,255,0.03)", borderLeft: "2px solid rgba(34,197,94,0.3)", color: "rgba(255,255,255,0.6)" }}>"{b}"</p>
+                        ))}
+                        {lyricsResult.analysis.literary_devices?.slice(0, 3).map((d: any, i: number) => (
+                          <div key={i} className="mt-2">
+                            <span className="text-[10px] font-bold" style={{ color: "#a855f7" }}>{d.device}:</span>
+                            <span className="text-[10px] ml-1" style={{ color: "rgba(255,255,255,0.5)" }}>{d.explanation}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Samples Result */}
+                    {samplesResult && (
+                      <div className="mt-4 rounded-xl p-4" style={{ background: "rgba(239,68,68,0.05)", border: "1px solid rgba(239,68,68,0.15)" }}>
+                        <h4 className="text-sm font-bold mb-2 flex items-center gap-2" style={{ color: "#ef4444" }}>🔗 Sample Connections ({samplesResult.total_connections})</h4>
+                        {samplesResult.summary?.samples_used?.length > 0 && (
+                          <div className="mb-2">
+                            <p className="text-[10px] font-bold mb-1" style={{ color: "#f59e0b" }}>Contains samples of:</p>
+                            {samplesResult.summary.samples_used.map((s: any, i: number) => (
+                              <p key={i} className="text-xs ml-2 cursor-pointer hover:underline" style={{ color: "rgba(255,255,255,0.6)" }}
+                                onClick={() => runSearch(`analyze ${s.title} by ${s.artist}`)}>• {s.title} — {s.artist}</p>
+                            ))}
+                          </div>
+                        )}
+                        {samplesResult.summary?.sampled_by?.length > 0 && (
+                          <div className="mb-2">
+                            <p className="text-[10px] font-bold mb-1" style={{ color: "#22c55e" }}>Was sampled in:</p>
+                            {samplesResult.summary.sampled_by.map((s: any, i: number) => (
+                              <p key={i} className="text-xs ml-2 cursor-pointer hover:underline" style={{ color: "rgba(255,255,255,0.6)" }}
+                                onClick={() => runSearch(`analyze ${s.title} by ${s.artist}`)}>• {s.title} — {s.artist}</p>
+                            ))}
+                          </div>
+                        )}
+                        {samplesResult.summary?.interpolations?.length > 0 && (
+                          <div>
+                            <p className="text-[10px] font-bold mb-1" style={{ color: "#a855f7" }}>Interpolations:</p>
+                            {samplesResult.summary.interpolations.map((s: any, i: number) => (
+                              <p key={i} className="text-xs ml-2" style={{ color: "rgba(255,255,255,0.6)" }}>• {s.title} — {s.artist}</p>
+                            ))}
+                          </div>
+                        )}
+                        {samplesResult.total_connections === 0 && <p className="text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>No sample connections found</p>}
+                      </div>
+                    )}
                   )}
 
                   {/* Regular AI Insight Card */}
@@ -4094,6 +4349,30 @@ const runSearch = async (q: string) => {
                 <span style={{ fontSize: "12px", color: "rgba(255,255,255,0.4)" }}>{analyticsOpen ? String.fromCharCode(9654) : String.fromCharCode(9664)}</span>
               </button>
               {analyticsOpen ? (<div className="p-5 flex-1 flex flex-col gap-3 overflow-y-auto pretty-horizontal-scroll" style={{ scrollbarWidth: "thin" }}>
+
+              {/* Breakout Detector */}
+              <div className="rounded-xl p-3" style={{ background: "rgba(245,158,11,0.05)", border: "1px solid rgba(245,158,11,0.12)" }}>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-bold flex items-center gap-1" style={{ color: "#f59e0b" }}>⚡ Breakout Detector</span>
+                  <button onClick={loadBreakouts} disabled={breakoutLoading}
+                    className="text-[10px] px-2 py-0.5 rounded-full font-bold"
+                    style={{ background: "rgba(245,158,11,0.15)", color: "#f59e0b" }}>
+                    {breakoutLoading ? "..." : "Scan"}</button>
+                </div>
+                {breakoutArtists?.breakout_artists?.slice(0, 5).map((a: any, i: number) => (
+                  <div key={i} className="flex items-center gap-2 py-1.5 cursor-pointer" onClick={() => runSearch(a.name)}
+                    style={{ borderTop: i ? "1px solid rgba(255,255,255,0.04)" : "none" }}>
+                    {a.image && <img src={a.image} alt="" className="w-7 h-7 rounded-full" />}
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-bold truncate">{a.name}</p>
+                      <p className="text-[9px]" style={{ color: "rgba(255,255,255,0.3)" }}>{a.followers?.toLocaleString()} followers</p>
+                    </div>
+                    <span className="text-sm font-black" style={{ color: a.breakout_probability > 70 ? "#22c55e" : "#f59e0b" }}>{a.breakout_probability}%</span>
+                  </div>
+                ))}
+                {!breakoutArtists && <p className="text-[10px]" style={{ color: "rgba(255,255,255,0.3)" }}>Scan to find artists about to blow up</p>}
+              </div>
+
 
               {/* Query-aware header when results exist */}
               {hasResults && results ? (
