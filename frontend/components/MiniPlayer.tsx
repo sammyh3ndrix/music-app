@@ -36,6 +36,7 @@ function loadMode(): "audio" | "video" {
 
 // ── QUEUE STATE (module-level, persists across re-renders) ──
 let _queue: QueueItem[] = [];
+let _history: QueueItem[] = [];
 let _queueListeners = new Set<() => void>();
 
 function _loadQueue() { try { _queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]"); } catch { _queue = []; } }
@@ -60,6 +61,12 @@ const listeners = new Set<(s: MiniPlayerState) => void>();
 let _onTrackEnd: (() => void) | null = null;
 
 export function playInMiniPlayer(videoId: string, title: string, artist: string, artwork?: string) {
+  // Push current track to history before switching
+  const prev = loadState();
+  if (prev?.videoId && prev.videoId !== videoId) {
+    _history.push({ videoId: prev.videoId, title: prev.title, artist: prev.artist, artwork: prev.artwork, source: "auto" });
+    if (_history.length > 50) _history.shift(); // cap history
+  }
   const state: MiniPlayerState = { videoId, title, artist, artwork, mode: loadMode() };
   saveState(state);
   listeners.forEach(fn => fn(state));
@@ -318,7 +325,18 @@ export default function MiniPlayer() {
   const seek = (pct: number) => { if (_player && ps.duration) _player.seekTo((pct / 100) * ps.duration, true); };
   const changeVolume = (v: number) => { setVol(v); if (_player) _player.setVolume(v); };
   const skipNext = () => { _playNextInQueue(); };
-  const skipPrev = () => { if (_player && ps.currentTime > 3) _player.seekTo(0, true); };
+  const skipPrev = () => {
+    if (ps.currentTime > 3) { if (_player) _player.seekTo(0, true); return; }
+    if (_history.length > 0) {
+      const prev = _history.pop()!;
+      // Push current track to front of queue so we can skip forward again
+      const cur = loadState();
+      if (cur?.videoId) _queue.unshift({ videoId: cur.videoId, title: cur.title, artist: cur.artist, artwork: cur.artwork, source: "auto" });
+      _saveQueue();
+      if (prev.videoId) playInMiniPlayer(prev.videoId, prev.title, prev.artist, prev.artwork);
+      else _searchAndPlay(prev.title, prev.artist, prev.artwork);
+    } else { if (_player) _player.seekTo(0, true); }
+  };
   const toggleMode = () => { const n = mode === "audio" ? "video" : "audio"; setMode(n); try { localStorage.setItem(MODE_KEY, n); } catch {} if (state) saveState({ ...state, mode: n }); };
   const close = () => { setVisible(false); if (_player) try { _player.pauseVideo(); } catch {} };
   const fmt = (s: number) => `${Math.floor(s / 60)}:${Math.floor(s % 60).toString().padStart(2, "0")}`;
@@ -452,10 +470,16 @@ export default function MiniPlayer() {
                 <p className="text-[16px] font-semibold truncate">{state.title}</p>
                 <p className="text-[13px] truncate" style={{ color: "rgba(255,255,255,0.35)" }}>{state.artist}</p>
               </div>
+              <button onClick={skipPrev} className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 active:scale-90 transition-all">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="rgba(255,255,255,0.6)"><polygon points="11,19 2,12 11,5"/><polygon points="22,19 13,12 22,5"/></svg>
+              </button>
               <button onClick={togglePlay} className="w-12 h-12 rounded-full flex items-center justify-center hover:scale-105 active:scale-95 transition-all"
                 style={{ background: "rgba(255,255,255,0.1)" }}>
                 {ps.playing ? <svg width="14" height="14" viewBox="0 0 24 24" fill="white"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
                   : <svg width="14" height="14" viewBox="0 0 24 24" fill="white"><polygon points="7,3 21,12 7,21"/></svg>}
+              </button>
+              <button onClick={skipNext} className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 active:scale-90 transition-all">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="rgba(255,255,255,0.6)"><polygon points="13,19 22,12 13,5"/><polygon points="2,19 11,12 2,5"/></svg>
               </button>
               {/* Queue button */}
               <button onClick={() => setShowQueue(!showQueue)}
