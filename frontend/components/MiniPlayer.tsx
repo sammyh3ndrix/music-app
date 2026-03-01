@@ -162,11 +162,7 @@ export default function MiniPlayer() {
           style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
           {/* YouTube branding */}
           <div className="flex items-center gap-1.5">
-            <svg width="20" height="14" viewBox="0 0 159 110" fill="none">
-              <path d="M154 17.5c-1.82-6.73-7.07-12-13.8-13.8C128.4 0 79.5 0 79.5 0S30.6 0 18.8 3.7C12.07 5.5 6.82 10.77 5 17.5 1.3 29.4 1.3 55 1.3 55s0 25.6 3.7 37.5c1.82 6.73 7.07 12 13.8 13.8C30.6 110 79.5 110 79.5 110s48.9 0 60.7-3.7c6.73-1.82 12-7.07 13.8-13.8 3.7-11.9 3.7-37.5 3.7-37.5s0-25.6-3.7-37.5z" fill="#FF0000"/>
-              <path d="M64 78.8V31.2L105 55 64 78.8z" fill="#fff"/>
-            </svg>
-            <span className="text-[11px] font-bold" style={{ color: "rgba(255,255,255,0.5)" }}>YouTube</span>
+            <span className="text-[11px] font-black tracking-wider" style={{ background: "linear-gradient(135deg, #a855f7, #3b82f6)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>NOW PLAYING</span>
             <WaveformBars playing={true} />
           </div>
 
@@ -273,7 +269,7 @@ export default function MiniPlayer() {
               target="_blank" rel="noopener noreferrer"
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition-all hover:scale-[1.04] active:scale-95"
               style={{ background: "rgba(255,0,0,0.08)", border: "1px solid rgba(255,0,0,0.12)", color: "rgba(255,255,255,0.5)" }}>
-              Open on YouTube
+              Source
               <svg width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" strokeWidth="1.5">
                 <path d="M1 7L7 1M7 1H2M7 1v5"/>
               </svg>
@@ -285,10 +281,10 @@ export default function MiniPlayer() {
             <div className="mt-3 pt-2.5 flex items-center gap-3" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
               <div className="flex items-center gap-1.5">
                 <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "#ef4444" }} />
-                <span className="text-[10px] font-bold" style={{ color: "rgba(255,255,255,0.3)" }}>Playing from YouTube</span>
+                <span className="text-[10px] font-bold" style={{ color: "rgba(255,255,255,0.3)" }}>Streaming</span>
               </div>
               <div className="flex-1" />
-              <span className="text-[9px]" style={{ color: "rgba(255,255,255,0.2)" }}>Views count as official</span>
+              <span className="text-[9px]" style={{ color: "rgba(255,255,255,0.2)" }}>Official source</span>
             </div>
           )}
         </div>
