@@ -989,6 +989,7 @@ function SearchPageInner() {
   const [albumHistory, setAlbumHistory] = useState<string[]>([]);
   const [shuffleMode, setShuffleMode] = useState(false);
   const [albumTrackMenu, setAlbumTrackMenu] = useState<string | null>(null);
+  const [trackMenu, setTrackMenu] = useState<string | null>(null);
   const [dailyArtists, setDailyArtists] = useState<any[]>([]);
   const [trySomethingNew, setTrySomethingNew] = useState<any[]>([]);
   const [youtubePreviews, setYoutubePreviews] = useState<any[]>([]);
@@ -4317,33 +4318,57 @@ return (
                                           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
                                         </button>
                                         {albumTrackMenu === track.id && (
-                                          <div className="absolute right-0 top-10 z-50 w-48 rounded-xl py-1.5 shadow-2xl" 
-                                            style={{ background: "rgba(30,30,35,0.98)", border: "1px solid rgba(255,255,255,0.1)", backdropFilter: "blur(20px)" }}>
-                                            <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); runSearch(`analyze ${track.name} by ${track.artists?.map((a:any)=>a.name).join(", ") || ""}`); }}
-                                              className="w-full text-left px-4 py-2.5 text-sm font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
-                                              style={{ color: "rgba(255,255,255,0.8)" }}>
-                                              <span style={{ fontSize: "15px" }}>&#129504;</span> Analyze
-                                            </button>
-                                            <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); queueTrack(track); }}
-                                              className="w-full text-left px-4 py-2.5 text-sm font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
-                                              style={{ color: "rgba(255,255,255,0.8)" }}>
-                                              <span style={{ fontSize: "15px" }}>&#128203;</span> Add to Queue
+                                          <div className="absolute right-0 top-10 z-50 w-56 rounded-xl py-1.5 shadow-2xl"
+                                            style={{ background: "rgba(22,20,30,0.98)", border: "1px solid rgba(255,255,255,0.08)", backdropFilter: "blur(24px)", boxShadow: "0 8px 40px rgba(0,0,0,0.6)" }}>
+                                            <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); addToQueue({ title: track.name, artist: track.artists?.map((a:any)=>a.name).join(", ") || "", artwork: track.album?.images?.[0]?.url, source: "user" }); }}
+                                              className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                                              style={{ color: "rgba(255,255,255,0.85)" }}>
+                                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                                              Queue It Up
                                             </button>
                                             <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); handleSaveTrack(track.id); }}
-                                              className="w-full text-left px-4 py-2.5 text-sm font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
-                                              style={{ color: "rgba(255,255,255,0.8)" }}>
-                                              <span style={{ fontSize: "15px" }}>{savedTracks.has(track.id) ? "♥" : "♡"}</span> {savedTracks.has(track.id) ? "Saved" : "Save"}
+                                              className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                                              style={{ color: "rgba(255,255,255,0.85)" }}>
+                                              <svg width="15" height="15" viewBox="0 0 24 24" fill={savedTracks.has(track.id) ? "#a855f7" : "none"} stroke="currentColor" strokeWidth="2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                                              {savedTracks.has(track.id) ? "Liked" : "Drop a Like"}
+                                            </button>
+                                            <div className="my-1" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }} />
+                                            <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); runSearch(`analyze ${track.name} by ${track.artists?.map((a:any)=>a.name).join(", ") || ""}`); }}
+                                              className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                                              style={{ color: "rgba(255,255,255,0.85)" }}>
+                                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+                                              Deep Dive
                                             </button>
                                             <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); runSearch(`songs like ${track.name} by ${track.artists?.map((a:any)=>a.name).join(", ") || ""}`); }}
-                                              className="w-full text-left px-4 py-2.5 text-sm font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
-                                              style={{ color: "rgba(255,255,255,0.8)" }}>
-                                              <span style={{ fontSize: "15px" }}>&#127911;</span> Similar Songs
+                                              className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                                              style={{ color: "rgba(255,255,255,0.85)" }}>
+                                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                                              Find Similar Vibes
+                                            </button>
+                                            <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); /* TODO: add to playlist */ }}
+                                              className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                                              style={{ color: "rgba(255,255,255,0.85)" }}>
+                                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+                                              Stash in Playlist
                                             </button>
                                             <div className="my-1" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }} />
                                             <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); openArtistProfile(track.artists?.[0]?.id, track.artists?.[0]?.name); }}
-                                              className="w-full text-left px-4 py-2.5 text-sm font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
-                                              style={{ color: "rgba(255,255,255,0.8)" }}>
-                                              <span style={{ fontSize: "15px" }}>&#127908;</span> Go to Artist
+                                              className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                                              style={{ color: "rgba(255,255,255,0.85)" }}>
+                                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                                              Meet the Artist
+                                            </button>
+                                            <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); runSearch(`what songs sample ${track.name} by ${track.artists?.map((a:any)=>a.name).join(", ") || ""}`); }}
+                                              className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                                              style={{ color: "rgba(255,255,255,0.85)" }}>
+                                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                                              Sample Origins
+                                            </button>
+                                            <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); navigator.clipboard?.writeText(`${track.name} by ${track.artists?.map((a:any)=>a.name).join(", ") || ""}`); }}
+                                              className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                                              style={{ color: "rgba(255,255,255,0.85)" }}>
+                                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16,6 12,2 8,6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+                                              Share
                                             </button>
                                           </div>
                                         )}
@@ -4433,15 +4458,72 @@ return (
                                       </div>
                                     )}
                                     <button onClick={(e) => { e.stopPropagation(); handleSaveTrack(track.id); }}
-                                      className="w-8 h-8 rounded-lg flex items-center justify-center hover:scale-110 active:scale-90 transition-all"
+                                      className="w-8 h-8 rounded-lg flex items-center justify-center hover:scale-110 active:scale-90 transition-all opacity-0 group-hover:opacity-100"
                                       style={{ color: savedTracks.has(track.id) ? "#a855f7" : "rgba(255,255,255,0.35)" }}>
                                       {savingTrack === track.id ? "..." : savedTracks.has(track.id) ? "♥" : "♡"}
                                     </button>
-                                    <button onClick={(e) => { e.stopPropagation(); runSearch(`analyze ${track.name} by ${track.artists?.[0]?.name || ""}`); }}
-                                      className="px-3 py-1.5 text-xs font-bold rounded-lg transition-all hover:scale-[1.02]"
-                                      style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.2)", color: "#c084fc" }}>
-                                      Analyze
-                                    </button>
+                                    <div className="relative opacity-0 group-hover:opacity-100 transition-all shrink-0">
+                                      <button onClick={(e) => { e.stopPropagation(); setTrackMenu(trackMenu === track.id ? null : track.id); }}
+                                        className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition-all"
+                                        style={{ color: "rgba(255,255,255,0.5)" }}>
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+                                      </button>
+                                      {trackMenu === track.id && (
+                                        <div className="absolute right-0 top-10 z-50 w-56 rounded-xl py-1.5 shadow-2xl"
+                                          style={{ background: "rgba(22,20,30,0.98)", border: "1px solid rgba(255,255,255,0.08)", backdropFilter: "blur(24px)", boxShadow: "0 8px 40px rgba(0,0,0,0.6)" }}>
+                                          <button onClick={(e) => { e.stopPropagation(); setTrackMenu(null); addToQueue({ title: track.name, artist: track.artists?.map((a:any)=>a.name).join(", ") || "", artwork: track.album?.images?.[0]?.url, source: "user" }); }}
+                                            className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                                            style={{ color: "rgba(255,255,255,0.85)" }}>
+                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                                            Queue It Up
+                                          </button>
+                                          <button onClick={(e) => { e.stopPropagation(); setTrackMenu(null); handleSaveTrack(track.id); }}
+                                            className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                                            style={{ color: "rgba(255,255,255,0.85)" }}>
+                                            <svg width="15" height="15" viewBox="0 0 24 24" fill={savedTracks.has(track.id) ? "#a855f7" : "none"} stroke="currentColor" strokeWidth="2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                                            {savedTracks.has(track.id) ? "Liked" : "Drop a Like"}
+                                          </button>
+                                          <div className="my-1" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }} />
+                                          <button onClick={(e) => { e.stopPropagation(); setTrackMenu(null); runSearch(`analyze ${track.name} by ${track.artists?.[0]?.name || ""}`); }}
+                                            className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                                            style={{ color: "rgba(255,255,255,0.85)" }}>
+                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+                                            Deep Dive
+                                          </button>
+                                          <button onClick={(e) => { e.stopPropagation(); setTrackMenu(null); runSearch(`songs like ${track.name} by ${track.artists?.[0]?.name || ""}`); }}
+                                            className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                                            style={{ color: "rgba(255,255,255,0.85)" }}>
+                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                                            Find Similar Vibes
+                                          </button>
+                                          <button onClick={(e) => { e.stopPropagation(); setTrackMenu(null); /* TODO: playlist picker */ }}
+                                            className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                                            style={{ color: "rgba(255,255,255,0.85)" }}>
+                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+                                            Stash in Playlist
+                                          </button>
+                                          <div className="my-1" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }} />
+                                          <button onClick={(e) => { e.stopPropagation(); setTrackMenu(null); openArtistProfile(track.artists?.[0]?.id, track.artists?.[0]?.name); }}
+                                            className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                                            style={{ color: "rgba(255,255,255,0.85)" }}>
+                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                                            Meet the Artist
+                                          </button>
+                                          <button onClick={(e) => { e.stopPropagation(); setTrackMenu(null); runSearch(`what songs sample ${track.name} by ${track.artists?.[0]?.name || ""}`); }}
+                                            className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                                            style={{ color: "rgba(255,255,255,0.85)" }}>
+                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                                            Sample Origins
+                                          </button>
+                                          <button onClick={(e) => { e.stopPropagation(); setTrackMenu(null); navigator.clipboard?.writeText(`${track.name} by ${track.artists?.map((a:any)=>a.name).join(", ") || ""}`); }}
+                                            className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                                            style={{ color: "rgba(255,255,255,0.85)" }}>
+                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16,6 12,2 8,6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+                                            Share
+                                          </button>
+                                        </div>
+                                      )}
+                                    </div>
                                   </div>
                                 );
                               })}
