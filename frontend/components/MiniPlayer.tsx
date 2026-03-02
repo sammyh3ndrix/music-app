@@ -324,7 +324,16 @@ export default function MiniPlayer() {
   const togglePlay = () => { if (!_player) return; if (ps.playing) _player.pauseVideo(); else _player.playVideo(); setTimeout(() => forceUpdate(n => n + 1), 100); };
   const seek = (pct: number) => { if (_player && ps.duration) _player.seekTo((pct / 100) * ps.duration, true); };
   const changeVolume = (v: number) => { setVol(v); if (_player) _player.setVolume(v); };
-  const skipNext = () => { _playNextInQueue(); };
+  const skipNext = async () => {
+    if (_queue.length === 0) {
+      // Queue empty - fetch similar songs first
+      const cur = loadState();
+      if (cur?.title && cur?.artist) {
+        await _fetchAndQueueSimilar(cur.title, cur.artist);
+      }
+    }
+    _playNextInQueue();
+  };
   const skipPrev = () => {
     if (ps.currentTime > 3) { if (_player) _player.seekTo(0, true); return; }
     if (_history.length > 0) {
@@ -529,7 +538,7 @@ export default function MiniPlayer() {
                 </div>}
               <div className="min-w-0">
                 <p className="text-[18px] font-bold truncate leading-tight hover:underline cursor-pointer"
-                  onClick={() => { if ((window as any).__openAlbumTracks) { router.push("/search"); setTimeout(() => (window as any).__openAlbumTracks?.(state.title, state.artist), 300); } else { router.push(`/search?q=${encodeURIComponent(`album tracks ${state.title} by ${state.artist}`)}`); } }}>
+                  onClick={() => router.push(`/search?q=${encodeURIComponent(`${state.artist} albums`)}`)}>
                   {state.title}
                 </p>
                 <p className="text-[14px] truncate hover:underline cursor-pointer" style={{ color: "rgba(255,255,255,0.4)" }}
