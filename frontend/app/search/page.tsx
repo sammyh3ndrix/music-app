@@ -1317,7 +1317,7 @@ function SearchPageInner() {
   const openArtistProfile = async (artistId: string, artistName?: string) => {
     // Show instant placeholder while loading
     setArtistProfileLoading(true);
-    setArtistProfile(artistName ? { name: artistName, images: [], _loading: true } as any : null);
+    setArtistProfile(artistName ? { artist: { name: artistName, images: [], genres: [], followers: { total: 0 } }, _loading: true } as any : null);
     setResults(null);
     setSpotifyResults([]);
 
@@ -1328,7 +1328,7 @@ function SearchPageInner() {
         if (found?.id) {
           artistId = found.id;
           // Show partial data immediately
-          if (found.images?.[0]) setArtistProfile({ name: found.name, images: found.images, genres: found.genres, followers: found.followers, popularity: found.popularity, _loading: true } as any);
+          if (found.images?.[0]) setArtistProfile({ artist: { name: found.name, images: found.images, genres: found.genres || [], followers: found.followers || { total: 0 }, popularity: found.popularity || 0 }, _loading: true } as any);
         }
         else { setArtistProfileLoading(false); return; }
       } catch { setArtistProfileLoading(false); return; }
