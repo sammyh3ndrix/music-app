@@ -533,7 +533,7 @@ export default function MiniPlayer() {
                   {state.title}
                 </p>
                 <p className="text-[14px] truncate hover:underline cursor-pointer" style={{ color: "rgba(255,255,255,0.4)" }}
-                  onClick={() => router.push(`/search?q=${encodeURIComponent(`who sounds like ${state.artist}`)}`)}>
+                  onClick={() => router.push(`/search?q=${encodeURIComponent(`artist profile ${state.artist}`)}`)}>
                   {state.artist}
                 </p>
               </div>
