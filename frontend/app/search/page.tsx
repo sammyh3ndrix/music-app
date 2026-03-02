@@ -1336,7 +1336,8 @@ function SearchPageInner() {
 
   useEffect(() => {
     (window as any).__openArtistProfile = openArtistProfile;
-    return () => { try { delete (window as any).__openArtistProfile; } catch {} };
+    (window as any).__openAlbumTracks = openAlbumTracks;
+    return () => { try { delete (window as any).__openArtistProfile; delete (window as any).__openAlbumTracks; } catch {} };
   }, [openArtistProfile]);
 
   const stopHoverPreview = () => {

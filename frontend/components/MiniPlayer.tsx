@@ -529,11 +529,11 @@ export default function MiniPlayer() {
                 </div>}
               <div className="min-w-0">
                 <p className="text-[18px] font-bold truncate leading-tight hover:underline cursor-pointer"
-                  onClick={() => router.push(`/search?q=${encodeURIComponent(`album tracks by ${state.artist} ${state.title}`)}`)}>
+                  onClick={() => { if ((window as any).__openAlbumTracks) { router.push("/search"); setTimeout(() => (window as any).__openAlbumTracks?.(state.title, state.artist), 300); } else { router.push(`/search?q=${encodeURIComponent(`album tracks ${state.title} by ${state.artist}`)}`); } }}>
                   {state.title}
                 </p>
                 <p className="text-[14px] truncate hover:underline cursor-pointer" style={{ color: "rgba(255,255,255,0.4)" }}
-                  onClick={() => router.push(`/search?q=${encodeURIComponent(`artist profile ${state.artist}`)}`)}>
+                  onClick={() => { if ((window as any).__openArtistProfile) { (window as any).__openArtistProfile(undefined, state.artist); } else { router.push(`/search?q=${encodeURIComponent(`artist profile ${state.artist}`)}`); } }}>
                   {state.artist}
                 </p>
               </div>
