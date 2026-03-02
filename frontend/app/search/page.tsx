@@ -1328,7 +1328,7 @@ function SearchPageInner() {
         if (found?.id) {
           artistId = found.id;
           // Show partial data immediately
-          if (found.images?.[0]) setArtistProfile({ artist: { name: found.name, images: found.images, genres: found.genres || [], followers: found.followers || { total: 0 }, popularity: found.popularity || 0 }, _loading: true } as any);
+          if (found.images?.[0]) setArtistProfile({ artist: { name: found.name, images: found.images, genres: found.genres || [], followers: { total: found.followers?.total || 0 }, popularity: found.popularity || 0 }, _loading: true } as any);
         }
         else { setArtistProfileLoading(false); return; }
       } catch { setArtistProfileLoading(false); return; }
@@ -3756,7 +3756,19 @@ return (
                   )}
 
                   {/* Artist Profile View */}
-                  {artistProfile && (
+                  {artistProfile && artistProfile._loading && (
+                    <div className="flex-1 animate-pulse space-y-4 py-8">
+                      <div className="flex items-center gap-6 p-8 rounded-2xl" style={{ background: "rgba(168,85,247,0.05)", border: "1px solid rgba(168,85,247,0.1)" }}>
+                        <div className="w-32 h-32 rounded-full" style={{ background: "rgba(255,255,255,0.06)" }} />
+                        <div className="flex-1 space-y-3">
+                          <div className="h-8 w-48 rounded-lg" style={{ background: "rgba(255,255,255,0.06)" }} />
+                          <div className="h-4 w-32 rounded" style={{ background: "rgba(255,255,255,0.04)" }} />
+                        </div>
+                      </div>
+                      <p className="text-sm text-center" style={{ color: "rgba(255,255,255,0.3)" }}>Loading artist profile...</p>
+                    </div>
+                  )}
+                  {artistProfile && !artistProfile._loading && (
                     <div className="flex-1"><ArtistProfileView profile={artistProfile} onPlay={playTrack} onAnalyze={runSearch} onExploreArtist={(id: string) => openArtistProfile(id)} /></div>
                   )}
 
