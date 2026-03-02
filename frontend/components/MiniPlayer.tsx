@@ -105,7 +105,7 @@ async function _fetchAndQueueSimilar(title: string, artist: string) {
       headers: { Authorization: `Bearer ${token}` }
     });
     const data = await res.json();
-    const tracks = data?.results || data?.spotify_results || [];
+    const tracks = data?.spotify_results || data?.results || data?.tracks || [];
     const items: QueueItem[] = tracks.slice(0, 10).map((t: any) => ({
       title: t.name || t.title || "",
       artist: t.artists?.map((a: any) => a.name).join(", ") || t.artist || "",
@@ -117,13 +117,26 @@ async function _fetchAndQueueSimilar(title: string, artist: string) {
 }
 
 async function _searchAndPlay(title: string, artist: string, artwork?: string) {
-  try {
-    const q = `${title} ${artist} official audio`;
-    const res = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&q=${encodeURIComponent(q)}&type=video&maxResults=1&key=AIzaSyBAAc3GhireGkjFMRoYGaPlaf6aBrYJbko`);
-    const data = await res.json();
-    const vid = data?.items?.[0]?.id?.videoId;
-    if (vid) playInMiniPlayer(vid, title, artist, artwork);
-  } catch {}
+  const queries = [
+    `${title} ${artist}`,
+    `${title} ${artist} official audio`,
+    `${title} ${artist} official music video`,
+    `${title} ${artist} lyrics`,
+  ];
+  for (const q of queries) {
+    try {
+      const token = localStorage.getItem("token") || "";
+      const res = await fetch(`/api/youtube/search_preview?q=${encodeURIComponent(q)}&limit=1`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      const vid = data?.items?.[0]?.video_id;
+      if (vid) {
+        playInMiniPlayer(vid, title, artist, artwork || data?.items?.[0]?.thumbnail);
+        return;
+      }
+    } catch {}
+  }
 }
 
 // ── PERSISTENT PLAYER ENGINE (outside React) ──
@@ -325,14 +338,16 @@ export default function MiniPlayer() {
   const seek = (pct: number) => { if (_player && ps.duration) _player.seekTo((pct / 100) * ps.duration, true); };
   const changeVolume = (v: number) => { setVol(v); if (_player) _player.setVolume(v); };
   const skipNext = async () => {
+    console.log("[MiniPlayer] Skip next. Queue length:", _queue.length);
     if (_queue.length === 0) {
-      // Queue empty - fetch similar songs first
       const cur = loadState();
       if (cur?.title && cur?.artist) {
+        console.log("[MiniPlayer] Queue empty, fetching similar to:", cur.title);
         await _fetchAndQueueSimilar(cur.title, cur.artist);
+        console.log("[MiniPlayer] After fetch, queue length:", _queue.length);
       }
     }
-    _playNextInQueue();
+    await _playNextInQueue();
   };
   const skipPrev = () => {
     if (ps.currentTime > 3) { if (_player) _player.seekTo(0, true); return; }
