@@ -724,6 +724,10 @@ def _classify_query_intent(q_lower: str) -> str:
     intent = max(buckets.items(), key=lambda kv: kv[1])[0]
     if buckets[intent] <= 0:
         return "lookup"
+    # If the only signal is "similar_artists" but query doesn't have explicit similarity keywords,
+    # it's probably just an artist name lookup, not a "find similar" request
+    if intent == "similar_artists" and not any(k in text for k in ["who sounds like", "artists like", "artist like", "similar", "sounds like", "artists similar"]):
+        return "lookup"
     return intent
 
 
@@ -1092,6 +1096,31 @@ def _save_and_return(user_id: int, result: dict, llm_intent: dict = None) -> dic
 
     if artists or tracks:
         _search_memory.add(user_id, entry)
+
+    # Generate AI response if missing
+    if not result.get("ai_response"):
+        try:
+            from openai import OpenAI
+            _ai_key = os.getenv("OPENAI_API_KEY", "")
+            if _ai_key:
+                _ai_client = OpenAI(api_key=_ai_key)
+                _intent = result.get("intent", "search")
+                _answer = result.get("answer", "")
+                _artist_names = ", ".join([a.get("name","") for a in result.get("similar_artists", [])[:3]])
+                _prompt = f"Query context: {_answer}. Intent: {_intent}. Artists mentioned: {_artist_names}"
+                _ai_resp = _ai_client.chat.completions.create(
+                    model="gpt-4o-mini",
+                    max_tokens=150,
+                    temperature=0.7,
+                    messages=[
+                        {"role": "system", "content": "You are a music expert. Give a brief, insightful 1-2 sentence response about this music query. Be specific, knowledgeable, and conversational. No filler words."},
+                        {"role": "user", "content": _prompt},
+                    ],
+                )
+                result["ai_response"] = _ai_resp.choices[0].message.content.strip()
+                result["model_used"] = "gpt-4o-mini"
+        except Exception as e:
+            print(f"[AI Response gen] Error: {e}")
 
     return result
 
@@ -1590,6 +1619,19 @@ def ask_music(
 
         # Artist-intent phrases (dynamic intent + phrase fallback)
         artist_like_mode = intent_hint == "similar_artists" or any(p in q_lower for p in ["who sounds like", "artists like", "artist like", "sounds like", "similar artist", "similar artists"])
+        # Get client credentials headers as fallback if user OAuth not available
+        if not headers:
+            try:
+                import base64
+                _creds = f"{SPOTIFY_CLIENT_ID}:{SPOTIFY_CLIENT_SECRET}"
+                _b64 = base64.b64encode(_creds.encode()).decode()
+                _tok_resp = httpx.post("https://accounts.spotify.com/api/token", data={"grant_type": "client_credentials"}, headers={"Authorization": f"Basic {_b64}"}, timeout=10)
+                if _tok_resp.status_code == 200:
+                    _cc_token = _tok_resp.json().get("access_token")
+                    if _cc_token:
+                        headers = {"Authorization": f"Bearer {_cc_token}"}
+            except Exception:
+                pass
         if artist_like_mode and headers:
             artist_name = q
             for p in ["who sounds like", "artists like", "artist like", "sounds like"]:
@@ -1612,11 +1654,20 @@ def ask_music(
             for a in similar_artists[:6]:
                 genre_pool.extend(a.get("genres", []))
             summary = _artist_sound_summary(artist_name, genre_pool)
+            # Also fetch top tracks from the seed artist for display
+            _sim_tracks = []
+            try:
+                _s_search = httpx.get("https://api.spotify.com/v1/search", headers=headers, params={"q": artist_name, "type": "track", "limit": 12}, timeout=10)
+                if _s_search.status_code == 200:
+                    _sim_tracks = _s_search.json().get("tracks", {}).get("items", [])
+            except Exception:
+                pass
             return _save_and_return(user.id, {
                 "intent": "similar_artists",
                 "answer": f"{summary} Artists in a similar lane are listed below.",
                 "query_artist": artist_name,
                 "similar_artists": similar_artists,
+                "spotify_results": _sim_tracks,
                 "results": [],
                 "confidence": 94 if similar_artists else 78,
             }, llm_intent)
@@ -1632,12 +1683,22 @@ def ask_music(
                 genre_pool.extend(a.get("genres", []))
             summary = _artist_sound_summary(base_artist, genre_pool)
 
+            # Fetch related tracks too
+            _rel_tracks = []
+            try:
+                _rel_q = f"{track.title} {track.artist}"
+                _rel_search = httpx.get("https://api.spotify.com/v1/search", headers=headers, params={"q": _rel_q, "type": "track", "limit": 12}, timeout=10)
+                if _rel_search.status_code == 200:
+                    _rel_tracks = _rel_search.json().get("tracks", {}).get("items", [])
+            except Exception:
+                pass
             return _save_and_return(user.id, {
                 "intent": "similar",
-                "answer": f"{summary} I also pulled similar artists in the same lane.",
+                "answer": f"{summary} I also pulled similar artists and tracks in the same lane.",
                 "action": f"GET /recommendations/similar/track/{track.id}",
                 "track": {"id": track.id, "title": track.title, "artist": track.artist},
                 "similar_artists": similar_artists,
+                "spotify_results": _rel_tracks,
                 "confidence": 92,
             }, llm_intent)
         return _not_found(song_name)
@@ -1882,6 +1943,7 @@ def ask_music(
             "intent": "search",
             "answer": f"Found {len(results)} semantically-ranked results for '{q}'.",
             "results": results,
+            "spotify_results": ranked,
             "track": {"id": track.id, "title": track.title, "artist": track.artist} if track else None,
             "confidence": 86,
         }, llm_intent)

@@ -2226,6 +2226,11 @@ const runSearch = async (q: string) => {
         setResults({ ...askResult, intent: "playlist_surgery", surgery_note: "Select a playlist from your Vault to analyze" });
         setLoading(false); return;
       }
+      // If backend returned spotify_results, use them directly
+      if (askResult?.spotify_results?.length) {
+        setSpotifyResults(dedupeTracks(askResult.spotify_results));
+      }
+
       const hasRichResult = !!(
         askResult?.results?.length ||
         askResult?.genre_breakdown ||
@@ -2236,7 +2241,8 @@ const runSearch = async (q: string) => {
         askResult?.artist_a ||
         askResult?.tracks?.a ||
         askResult?.genre_intel ||
-        askResult?.similar_artists?.length
+        askResult?.similar_artists?.length ||
+        askResult?.spotify_results?.length
       );
 
       const forceTrackSearch = searchMode === "tracks" || searchMode === "discover";
