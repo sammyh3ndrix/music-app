@@ -1315,21 +1315,27 @@ function SearchPageInner() {
 
   // Play track preview with full player
   const openArtistProfile = async (artistId: string, artistName?: string) => {
+    // Show instant placeholder while loading
+    setArtistProfileLoading(true);
+    setArtistProfile(artistName ? { name: artistName, _loading: true } as any : null);
+    setResults(null);
+    setSpotifyResults([]);
+
     if (!artistId && artistName) {
-      // Search for artist ID first
       try {
         const sr: any = await api.spotifySearch(artistName, "artist", 1);
         const found = sr?.artists?.items?.[0] || sr?.items?.[0];
-        if (found?.id) artistId = found.id;
-        else return;
-      } catch { return; }
+        if (found?.id) {
+          artistId = found.id;
+          // Show partial data immediately
+          if (found.images?.[0]) setArtistProfile({ name: found.name, image: found.images[0].url, genres: found.genres, _loading: true } as any);
+        }
+        else { setArtistProfileLoading(false); return; }
+      } catch { setArtistProfileLoading(false); return; }
     }
-    setArtistProfileLoading(true);
-    setArtistProfile(null);
     try {
       const data: any = await api.artistProfile(artistId);
       setArtistProfile(data);
-      setResults(null);
     } catch {}
     setArtistProfileLoading(false);
   };

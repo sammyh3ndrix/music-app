@@ -513,7 +513,7 @@ class ApiClient {
 
   // Artist Profile
   async artistProfile(artistId: string) {
-    return this.request(`/spotify/artist/${artistId}/profile`);
+    return this.request(`/spotify/artist/${artistId}/profile`, {}, { cacheTtlMs: 300_000 });
   }
 
   async shazamAutocomplete(term: string) {
