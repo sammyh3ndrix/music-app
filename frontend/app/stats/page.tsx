@@ -252,7 +252,7 @@ export default function StatsPage() {
                         #{a.rank}
                       </span>
                       {a.image ? (
-                        <img src={a.image} alt="" className="rounded-full object-cover mb-4" style={{ width: i < 3 ? "80px" : "64px", height: i < 3 ? "80px" : "64px", border: i < 3 ? "3px solid rgba(168,85,247,0.3)" : "2px solid rgba(255,255,255,0.08)" }} />
+                        <img src={a.image} alt="" className="rounded-full object-cover mb-4" style={{ width: i < 3 ? "80px" : "64px", height: i < 3 ? "80px" : "64px", border: i < 3 ? "3px solid rgba(168,85,247,0.3)" : "2px solid rgba(255,255,255,0.08)" }} loading="lazy" />
                       ) : (
                         <div className="w-16 h-16 rounded-full flex items-center justify-center mb-4 text-xl" style={{ background: "rgba(255,255,255,0.05)" }}>🎤</div>
                       )}
@@ -297,7 +297,7 @@ export default function StatsPage() {
                         <span className="text-sm font-bold font-mono mb-3" style={{ color: i < 3 ? "var(--accent)" : "rgba(255,255,255,0.25)" }}>
                           #{t.rank}
                         </span>
-                        {t.artwork && <img src={t.artwork} alt="" className="rounded-xl object-cover mb-4" style={{ width: i < 3 ? "80px" : "64px", height: i < 3 ? "80px" : "64px" }} />}
+                        {t.artwork && <img src={t.artwork} alt="" className="rounded-xl object-cover mb-4" style={{ width: i < 3 ? "80px" : "64px", height: i < 3 ? "80px" : "64px" }} loading="lazy" />}
                         <p className="font-bold truncate w-full group-hover:text-purple-400 transition" style={{ fontSize: i < 3 ? "18px" : "15px" }}>{t.title}</p>
                         <p className="text-sm truncate w-full mt-1" style={{ color: "rgba(255,255,255,0.35)" }}>{t.artist}</p>
                         <span className="text-sm font-bold font-mono mt-3" style={{ color: "rgba(255,255,255,0.25)" }}>

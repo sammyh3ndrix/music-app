@@ -145,7 +145,7 @@ export default function LibraryPage() {
                   >
                     <div className="flex items-center gap-3">
                       <div className="w-12 h-12 rounded-lg bg-white/10 overflow-hidden shrink-0">
-                        {p.cover_image ? <img src={p.cover_image} className="w-full h-full object-cover" /> : null}
+                        {p.cover_image ? <img src={p.cover_image} className="w-full h-full object-cover" loading="lazy" /> : null}
                       </div>
                       <div className="min-w-0">
                         <p className="font-semibold text-sm truncate">{p.name}</p>

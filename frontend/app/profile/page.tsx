@@ -139,7 +139,7 @@ export default function ProfilePage() {
                 <h2 className="text-3xl font-black">Account Basics</h2>
                 <div className="flex items-center gap-5">
                   <div onClick={() => fileRef.current?.click()} className="w-24 h-24 rounded-full overflow-hidden cursor-pointer" style={{ background: "rgba(168,85,247,0.2)" }}>
-                    {profile.profile_picture ? <img src={profile.profile_picture.startsWith("http") ? profile.profile_picture : `http://127.0.0.1:8000${profile.profile_picture}`} className="w-full h-full object-cover" /> : null}
+                    {profile.profile_picture ? <img src={profile.profile_picture.startsWith("http") ? profile.profile_picture : `http://127.0.0.1:8000${profile.profile_picture}`} className="w-full h-full object-cover" loading="lazy" /> : null}
                   </div>
                   <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={uploadPicture} />
                   <div>

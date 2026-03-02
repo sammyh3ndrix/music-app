@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import ToastHost from "@/components/ToastHost";
-import dynamic from "next/dynamic";
-const MiniPlayerMount = dynamic(() => import("@/components/MiniPlayerMount"), { ssr: false });
+import MiniPlayerMount from "@/components/MiniPlayerMount";
 import InterfaceBootstrap from "@/components/InterfaceBootstrap";
 
 export const metadata: Metadata = {

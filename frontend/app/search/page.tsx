@@ -23,7 +23,7 @@ function FeatureResultsView({ results, onPlay, onSearch }: { results: any; onPla
         {ld ? (
           <div>
             <div className="flex items-center gap-4 mb-6">
-              {ld.thumbnail && <img src={ld.thumbnail} alt="" className="w-20 h-20 rounded-xl object-cover" />}
+              {ld.thumbnail && <img src={ld.thumbnail} alt="" className="w-20 h-20 rounded-xl object-cover" loading="lazy" />}
               <div>
                 <h2 className="text-3xl font-bold">{ld.title}</h2>
                 <p className="text-lg" style={{ color: "rgba(255,255,255,0.6)" }}>{ld.artist}</p>
@@ -68,7 +68,7 @@ function FeatureResultsView({ results, onPlay, onSearch }: { results: any; onPla
             <div key={`mood-${i}`} className="flex items-center gap-3 px-4 py-3 rounded-xl transition-all hover:bg-white/5 cursor-pointer group" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)" }}
               onClick={() => onPlay?.({ id: t.spotify_id, title: t.title, artist: t.artist, artwork: t.artwork, preview_url: t.preview_url })}>
               <span className="text-sm font-bold w-6 text-center" style={{ color: "rgba(255,255,255,0.3)" }}>{i + 1}</span>
-              {t.artwork && <img src={t.artwork} alt="" className="w-11 h-11 rounded-lg object-cover" />}
+              {t.artwork && <img src={t.artwork} alt="" className="w-11 h-11 rounded-lg object-cover" loading="lazy" />}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-bold truncate group-hover:text-purple-300">{t.title}</div>
                 <div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{t.artist}</div>
@@ -92,7 +92,7 @@ function FeatureResultsView({ results, onPlay, onSearch }: { results: any; onPla
           {releases.map((r: any, i: number) => (
             <a key={`rel-${i}`} href={r.spotify_url} target="_blank" rel="noopener noreferrer"
               className="rounded-xl p-3 transition-all hover:brightness-110 hover:scale-[1.02]" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}>
-              {r.artwork && <img src={r.artwork} alt="" className="w-full aspect-square rounded-lg object-cover mb-2" />}
+              {r.artwork && <img src={r.artwork} alt="" className="w-full aspect-square rounded-lg object-cover mb-2" loading="lazy" />}
               <div className="text-sm font-bold truncate">{r.name}</div>
               <div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{r.artist}</div>
               <div className="flex items-center gap-2 mt-1">
@@ -228,7 +228,7 @@ function FeatureResultsView({ results, onPlay, onSearch }: { results: any; onPla
               {(data.artists || []).map((a: any, i: number) => (
                 <div key={`tl-a-${i}`} className="shrink-0 text-center w-16">
                   <div className="w-12 h-12 rounded-full overflow-hidden mx-auto mb-1" style={{ background: "rgba(255,255,255,0.08)" }}>
-                    {a.image && <img src={a.image} alt="" className="w-full h-full object-cover" />}
+                    {a.image && <img src={a.image} alt="" className="w-full h-full object-cover" loading="lazy" />}
                   </div>
                   <div className="text-xs truncate">{a.name}</div>
                 </div>
@@ -238,7 +238,7 @@ function FeatureResultsView({ results, onPlay, onSearch }: { results: any; onPla
               {(data.tracks || []).map((t: any, i: number) => (
                 <div key={`tl-t-${i}`} className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-white/5 cursor-pointer"
                   onClick={() => onPlay?.({ title: t.title, artist: t.artist, artwork: t.artwork })}>
-                  {t.artwork && <img src={t.artwork} alt="" className="w-9 h-9 rounded-md object-cover" />}
+                  {t.artwork && <img src={t.artwork} alt="" className="w-9 h-9 rounded-md object-cover" loading="lazy" />}
                   <div className="min-w-0">
                     <div className="text-xs font-bold truncate">{t.title}</div>
                     <div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{t.artist}</div>
@@ -343,7 +343,7 @@ function FeatureResultsView({ results, onPlay, onSearch }: { results: any; onPla
           {(bd.matches || []).map((m: any, i: number) => (
             <div key={`bpm-${i}`} className="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 cursor-pointer" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)" }}
               onClick={() => onPlay?.({ id: m.spotify_id, title: m.title, artist: m.artist, artwork: m.artwork, preview_url: m.preview_url })}>
-              {m.artwork && <img src={m.artwork} alt="" className="w-10 h-10 rounded-lg object-cover" />}
+              {m.artwork && <img src={m.artwork} alt="" className="w-10 h-10 rounded-lg object-cover" loading="lazy" />}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-bold truncate">{m.title}</div>
                 <div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{m.artist}</div>
@@ -494,7 +494,7 @@ function AnalysisView({ results, onPlay }: { results: any; onPlay?: (track: any)
         <div className="relative z-10 flex items-center gap-6 w-full">
         <div className="relative group shrink-0">
           {track.artwork_url && (
-            <img src={track.artwork_url} alt="" className="w-36 h-36 rounded-2xl object-cover" style={{ border: "2px solid var(--card-border)" }} />
+            <img src={track.artwork_url} alt="" className="w-36 h-36 rounded-2xl object-cover" style={{ border: "2px solid var(--card-border)" }} loading="lazy" />
           )}
           {onPlay && (
             <button onClick={() => onPlay({ id: track.spotify_id || track.id, title: track.title, artist: track.artist, artwork: track.artwork_url, preview_url: track.preview_url })}
@@ -2486,7 +2486,7 @@ return (
                       <div className="absolute inset-0 opacity-20" style={{ background: "radial-gradient(circle at 80% 20%, rgba(168,85,247,0.4), transparent 60%)" }} />
                       <div className="relative flex items-center gap-2.5">
                         <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0 ring-2 ring-purple-500/30">
-                          {currentTrack.artwork && <img src={currentTrack.artwork} alt="" className="w-full h-full object-cover" />}
+                          {currentTrack.artwork && <img src={currentTrack.artwork} alt="" className="w-full h-full object-cover" loading="lazy" />}
                         </div>
                         <div className="min-w-0">
                           <div className="text-xs font-bold truncate">{currentTrack.title}</div>
@@ -2691,7 +2691,7 @@ return (
                                       onDragStart={(e) => { e.dataTransfer.setData("application/json", JSON.stringify({ id: t.track?.id || t.id, title: t.track?.name || t.name, artist: t.track?.artists?.[0]?.name || t.artist || "", uri: t.track?.uri || t.uri || "" })); }}
                                       style={{ background: ti%2===0?"rgba(255,255,255,0.02)":"transparent" }}>
                                       <span className="w-4 text-center font-bold" style={{ color: "rgba(255,255,255,0.3)" }}>{ti+1}</span>
-                                      {(t.track?.album?.images?.[0]?.url || t.artwork) && <img src={t.track?.album?.images?.[0]?.url || t.artwork} alt="" className="w-7 h-7 rounded object-cover" />}
+                                      {(t.track?.album?.images?.[0]?.url || t.artwork) && <img src={t.track?.album?.images?.[0]?.url || t.artwork} alt="" className="w-7 h-7 rounded object-cover" loading="lazy" />}
                                       <div className="flex-1 min-w-0">
                                         <div className="truncate font-semibold">{t.track?.name || t.name}</div>
                                         <div className="truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{t.track?.artists?.[0]?.name || t.artist || ""}</div>
@@ -2737,7 +2737,7 @@ return (
                           className="w-10 h-10 rounded-full overflow-hidden shrink-0 cursor-pointer transition-all hover:scale-110 hover:z-10 ring-2"
                           style={{ zIndex: 6 - i, boxShadow: "0 0 0 2px rgba(12,10,24,0.9)" }}
                           title={a.name}>
-                          {a.image ? <img src={a.image} alt={a.name} className="w-full h-full object-cover" /> :
+                          {a.image ? <img src={a.image} alt={a.name} className="w-full h-full object-cover" loading="lazy" /> :
                             <div className="w-full h-full flex items-center justify-center text-[10px] font-bold" style={{ background: "rgba(168,85,247,0.2)" }}>{a.name?.[0]}</div>}
                         </div>
                       ))}
@@ -2757,7 +2757,7 @@ return (
                         onClick={() => runSearch(`analyze album ${al.name} by ${al.artist}`)}
                         className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg transition-all hover:bg-white/5 cursor-pointer group">
                         <div className="w-10 h-10 rounded-lg shrink-0 overflow-hidden" style={{ background: "rgba(255,255,255,0.05)" }}>
-                          {al.artwork && <img src={al.artwork} alt="" className="w-full h-full object-cover" />}
+                          {al.artwork && <img src={al.artwork} alt="" className="w-full h-full object-cover" loading="lazy" />}
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="text-sm font-semibold truncate group-hover:text-purple-300 transition-colors">{al.name}</div>
@@ -2960,7 +2960,7 @@ return (
                 )}
                 {audioIdResult?.identified && (
                   <div className="mt-2 mx-2 p-3 rounded-xl flex items-center gap-3" style={{ background: "rgba(168,85,247,0.08)", border: "1px solid rgba(168,85,247,0.2)" }}>
-                    {audioIdResult.artwork_url && <img src={audioIdResult.artwork_url} alt="" className="w-12 h-12 rounded-lg" />}
+                    {audioIdResult.artwork_url && <img src={audioIdResult.artwork_url} alt="" className="w-12 h-12 rounded-lg" loading="lazy" />}
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-bold">{audioIdResult.title}</p>
                       <p className="text-xs" style={{ color: "rgba(255,255,255,0.5)" }}>{audioIdResult.artist}</p>
@@ -3242,7 +3242,7 @@ return (
                           <div key={`mood-${i}`} className="shrink-0 w-[160px] rounded-xl p-3 cursor-pointer transition-all hover:brightness-110"
                             style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}
                             onClick={() => runSearch(`analyze ${t.title} by ${t.artist}`)}>
-                            {t.artwork && <img src={t.artwork} alt="" className="w-full aspect-square rounded-lg mb-2" />}
+                            {t.artwork && <img src={t.artwork} alt="" className="w-full aspect-square rounded-lg mb-2" loading="lazy" />}
                             <p className="text-xs font-bold truncate">{t.title}</p>
                             <p className="text-[10px] truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{t.artist}</p>
                           </div>
@@ -3557,7 +3557,7 @@ return (
                             style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}
                             onClick={() => runSearch(`analyze ${t.title} by ${t.artist}`)}>
                             <div className="relative group/tryplay">
-                              {t.artwork && <img src={t.artwork} alt="" className="w-full h-[130px] rounded-lg object-cover mb-2" />}
+                              {t.artwork && <img src={t.artwork} alt="" className="w-full h-[130px] rounded-lg object-cover mb-2" loading="lazy" />}
                               <button onClick={(e) => { e.stopPropagation(); playTrack({ id: t.id, title: t.title, artist: t.artist, artwork: t.artwork, preview_url: t.preview_url }); }}
                                 className="absolute bottom-4 right-2 w-10 h-10 rounded-full flex items-center justify-center opacity-0 group-hover/tryplay:opacity-100 translate-y-2 group-hover/tryplay:translate-y-0 transition-all duration-200 shadow-xl hover:scale-105"
                                 style={{ background: "linear-gradient(135deg, #a855f7, #7c3aed)", boxShadow: "0 4px 15px rgba(168,85,247,0.4)" }}>
@@ -3599,7 +3599,7 @@ return (
                           <div key={`ct-${i}`} className="flex items-center gap-2.5 p-2.5 rounded-xl cursor-pointer transition-all hover:brightness-110"
                             style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)" }}
                             onClick={() => runSearch(`analyze ${t.title} by ${t.artist}`)}>
-                            {t.artwork && <img src={t.artwork} alt="" className="w-10 h-10 rounded-lg" />}
+                            {t.artwork && <img src={t.artwork} alt="" className="w-10 h-10 rounded-lg" loading="lazy" />}
                             <div className="flex-1 min-w-0">
                               <p className="text-sm font-bold truncate">{t.title}</p>
                               <p className="text-[10px] truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{t.artist}</p>
@@ -3642,7 +3642,7 @@ return (
                                   style={{ border: "none" }}
                                 />
                               ) : v.thumbnail ? (
-                                <img src={v.thumbnail} alt="" className="w-full h-full object-cover" />
+                                <img src={v.thumbnail} alt="" className="w-full h-full object-cover" loading="lazy" />
                               ) : (
                                 <div className="w-full h-full" />
                               )}
@@ -3840,7 +3840,7 @@ return (
                         {/* Track header */}
                         {results.track?.artwork_url && (
                           <div className="flex items-center gap-4 mb-5">
-                            <img src={results.track.artwork_url} alt="" className="w-16 h-16 rounded-xl object-cover" />
+                            <img src={results.track.artwork_url} alt="" className="w-16 h-16 rounded-xl object-cover" loading="lazy" />
                             <div>
                               <h2 className="text-xl font-bold">{results.track?.title}</h2>
                               <p className="text-sm" style={{ color: "rgba(255,255,255,0.55)" }}>{results.track?.artist}</p>
@@ -3957,7 +3957,7 @@ return (
                                   <div key={`${a.name}-${i}`} data-sim-card onClick={() => runSearch(`who sounds like ${a.name}`)}
                                     className="snap-start shrink-0 w-[160px] text-center p-2.5 rounded-xl transition-all cursor-pointer"
                                     style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}>
-                                    {a.image && <img src={a.image} alt="" className="w-12 h-12 rounded-full mx-auto mb-1.5 object-cover" />}
+                                    {a.image && <img src={a.image} alt="" className="w-12 h-12 rounded-full mx-auto mb-1.5 object-cover" loading="lazy" />}
                                     <p className="text-sm font-bold truncate">{a.name}</p>
                                     <p className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{(a.genres || []).slice(0, 1).join(", ") || "—"}</p>
                                     <div className="flex gap-1 justify-center mt-1.5">
@@ -3996,7 +3996,7 @@ return (
                             <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
                               {results.top_artists.map((a: any, i: number) => (
                                 <div key={i} className="text-center p-2 rounded-lg" style={{ background: "rgba(255,255,255,0.03)" }}>
-                                  {a.image && <img src={a.image} alt="" className="w-12 h-12 rounded-full mx-auto mb-1 object-cover" />}
+                                  {a.image && <img src={a.image} alt="" className="w-12 h-12 rounded-full mx-auto mb-1 object-cover" loading="lazy" />}
                                   <p className="text-sm font-bold truncate">{a.name}</p>
                                 </div>
                               ))}
@@ -4016,7 +4016,7 @@ return (
                                   style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.06)" }}
                                   onClick={() => runSearch(`analyze ${t.name} by ${t.artist}`)}>
                                   <span className="text-sm font-mono w-8 text-right font-bold" style={{ color: "rgba(255,255,255,0.4)" }}>{String(i + 4).padStart(2, "0")}</span>
-                                  {t.image && <img src={t.image} alt="" className="w-10 h-10 rounded-lg object-cover" />}
+                                  {t.image && <img src={t.image} alt="" className="w-10 h-10 rounded-lg object-cover" loading="lazy" />}
                                   <div className="flex-1 min-w-0">
                                     <p className="text-sm font-bold truncate">{t.name}</p>
                                     <p className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{t.artist}</p>
@@ -4040,7 +4040,7 @@ return (
                                   style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.06)" }}
                                   onClick={() => runSearch(`analyze ${t.name} by ${t.artist}`)}>
                                   <span className="text-sm font-mono w-8 text-right font-bold" style={{ color: "rgba(255,255,255,0.4)" }}>{String(i + 4).padStart(2, "0")}</span>
-                                  {t.image && <img src={t.image} alt="" className="w-10 h-10 rounded-lg object-cover" />}
+                                  {t.image && <img src={t.image} alt="" className="w-10 h-10 rounded-lg object-cover" loading="lazy" />}
                                   <div className="flex-1 min-w-0">
                                     <p className="text-sm font-bold truncate">{t.name}</p>
                                     <p className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{t.artist}</p>
@@ -4061,7 +4061,7 @@ return (
                                 className="group relative rounded-xl overflow-hidden aspect-square transition-all hover:scale-[1.03] hover:shadow-2xl"
                                 style={{ border: "1px solid rgba(255,255,255,0.1)" }}>
                                 {t.image ? (
-                                  <img src={t.image} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                                  <img src={t.image} alt="" className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
                                 ) : (
                                   <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, hsl(${i * 40 + 260}, 60%, 20%), hsl(${i * 40 + 280}, 80%, 10%))` }} />
                                 )}
@@ -4091,7 +4091,7 @@ return (
                                   style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.06)" }}
                                 onClick={() => t.spotify_id ? runSearch(`analyze ${t.title || t.name} by ${t.artist}`) : null}>
                                 <span className="text-sm font-mono w-8 text-right font-bold" style={{ color: "rgba(255,255,255,0.4)" }}>{String(i + 4).padStart(2, "0")}</span>
-                                {t.image && <img src={t.image} alt="" className="w-10 h-10 rounded-lg object-cover" />}
+                                {t.image && <img src={t.image} alt="" className="w-10 h-10 rounded-lg object-cover" loading="lazy" />}
                                 <div className="flex-1 min-w-0">
                                   <p className="text-lg font-bold truncate">{t.title || t.name}</p>
                                   {t.artist && <p className="text-base truncate" style={{ color: "rgba(255,255,255,0.6)" }}>{t.artist}</p>}
@@ -4212,7 +4212,7 @@ return (
                                 <div className="relative rounded-2xl overflow-hidden mb-5" style={{ background: "linear-gradient(135deg, rgba(168,85,247,0.15) 0%, rgba(12,10,24,0.95) 60%)" }}>
                                   <div className="flex items-end gap-6 p-6">
                                     {(results.album.images?.[0] || spotifyResults?.[0]?.album?.images?.[0]) ? (
-                                      <img src={results.album.images?.[0]?.url || spotifyResults[0]?.album?.images?.[0]?.url} alt="" className="w-[200px] h-[200px] rounded-xl shadow-2xl shrink-0" style={{ boxShadow: "0 8px 40px rgba(0,0,0,0.5)" }} />
+                                      <img src={results.album.images?.[0]?.url || spotifyResults[0]?.album?.images?.[0]?.url} alt="" className="w-[200px] h-[200px] rounded-xl shadow-2xl shrink-0" style={{ boxShadow: "0 8px 40px rgba(0,0,0,0.5)" }} loading="lazy" />
                                     ) : (
                                       <div className="w-[200px] h-[200px] rounded-xl flex items-center justify-center text-5xl shrink-0" style={{ background: "rgba(168,85,247,0.1)" }}>&#127925;</div>
                                     )}
@@ -4284,7 +4284,7 @@ return (
                                       </div>
                                       {/* Track artwork */}
                                       {(track.album?.images?.[0]?.url || results.album?.images?.[0]?.url || spotifyResults?.[0]?.album?.images?.[0]?.url) && (
-                                        <img src={track.album?.images?.[0]?.url || results.album?.images?.[0]?.url || spotifyResults[0]?.album?.images?.[0]?.url} alt="" className="w-11 h-11 rounded-lg shrink-0" />
+                                        <img src={track.album?.images?.[0]?.url || results.album?.images?.[0]?.url || spotifyResults[0]?.album?.images?.[0]?.url} alt="" className="w-11 h-11 rounded-lg shrink-0" loading="lazy" />
                                       )}
                                       {/* Title + explicit badge */}
                                       <div className="flex-1 min-w-0">
@@ -4396,7 +4396,7 @@ return (
                                   style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.06)" }}
                                       onClick={() => runSearch(`who sounds like ${track.name}`)}>
                                       <span className="text-sm font-mono w-8 text-right font-bold" style={{ color: "rgba(255,255,255,0.4)" }}>{String(i + 4).padStart(2, "0")}</span>
-                                      {track.image ? <img src={track.image} alt="" className="w-14 h-14 rounded-full object-cover" /> :
+                                      {track.image ? <img src={track.image} alt="" className="w-14 h-14 rounded-full object-cover" loading="lazy" /> :
                                         <div className="w-14 h-14 rounded-full flex items-center justify-center text-xl" style={{ background: "rgba(255,255,255,0.05)" }}>🎤</div>}
                                       <div className="flex-1 min-w-0">
                                         <p className="text-sm font-bold truncate">{track.name}</p>
@@ -4432,7 +4432,7 @@ return (
                                       <span className="text-sm font-mono font-bold group-hover:hidden" style={{ color: "rgba(255,255,255,0.4)" }}>{String(i + 4).padStart(2, "0")}</span>
                                       <svg className="hidden group-hover:block" width="16" height="16" viewBox="0 0 24 24" fill="#a855f7"><polygon points="6,3 20,12 6,21"/></svg>
                                     </div>
-                                    {track.album?.images?.[0] ? <img src={track.album.images[0].url} alt="" className="w-14 h-14 rounded-xl object-cover" /> :
+                                    {track.album?.images?.[0] ? <img src={track.album.images[0].url} alt="" className="w-14 h-14 rounded-xl object-cover" loading="lazy" /> :
                                       <div className="w-14 h-14 rounded-xl flex items-center justify-center text-xl" style={{ background: "rgba(255,255,255,0.05)" }}>🎵</div>}
                                     <div className="flex-1 min-w-0">
                                       <p className="text-lg font-bold truncate">{track.name}</p>
@@ -4578,7 +4578,7 @@ return (
                 {breakoutArtists?.breakout_artists?.slice(0, 5).map((a: any, i: number) => (
                   <div key={i} className="flex items-center gap-2 py-1.5 cursor-pointer" onClick={() => runSearch(a.name)}
                     style={{ borderTop: i ? "1px solid rgba(255,255,255,0.04)" : "none" }}>
-                    {a.image && <img src={a.image} alt="" className="w-7 h-7 rounded-full" />}
+                    {a.image && <img src={a.image} alt="" className="w-7 h-7 rounded-full" loading="lazy" />}
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold truncate">{a.name}</p>
                       <p className="text-[9px]" style={{ color: "rgba(255,255,255,0.3)" }}>{a.followers?.toLocaleString()} followers</p>
@@ -4841,7 +4841,7 @@ export default function SearchPage() {
         <div className="relative rounded-2xl overflow-hidden p-8" style={{ background: "linear-gradient(135deg, rgba(18,18,22,0.97), rgba(168,85,247,0.08))", border: "1px solid rgba(168,85,247,0.15)", minHeight: "200px" }}>
           {a.images?.[0]?.url && <div className="absolute inset-0 opacity-15" style={{ background: `url(${a.images[0].url}) center/cover`, filter: "blur(50px) saturate(1.5)" }} />}
           <div className="relative z-10 flex items-center gap-6">
-            {a.images?.[0]?.url && <img src={a.images[0].url} alt="" className="w-32 h-32 rounded-full object-cover" style={{ border: "3px solid rgba(168,85,247,0.3)", boxShadow: "0 0 30px rgba(168,85,247,0.2)" }} />}
+            {a.images?.[0]?.url && <img src={a.images[0].url} alt="" className="w-32 h-32 rounded-full object-cover" style={{ border: "3px solid rgba(168,85,247,0.3)", boxShadow: "0 0 30px rgba(168,85,247,0.2)" }} loading="lazy" />}
             <div className="flex-1">
               <h2 className="text-4xl font-black tracking-tight">{a.name}</h2>
               <div className="flex flex-wrap gap-2 mt-2">{(a.genres || []).map((g: string) => (<span key={g} className="px-3 py-1 rounded-full text-xs font-bold" style={{ background: "rgba(168,85,247,0.1)", color: "var(--accent)" }}>{g}</span>))}</div>
@@ -4860,7 +4860,7 @@ export default function SearchPage() {
         {profile.top_tracks?.length > 0 && (<div className="p-6 rounded-2xl" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.08)" }}><h3 className="text-xl font-bold mb-4" style={{ background: "linear-gradient(135deg, #a855f7, #6366f1)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>Top Tracks</h3><div className="space-y-1">{profile.top_tracks.slice(0, showMore.tracks).map((t: any, i: number) => (<div key={t.id} className="flex items-center gap-3 p-3 rounded-xl transition-all hover:brightness-110 cursor-pointer group" style={{ background: i % 2 === 0 ? "rgba(255,255,255,0.02)" : "transparent" }} onClick={() => { onAnalyze(`analyze ${t.name} by ${a.name}`); try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch {} }}
                               draggable
                               onDragStart={(e) => { e.dataTransfer.setData("application/json", JSON.stringify({ id: t.id, title: t.name, artist: a.name, uri: t.uri || "", artwork: t.artwork })); }}
-                              ><span className="text-sm font-bold w-6 text-center" style={{ color: "rgba(255,255,255,0.3)" }}>{i + 1}</span>{t.artwork && <img src={t.artwork} alt="" className="w-10 h-10 rounded-lg object-cover" />}<div className="flex-1 min-w-0"><div className="text-sm font-bold truncate">{t.name}</div><div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.4)" }}><button onClick={(e)=>{e.stopPropagation(); onAnalyze(`album ${t.album} by ${a.name}`);}} className="hover:underline" style={{ color: "rgba(59,130,246,0.9)" }}>{t.album}</button></div></div><div className="text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>{t.duration_ms ? `${Math.floor(t.duration_ms/60000)}:${String(Math.floor((t.duration_ms%60000)/1000)).padStart(2,"0")}` : ""}</div><div className="text-xs font-bold px-2 py-1 rounded-md" style={{ background: "rgba(168,85,247,0.1)", color: "var(--accent)" }}>{t.popularity}</div><button onClick={(e) => { e.stopPropagation(); onAnalyze(`analyze ${t.name} by ${a.name}`); try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch {} }} className="px-2 py-1 rounded-md text-[10px] font-bold" style={{ background: "rgba(59,130,246,0.12)", color: "#60a5fa", border: "1px solid rgba(59,130,246,0.25)" }}>Analyze</button>{t.preview_url && (<button onClick={(e) => { e.stopPropagation(); onPlay({ id: t.id, title: t.name, artist: a.name, artwork: t.artwork, preview_url: t.preview_url }); }} className="opacity-0 group-hover:opacity-100 transition-opacity w-8 h-8 rounded-full flex items-center justify-center" style={{ background: "rgba(168,85,247,0.2)" }}><svg width="12" height="12" viewBox="0 0 24 24" fill="white"><polygon points="8,5 19,12 8,19"/></svg></button>)}</div>))}</div>
+                              ><span className="text-sm font-bold w-6 text-center" style={{ color: "rgba(255,255,255,0.3)" }}>{i + 1}</span>{t.artwork && <img src={t.artwork} alt="" className="w-10 h-10 rounded-lg object-cover" loading="lazy" />}<div className="flex-1 min-w-0"><div className="text-sm font-bold truncate">{t.name}</div><div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.4)" }}><button onClick={(e)=>{e.stopPropagation(); onAnalyze(`album ${t.album} by ${a.name}`);}} className="hover:underline" style={{ color: "rgba(59,130,246,0.9)" }}>{t.album}</button></div></div><div className="text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>{t.duration_ms ? `${Math.floor(t.duration_ms/60000)}:${String(Math.floor((t.duration_ms%60000)/1000)).padStart(2,"0")}` : ""}</div><div className="text-xs font-bold px-2 py-1 rounded-md" style={{ background: "rgba(168,85,247,0.1)", color: "var(--accent)" }}>{t.popularity}</div><button onClick={(e) => { e.stopPropagation(); onAnalyze(`analyze ${t.name} by ${a.name}`); try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch {} }} className="px-2 py-1 rounded-md text-[10px] font-bold" style={{ background: "rgba(59,130,246,0.12)", color: "#60a5fa", border: "1px solid rgba(59,130,246,0.25)" }}>Analyze</button>{t.preview_url && (<button onClick={(e) => { e.stopPropagation(); onPlay({ id: t.id, title: t.name, artist: a.name, artwork: t.artwork, preview_url: t.preview_url }); }} className="opacity-0 group-hover:opacity-100 transition-opacity w-8 h-8 rounded-full flex items-center justify-center" style={{ background: "rgba(168,85,247,0.2)" }}><svg width="12" height="12" viewBox="0 0 24 24" fill="white"><polygon points="8,5 19,12 8,19"/></svg></button>)}</div>))}</div>
           {profile.top_tracks.length > showMore.tracks && (
             <div className="mt-3 flex justify-center">
               <button onClick={() => setShowMore(prev => ({ ...prev, tracks: prev.tracks + 10 }))}
@@ -4873,7 +4873,7 @@ export default function SearchPage() {
         </div>)}
 
         <div className="text-xs font-bold uppercase tracking-wider" style={{ color: "rgba(168,85,247,0.6)" }}>Catalog</div>
-        {profile.albums?.length > 0 && (<div className="p-6 rounded-2xl" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.08)" }}><h3 className="text-xl font-bold mb-4">Discography</h3><div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3">{profile.albums.slice(0, showMore.albums).map((al: any) => (<div key={al.id} className="group cursor-pointer transition-all hover:scale-[1.03]" onClick={() => onAnalyze(`album ${al.name} by ${a.name}`)}>{al.artwork ? <img src={al.artwork} alt="" className="w-full aspect-square rounded-xl object-cover" /> : <div className="w-full aspect-square rounded-xl" style={{ background: "rgba(255,255,255,0.05)" }} />}<div className="text-xs font-bold mt-1.5 truncate">{al.name}</div><div className="text-[10px]" style={{ color: "rgba(255,255,255,0.3)" }}>{al.release_date?.slice(0,4)} {String.fromCodePoint(0x00B7)} {al.album_type}</div></div>))}</div>
+        {profile.albums?.length > 0 && (<div className="p-6 rounded-2xl" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.08)" }}><h3 className="text-xl font-bold mb-4">Discography</h3><div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3">{profile.albums.slice(0, showMore.albums).map((al: any) => (<div key={al.id} className="group cursor-pointer transition-all hover:scale-[1.03]" onClick={() => onAnalyze(`album ${al.name} by ${a.name}`)}>{al.artwork ? <img src={al.artwork} alt="" className="w-full aspect-square rounded-xl object-cover" loading="lazy" /> : <div className="w-full aspect-square rounded-xl" style={{ background: "rgba(255,255,255,0.05)" }} />}<div className="text-xs font-bold mt-1.5 truncate">{al.name}</div><div className="text-[10px]" style={{ color: "rgba(255,255,255,0.3)" }}>{al.release_date?.slice(0,4)} {String.fromCodePoint(0x00B7)} {al.album_type}</div></div>))}</div>
           {profile.albums.length > showMore.albums && (
             <div className="mt-3 flex justify-center">
               <button onClick={() => setShowMore(prev => ({ ...prev, albums: prev.albums + 12 }))}
@@ -4893,7 +4893,7 @@ export default function SearchPage() {
                 <div key={t.id || i} draggable
                               onDragStart={(e) => { e.dataTransfer.setData("application/json", JSON.stringify({ id: t.id || "", title: t.name || "", artist: t.artist_name || "" })); }}
                               className="flex items-center gap-3 p-3 rounded-xl cursor-pointer group" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }} onClick={() => { onAnalyze(`analyze ${t.name} by ${a.name}`); try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch {} }}>
-                  {t.artwork ? <img src={t.artwork} alt="" className="w-10 h-10 rounded-lg object-cover" /> : <div className="w-10 h-10 rounded-lg" style={{ background: "rgba(255,255,255,0.05)" }} />}
+                  {t.artwork ? <img src={t.artwork} alt="" className="w-10 h-10 rounded-lg object-cover" loading="lazy" /> : <div className="w-10 h-10 rounded-lg" style={{ background: "rgba(255,255,255,0.05)" }} />}
                   <div className="flex-1 min-w-0">
                     <div className="text-xs font-bold truncate">{t.name}</div>
                     <div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.35)" }}>{t.primary_artist || "Collab"} {String.fromCodePoint(0x00B7)} <button onClick={(e)=>{e.stopPropagation(); onAnalyze(`album ${t.album} by ${a.name}`);}} className="hover:underline" style={{ color: "rgba(59,130,246,0.9)" }}>{t.album}</button></div>
@@ -4913,10 +4913,10 @@ export default function SearchPage() {
             )}
           </>
         ) : (profile.appears_on || []).length > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">{(profile.appears_on || []).slice(0, 18).map((al: any) => (<div key={al.id} className="group cursor-pointer" onClick={() => onAnalyze(`album ${al.name}`)}>{al.artwork ? <img src={al.artwork} alt="" className="w-full aspect-square rounded-xl object-cover" /> : <div className="w-full aspect-square rounded-xl" style={{ background: "rgba(255,255,255,0.05)" }} />}<div className="text-xs font-bold mt-1.5 truncate">{al.name}</div><div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.35)" }}>{(al.artists || []).map((x: any) => x.name).slice(0,2).join(', ')}</div></div>))}</div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">{(profile.appears_on || []).slice(0, 18).map((al: any) => (<div key={al.id} className="group cursor-pointer" onClick={() => onAnalyze(`album ${al.name}`)}>{al.artwork ? <img src={al.artwork} alt="" className="w-full aspect-square rounded-xl object-cover" loading="lazy" /> : <div className="w-full aspect-square rounded-xl" style={{ background: "rgba(255,255,255,0.05)" }} />}<div className="text-xs font-bold mt-1.5 truncate">{al.name}</div><div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.35)" }}>{(al.artists || []).map((x: any) => x.name).slice(0,2).join(', ')}</div></div>))}</div>
         ) : (<div className="text-sm" style={{ color: "rgba(255,255,255,0.45)" }}>No featured appearances found yet.</div>)} </div>
 
-        {profile.related_artists?.length > 0 && (<div className="p-6 rounded-2xl" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.08)" }}><h3 className="text-xl font-bold mb-4">Fans Also Like</h3><div className="grid grid-cols-4 gap-3">{profile.related_artists.slice(0, showMore.related).map((r: any) => (<div key={r.id} className="text-center cursor-pointer transition-all hover:scale-[1.05]" onClick={() => onExploreArtist(r.id)}>{r.image ? <img src={r.image} alt="" className="w-16 h-16 rounded-full mx-auto object-cover" /> : <div className="w-16 h-16 rounded-full mx-auto" style={{ background: "rgba(255,255,255,0.05)" }} />}<div className="text-xs font-bold mt-1.5 truncate">{r.name}</div><div className="text-[10px]" style={{ color: "rgba(255,255,255,0.3)" }}>{(r.genres || []).slice(0,1).join("")}</div></div>))}</div>
+        {profile.related_artists?.length > 0 && (<div className="p-6 rounded-2xl" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.08)" }}><h3 className="text-xl font-bold mb-4">Fans Also Like</h3><div className="grid grid-cols-4 gap-3">{profile.related_artists.slice(0, showMore.related).map((r: any) => (<div key={r.id} className="text-center cursor-pointer transition-all hover:scale-[1.05]" onClick={() => onExploreArtist(r.id)}>{r.image ? <img src={r.image} alt="" className="w-16 h-16 rounded-full mx-auto object-cover" loading="lazy" /> : <div className="w-16 h-16 rounded-full mx-auto" style={{ background: "rgba(255,255,255,0.05)" }} />}<div className="text-xs font-bold mt-1.5 truncate">{r.name}</div><div className="text-[10px]" style={{ color: "rgba(255,255,255,0.3)" }}>{(r.genres || []).slice(0,1).join("")}</div></div>))}</div>
           {profile.related_artists.length > showMore.related && (
             <div className="mt-3 flex justify-center">
               <button onClick={() => setShowMore(prev => ({ ...prev, related: prev.related + 8 }))}
@@ -5048,7 +5048,7 @@ export default function SearchPage() {
               )}
             </div>
             {geniusData.header_image_url && (
-              <img src={geniusData.header_image_url} alt="" className="w-full h-32 object-cover rounded-xl mb-3 opacity-60" />
+              <img src={geniusData.header_image_url} alt="" className="w-full h-32 object-cover rounded-xl mb-3 opacity-60" loading="lazy" />
             )}
             {geniusData.stats && (
               <div className="grid grid-cols-3 gap-2">

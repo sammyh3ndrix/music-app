@@ -149,7 +149,7 @@ function AutoInput({ value, onChange, placeholder, color, label, onSelect, mode,
             {suggestions.map((s) => (
               <button key={s.id} onClick={() => { onSelect(s.name); onChange(s.name); setShowSuggestions(false); }}
                 className="w-full flex items-center gap-2.5 px-3 py-2 text-left transition-all duration-150 hover:bg-white/[0.05]">
-                {s.image ? <img src={s.image} alt="" className="w-7 h-7 rounded-full object-cover" /> : (
+                {s.image ? <img src={s.image} alt="" className="w-7 h-7 rounded-full object-cover" loading="lazy" /> : (
                   <div className="w-7 h-7 rounded-full flex items-center justify-center" style={{ background: "rgba(255,255,255,0.05)" }}>
                     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="12" r="10"/></svg>
                   </div>
@@ -672,7 +672,7 @@ function ComparePageInner() {
                   {allProfiles.map((p, i) => (
                     <div key={i} className="glass p-5 rounded-xl" style={{ borderTop: `3px solid ${SLOT_COLORS[i]}` }}>
                       <div className="flex items-center gap-3 mb-4">
-                        {p.image && <img src={p.image} alt="" className="w-14 h-14 rounded-full object-cover" style={{ border: `2px solid ${SLOT_COLORS[i]}40` }} />}
+                        {p.image && <img src={p.image} alt="" className="w-14 h-14 rounded-full object-cover" style={{ border: `2px solid ${SLOT_COLORS[i]}40` }} loading="lazy" />}
                         <div className="min-w-0">
                           <p className="text-base font-bold truncate">{p.name || inputs[i]}</p>
                           <p className="text-[10px] truncate" style={{ color: "var(--text-dim)" }}>{p.genres?.slice(0, 3).join(", ") || ""}</p>
@@ -833,7 +833,7 @@ function ComparePageInner() {
                     {trackProfiles.map((t, i) => (
                       <div key={i} className="glass p-5 rounded-xl" style={{ borderTop: `3px solid ${SLOT_COLORS[i]}` }}>
                         <div className="flex items-center gap-3 mb-4">
-                          {t.artwork && <img src={t.artwork} alt="" className="w-14 h-14 rounded-lg object-cover" style={{ border: `2px solid ${SLOT_COLORS[i]}40` }} />}
+                          {t.artwork && <img src={t.artwork} alt="" className="w-14 h-14 rounded-lg object-cover" style={{ border: `2px solid ${SLOT_COLORS[i]}40` }} loading="lazy" />}
                           <div className="min-w-0">
                             <p className="text-sm font-bold truncate">{t.title}</p>
                             <p className="text-[10px] truncate" style={{ color: "var(--text-dim)" }}>{t.artist}</p>

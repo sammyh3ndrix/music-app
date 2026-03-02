@@ -202,7 +202,7 @@ export default function UndergroundPage() {
                             style={{ borderBottom: i < spotifyResults.length - 1 ? "1px solid rgba(255,255,255,.05)" : "none" }}
                           >
                             <div className="w-9 h-9 rounded-lg overflow-hidden shrink-0" style={{ background: "rgba(139,92,246,.12)" }}>
-                              {track.album?.images?.[2] ? <img src={track.album.images[2].url} alt="" className="w-full h-full object-cover" /> : null}
+                              {track.album?.images?.[2] ? <img src={track.album.images[2].url} alt="" className="w-full h-full object-cover" loading="lazy" /> : null}
                             </div>
                             <div className="flex-1 min-w-0">
                               <p className="text-sm truncate cursor-pointer hover:underline" onClick={(e) => { e.stopPropagation(); playTrackGlobal(track.name, track.artists?.map((a: any) => a.name).join(", "), track.album?.images?.[0]?.url); }}>{track.name}</p>

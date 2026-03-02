@@ -176,7 +176,7 @@ export default function DashboardPage() {
                   style={{ background: "rgba(255,255,255,0.03)" }}
                 >
                   <span className="w-9 text-base font-mono text-right" style={{ color: "var(--text-dim)" }}>{String(i + 1).padStart(2, "0")}</span>
-                  {t.artwork ? <img src={t.artwork} alt="" className="w-14 h-14 rounded-xl object-cover" /> : <div className="w-14 h-14 rounded-xl" style={{ background: "rgba(168,85,247,0.2)" }} />}
+                  {t.artwork ? <img src={t.artwork} alt="" className="w-14 h-14 rounded-xl object-cover" loading="lazy" /> : <div className="w-14 h-14 rounded-xl" style={{ background: "rgba(168,85,247,0.2)" }} />}
                   <div className="min-w-0 flex-1">
                     <p className="text-xl font-black truncate">{t.title}</p>
                     <p className="text-base truncate" style={{ color: "var(--text-dim)" }}>{t.artist}</p>
@@ -256,7 +256,7 @@ export default function DashboardPage() {
               {topArtists.slice(0, 12).map((a, i) => (
                 <div key={a.rank || i} className="flex items-center gap-3 p-4 rounded-xl" style={{ background: "rgba(255,255,255,0.03)" }}>
                   <span className="w-9 text-base font-mono text-right" style={{ color: "var(--text-dim)" }}>{String(i + 1).padStart(2, "0")}</span>
-                  {a.image ? <img src={a.image} alt="" className="w-14 h-14 rounded-full object-cover" /> : <div className="w-14 h-14 rounded-full" style={{ background: "rgba(168,85,247,0.2)" }} />}
+                  {a.image ? <img src={a.image} alt="" className="w-14 h-14 rounded-full object-cover" loading="lazy" /> : <div className="w-14 h-14 rounded-full" style={{ background: "rgba(168,85,247,0.2)" }} />}
                   <div className="min-w-0 flex-1">
                     <p className="text-xl font-black truncate">{a.name}</p>
                     <p className="text-base truncate" style={{ color: "var(--text-dim)" }}>{a.genres?.join(" · ") || "--"}</p>
