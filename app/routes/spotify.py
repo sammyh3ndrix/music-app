@@ -99,8 +99,12 @@ def refresh_spotify_token(user: User, db: Session) -> bool:
             user.spotify_access_token = tokens["access_token"]
             if tokens.get("refresh_token"):
                 user.spotify_refresh_token = tokens["refresh_token"]
+            # Update expiry so background job and middleware know when to refresh next
+            from datetime import timedelta, timezone
+            expires_in = int(tokens.get("expires_in", 3600))
+            user.spotify_expires_at = datetime.now(timezone.utc) + timedelta(seconds=expires_in)
             db.commit()
-            print(f"[SPOTIFY] Token refreshed for user {user.id}")
+            print(f"[SPOTIFY] Token refreshed for user {user.id}, expires in {expires_in}s")
             return True
         else:
             print(f"[SPOTIFY] Token refresh failed: {resp.status_code} {resp.text}")

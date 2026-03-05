@@ -69,8 +69,16 @@ def spotify_synced_playlists(user: User = Depends(get_current_user), db: Session
 
 @router.get("/local")
 def list_local_playlists(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from sqlalchemy import func
     rows = db.query(Playlist).filter(Playlist.user_id == user.id).order_by(Playlist.created_at.desc()).all()
-    return [{"id": p.id, "name": p.name, "description": p.description, "cover_image": p.cover_image, "is_public": bool(p.is_public), "created_at": p.created_at.isoformat()} for p in rows]
+    # Get track counts in one query
+    counts = dict(
+        db.query(PlaylistItem.playlist_id, func.count(PlaylistItem.id))
+        .filter(PlaylistItem.playlist_id.in_([p.id for p in rows]))
+        .group_by(PlaylistItem.playlist_id)
+        .all()
+    ) if rows else {}
+    return [{"id": p.id, "name": p.name, "description": p.description, "cover_image": p.cover_image, "is_public": bool(p.is_public), "created_at": p.created_at.isoformat(), "track_count": counts.get(p.id, 0)} for p in rows]
 
 
 @router.post("/local")
@@ -229,6 +237,26 @@ def delete_local_playlist(playlist_id: int, user: User = Depends(get_current_use
     return {"status": "deleted"}
 
 
+def _normalize_savable_track(t: dict) -> dict:
+    spotify_id = t.get("spotify_id") or t.get("provider_id") or ""
+    title = (t.get("title") or t.get("name") or "").strip()
+    artist = (t.get("artist") or ", ".join([a.get("name", "") for a in (t.get("artists") or []) if isinstance(a, dict)]) or "").strip()
+    artwork = t.get("artwork") or t.get("image") or t.get("artwork_url") or ((t.get("album") or {}).get("images", [{}])[0].get("url") if isinstance(t.get("album"), dict) else None)
+    return {
+        "track_id": t.get("track_id"),
+        "upload_id": t.get("upload_id"),
+        "title": title,
+        "artist": artist,
+        "provider": t.get("provider") or ("spotify" if spotify_id else None),
+        "provider_id": spotify_id or t.get("provider_id"),
+        "duration_ms": t.get("duration_ms"),
+        "artwork_url": artwork,
+        "genre": t.get("genre"),
+        "mood": t.get("mood"),
+        "popularity": t.get("popularity"),
+    }
+
+
 @router.post("/local/{playlist_id}/tracks")
 def add_tracks_local_playlist(playlist_id: int, payload: dict, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     p = db.query(Playlist).filter(Playlist.id == playlist_id).first()
@@ -238,9 +266,120 @@ def add_tracks_local_playlist(playlist_id: int, payload: dict, user: User = Depe
     tracks = payload.get("tracks") or []
     start = db.query(PlaylistItem).filter(PlaylistItem.playlist_id == p.id).count()
     for i, t in enumerate(tracks):
-        db.add(PlaylistItem(playlist_id=p.id, position=start+i, track_id=t.get("track_id"), upload_id=t.get("upload_id"), title=t.get("title"), artist=t.get("artist"), provider=t.get("provider"), provider_id=t.get("provider_id"), duration_ms=t.get("duration_ms"), artwork_url=t.get("artwork_url"), genre=t.get("genre"), mood=t.get("mood"), popularity=t.get("popularity")))
+        nt = _normalize_savable_track(t)
+        db.add(PlaylistItem(playlist_id=p.id, position=start+i, **nt))
     db.commit()
     return {"status": "added", "count": len(tracks)}
+
+
+@router.post("/{playlist_id}/tracks/bulk")
+def add_tracks_bulk(playlist_id: int, payload: dict, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    p = db.query(Playlist).filter(Playlist.id == playlist_id).first()
+    if not p or not _can_edit_playlist(p, user.id, db):
+        raise HTTPException(status_code=404, detail="Playlist not found")
+
+    tracks = payload.get("tracks") or []
+    if not tracks:
+        return {"status": "ok", "added": 0, "skipped": 0, "total": 0}
+
+    existing = db.query(PlaylistItem).filter(PlaylistItem.playlist_id == p.id).all()
+    existing_keys = set()
+    for it in existing:
+        key = (it.provider_id or "", (it.title or "").strip().lower(), (it.artist or "").strip().lower())
+        existing_keys.add(key)
+
+    start = len(existing)
+    added = 0
+    skipped = 0
+    seen_batch = set()
+
+    for t in tracks:
+        nt = _normalize_savable_track(t)
+        if not nt.get("title") and not nt.get("provider_id"):
+            skipped += 1
+            continue
+        key = (nt.get("provider_id") or "", (nt.get("title") or "").strip().lower(), (nt.get("artist") or "").strip().lower())
+        if key in existing_keys or key in seen_batch:
+            skipped += 1
+            continue
+        seen_batch.add(key)
+        db.add(PlaylistItem(playlist_id=p.id, position=start + added, **nt))
+        added += 1
+
+    db.commit()
+    return {"status": "ok", "added": added, "skipped": skipped, "total": len(tracks)}
+
+
+@router.post("/save-from-results")
+def save_from_results(payload: dict, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    tracks = payload.get("tracks") or []
+    if not tracks:
+        raise HTTPException(status_code=422, detail="No tracks provided")
+
+    playlist_id = payload.get("playlist_id")
+    playlist_name = (payload.get("playlist_name") or "").strip()
+    create_if_missing = bool(payload.get("create_if_missing", True))
+
+    p = None
+    if playlist_id:
+        p = db.query(Playlist).filter(Playlist.id == int(playlist_id)).first()
+        if not p or not _can_edit_playlist(p, user.id, db):
+            raise HTTPException(status_code=404, detail="Playlist not found")
+    else:
+        if not playlist_name:
+            raise HTTPException(status_code=422, detail="playlist_name is required when playlist_id is not provided")
+        p = db.query(Playlist).filter(Playlist.user_id == user.id, Playlist.name == playlist_name).first()
+        if not p and create_if_missing:
+            catalog = _default_catalog(user, db)
+            p = Playlist(catalog_id=catalog.id, user_id=user.id, name=playlist_name, description=f"Saved from {payload.get('source') or 'search'}", is_public=False, visibility="private")
+            db.add(p)
+            db.commit()
+            db.refresh(p)
+            db.add(PlaylistCollaborator(playlist_id=p.id, user_id=user.id, role="owner"))
+            db.commit()
+        elif not p:
+            raise HTTPException(status_code=404, detail="Playlist not found")
+
+    # bulk add with dedupe
+    existing = db.query(PlaylistItem).filter(PlaylistItem.playlist_id == p.id).all()
+    existing_keys = {(it.provider_id or "", (it.title or "").strip().lower(), (it.artist or "").strip().lower()) for it in existing}
+    start = len(existing)
+    added = 0
+    skipped = 0
+    seen_batch = set()
+
+    for t in tracks:
+        nt = _normalize_savable_track(t)
+        key = (nt.get("provider_id") or "", (nt.get("title") or "").strip().lower(), (nt.get("artist") or "").strip().lower())
+        if key in existing_keys or key in seen_batch:
+            skipped += 1
+            continue
+        seen_batch.add(key)
+        db.add(PlaylistItem(playlist_id=p.id, position=start + added, **nt))
+        added += 1
+
+    db.commit()
+    return {
+        "status": "ok",
+        "playlist": {"id": p.id, "name": p.name},
+        "added": added,
+        "skipped": skipped,
+        "total": len(tracks),
+        "source": payload.get("source") or "search",
+    }
+
+
+@router.delete("/{playlist_id}/tracks/{item_id}")
+def remove_playlist_item(playlist_id: int, item_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    p = db.query(Playlist).filter(Playlist.id == playlist_id).first()
+    if not p or not _can_edit_playlist(p, user.id, db):
+        raise HTTPException(status_code=404, detail="Playlist not found")
+    item = db.query(PlaylistItem).filter(PlaylistItem.id == item_id, PlaylistItem.playlist_id == p.id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Track not found in playlist")
+    db.delete(item)
+    db.commit()
+    return {"status": "deleted", "item_id": item_id}
 
 
 @router.post("/local/{playlist_id}/reorder")

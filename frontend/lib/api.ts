@@ -14,6 +14,7 @@ const normalizeErrorMessage = (error: any): string => {
 type RequestConfig = {
   cacheTtlMs?: number;
   skipCache?: boolean;
+  suppressErrors?: boolean;
 };
 
 type CacheEntry = {
@@ -24,6 +25,7 @@ type CacheEntry = {
 class ApiClient {
   private token: string | null = null;
   private cache = new Map<string, CacheEntry>();
+  private inflight = new Map<string, Promise<any>>();
 
   setToken(token: string) {
     this.token = token;
@@ -68,66 +70,86 @@ class ApiClient {
       const hit = this.cache.get(cacheKey);
       if (hit && hit.expiresAt > Date.now()) return hit.data;
       if (hit) this.cache.delete(cacheKey);
+
+      // de-dupe concurrent identical GETs
+      const inflight = this.inflight.get(cacheKey);
+      if (inflight) return inflight;
     }
 
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-      ...(options.headers as Record<string, string>),
+    const startedAt = (typeof performance !== "undefined" ? performance.now() : Date.now());
+
+    const run = async () => {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        ...(options.headers as Record<string, string>),
+      };
+
+      const token = this.getToken();
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 60000);
+
+      let res: Response;
+      try {
+        res = await fetch(`${API_BASE}${path}`, { ...options, headers, signal: controller.signal });
+      } finally {
+        clearTimeout(timeoutId);
+      }
+
+      if (res.status === 401) {
+        const shouldLogout = path.startsWith("/auth") || path.startsWith("/users/me") || path.startsWith("/onboarding");
+        if (shouldLogout) {
+          this.clearToken();
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("app:error", { detail: { message: "Session expired. Please log in again." } }));
+            window.location.href = "/login";
+          }
+        } else if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("app:error", { detail: { message: "Provider authorization expired. Reconnect integration if needed." } }));
+        }
+        throw new Error("Unauthorized");
+      }
+
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({ detail: "Request failed" }));
+        const message = normalizeErrorMessage(error);
+        if (typeof window !== "undefined" && !cfg.suppressErrors) {
+          window.dispatchEvent(new CustomEvent("app:error", { detail: { message } }));
+        }
+        throw new Error(typeof message === "string" ? message : normalizeErrorMessage(message));
+      }
+
+      const data = await res.json();
+
+      if (isGet && !cfg.skipCache) {
+        this.cache.set(cacheKey, {
+          data,
+          expiresAt: Date.now() + (cfg.cacheTtlMs ?? 60_000),
+        });
+      }
+
+      // Mutation invalidation (simple + safe)
+      if (!isGet) {
+        this.clearCache();
+      }
+
+      return data;
     };
 
-    const token = this.getToken();
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 60000);
-
-    let res: Response;
-    try {
-      res = await fetch(`${API_BASE}${path}`, { ...options, headers, signal: controller.signal });
-    } finally {
-      clearTimeout(timeoutId);
-    }
-
-    if (res.status === 401) {
-      const shouldLogout = path.startsWith("/auth") || path.startsWith("/users/me") || path.startsWith("/onboarding");
-      if (shouldLogout) {
-        this.clearToken();
+    const reqPromise = run()
+      .finally(() => {
+        if (isGet && !cfg.skipCache) this.inflight.delete(cacheKey);
         if (typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("app:error", { detail: { message: "Session expired. Please log in again." } }));
-          window.location.href = "/login";
+          const dur = (typeof performance !== "undefined" ? performance.now() : Date.now()) - startedAt;
+          if (dur > 350) console.debug(`[api] ${method} ${path} ${Math.round(dur)}ms`);
         }
-      } else if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("app:error", { detail: { message: "Provider authorization expired. Reconnect integration if needed." } }));
-      }
-      throw new Error("Unauthorized");
-    }
-
-    if (!res.ok) {
-      const error = await res.json().catch(() => ({ detail: "Request failed" }));
-      const message = normalizeErrorMessage(error);
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("app:error", { detail: { message } }));
-      }
-      throw new Error(typeof message === "string" ? message : normalizeErrorMessage(message));
-    }
-
-    const data = await res.json();
-
-    if (isGet && !cfg.skipCache) {
-      this.cache.set(cacheKey, {
-        data,
-        expiresAt: Date.now() + (cfg.cacheTtlMs ?? 60_000),
       });
-    }
 
-    // Mutation invalidation (simple + safe)
-    if (!isGet) {
-      this.clearCache();
-    }
-
-    return data;
+    if (isGet && !cfg.skipCache) this.inflight.set(cacheKey, reqPromise);
+    return reqPromise;
   }
 
   // Generic public methods
@@ -257,12 +279,36 @@ class ApiClient {
     return this.request(`/api/concerts/venues?location=${encodeURIComponent(location)}&radius_m=${radiusM}`);
   }
 
+  async ticketmasterEvents(params: { q?: string; city?: string; stateCode?: string; size?: number } = {}) {
+    const qs = new URLSearchParams();
+    if (params.q) qs.set("q", params.q);
+    if (params.city) qs.set("city", params.city);
+    if (params.stateCode) qs.set("state_code", params.stateCode);
+    qs.set("size", String(params.size || 20));
+    return this.request(`/api/concerts/events?${qs.toString()}`, {}, { cacheTtlMs: 60_000 });
+  }
+
+  async breakoutScan() {
+    return this.request("/signals/scan", { method: "POST" });
+  }
+
+  async breakoutArtists(genre?: string, limit = 15) {
+    const qs = new URLSearchParams();
+    if (genre) qs.set("genre", genre);
+    qs.set("limit", String(limit));
+    return this.request(`/signals/breakout?${qs.toString()}`, {}, { cacheTtlMs: 300_000 });
+  }
+
+  async artistMomentum(spotifyId: string) {
+    return this.request(`/signals/artist/${spotifyId}/momentum`, {}, { cacheTtlMs: 300_000 });
+  }
+
   async saveTrackToSpotify(trackId: string) {
-    return this.request("/api/spotify/me/save-track", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ track_id: trackId }) });
+    return this.request("/spotify/me/save-track", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ track_id: trackId }) }, { suppressErrors: true });
   }
 
   async createSpotifyPlaylist(name: string, description: string, trackUris: string[]) {
-    return this.request("/api/spotify/me/create-playlist", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, description, track_uris: trackUris }) });
+    return this.request("/spotify/me/create-playlist", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, description, track_uris: trackUris }) });
   }
 
   getDiscoverySignals() {
@@ -398,6 +444,12 @@ class ApiClient {
   async refreshProviderTokens() {
     return this.request(`/integrations/tokens/refresh`, { method: "POST" }, { skipCache: true });
   }
+  async appleMusicDevToken() {
+    return this.request(`/integrations/apple-music/dev-token`, {}, { skipCache: true });
+  }
+  async appleMusicConnectWithUserToken(userToken: string) {
+    return this.request(`/integrations/apple-music/user-token`, { method: "POST", body: JSON.stringify({ user_token: userToken }) }, { skipCache: true });
+  }
 
   // Playlists
   async spotifySyncedPlaylists() {
@@ -408,6 +460,10 @@ class ApiClient {
   }
   async playlistTracks(playlistId: string) {
     return this.request(`/spotify/playlists/${playlistId}/tracks`, {}, { skipCache: true });
+  }
+
+  async localPlaylistDetail(playlistId: string | number) {
+    return this.request(`/playlists/${playlistId}`, {}, { skipCache: true });
   }
   async createLocalPlaylist(payload: { name: string; description?: string; tracks?: any[] }) {
     return this.request("/playlists/local", { method: "POST", body: JSON.stringify(payload) }, { skipCache: true });
@@ -421,6 +477,15 @@ class ApiClient {
   }
   async addTracksToLocalPlaylist(id: number, tracks: any[]) {
     return this.request(`/playlists/local/${id}/tracks`, { method: "POST", body: JSON.stringify({ tracks }) }, { skipCache: true });
+  }
+  async addTracksBulk(id: number, tracks: any[]) {
+    return this.request(`/playlists/${id}/tracks/bulk`, { method: "POST", body: JSON.stringify({ tracks }) }, { skipCache: true });
+  }
+  async saveFromResults(payload: { playlist_name?: string; playlist_id?: number | null; create_if_missing?: boolean; source?: string; tracks: any[] }) {
+    return this.request(`/playlists/save-from-results`, { method: "POST", body: JSON.stringify(payload) }, { skipCache: true });
+  }
+  async removePlaylistItem(playlistId: number, itemId: number) {
+    return this.request(`/playlists/${playlistId}/tracks/${itemId}`, { method: "DELETE" }, { skipCache: true });
   }
   async reorderLocalPlaylist(id: number, order: number[]) {
     return this.request(`/playlists/local/${id}/reorder`, { method: "POST", body: JSON.stringify({ order }) }, { skipCache: true });

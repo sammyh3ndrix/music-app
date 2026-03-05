@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { api } from "@/lib/api";
 import { useRouter } from "next/navigation";
+import { stopMiniPlayerAndClear } from "@/components/MiniPlayer";
 
 const HomeIcon = () => (
   <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -68,19 +69,24 @@ const PlaylistIcon = () => (
 
 
 const NAV_ITEMS = [
-  { href: "/", label: "🏠 Home", icon: <HomeIcon /> },
-  { href: "/artists", label: "🎤 For Artists", icon: <ArtistIcon /> },
-  { href: "/search", label: "🔎 Search", icon: <SearchIcon /> },
-  { href: "/listen", label: "🎧 Listen", icon: (
+  { href: "/", label: "Home", icon: <HomeIcon /> },
+  { href: "/for-artists", label: "For Artists", icon: <ArtistIcon /> },
+  { href: "/search", label: "Search", icon: <SearchIcon /> },
+  { href: "/listen", label: "Listen", icon: (
     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
     </svg>
   )},
-  { href: "/underground", label: "🪩 Underground", icon: <UndergroundIcon /> },
-  { href: "/stats", label: "📈 Stats", icon: <StatsIcon /> },
-  { href: "/compare", label: "⚔️ Compare", icon: <CompareIcon /> },
-  { href: "/playlists", label: "📚 Library", icon: <PlaylistIcon /> },
-  { href: "/sync", label: "🔗 Platform Sync", icon: <SyncIcon /> },
+  { href: "/underground", label: "Underground", icon: <UndergroundIcon /> },
+  { href: "/stats", label: "Stats", icon: <StatsIcon /> },
+  { href: "/compare", label: "Compare", icon: <CompareIcon /> },
+  { href: "/playlists", label: "Library", icon: <PlaylistIcon /> },
+  { href: "/sync", label: "Sync", icon: <SyncIcon /> },
+  { href: "/labs", label: "Labs", icon: (
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9 3h6v4l4 8H5l4-8V3z"/><path d="M5 15h14v2a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-2z"/><path d="M10 3v4"/><path d="M14 3v4"/>
+    </svg>
+  )},
 ];
 
 export default function Nav() {
@@ -88,6 +94,7 @@ export default function Nav() {
   const router = useRouter();
 
   const handleLogout = () => {
+    stopMiniPlayerAndClear();
     api.clearToken();
     router.push("/");
   };
@@ -112,7 +119,12 @@ export default function Nav() {
               onClick={(e) => {
                 if (pathname === item.href) {
                   e.preventDefault();
-                  window.location.href = item.href;
+                  // Reset page state (e.g., clear search results) and scroll to top
+                  window.dispatchEvent(new CustomEvent("nav-reset", { detail: { href: item.href } }));
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                } else {
+                  // Navigating to a different page — scroll to top after navigation
+                  setTimeout(() => window.scrollTo({ top: 0 }), 50);
                 }
               }}
               className="flex items-center gap-3 px-8 py-4 text-xl font-bold rounded-2xl transition-all duration-200"

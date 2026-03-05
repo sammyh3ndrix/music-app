@@ -1,4 +1,4 @@
-﻿from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import User, Track, Upload, Like, GenreProfile
@@ -11,6 +11,12 @@ from collections import Counter
 import re
 import json as _json
 # import anthropic  # switched to openai
+from app.ai_brain import (
+    artist_summary as ai_artist_summary,
+    similarity_explanation as ai_similarity_explanation,
+    answer_music_question as ai_answer_question,
+    generate_comparison_insight as ai_comparison_insight,
+)
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 
@@ -295,7 +301,7 @@ def _parallel_artist_search(
                             seen_names.add(norm)
                             results.append(a)
                         elif provider == "Spotify":
-                            # Spotify data is richer — replace Deezer entry
+                            # Spotify data is richer - replace Deezer entry
                             for i, existing in enumerate(results):
                                 if _normalize_name(existing.get("name", "")) == norm and existing.get("_source") == "deezer":
                                     results[i] = a
@@ -309,38 +315,39 @@ def _parallel_artist_search(
 
 
 
-_LLM_INTENT_SYSTEM = """You are a music search intent classifier. Given a user query about music, extract structured intent.
+_LLM_INTENT_SYSTEM = """You are an elite music intelligence engine — a hybrid of a record label A&R, a music journalist, and a data analyst. You have deep knowledge of every genre, scene, and subculture in music history.
+
+Given a user query about music, extract structured intent AND generate search strategies.
 
 Return ONLY valid JSON with these fields:
 {
-  "corrected_query": the query with typos fixed AND artist nicknames/abbreviations resolved (e.g. "kendrck lamar" -> "Kendrick Lamar", "ye" -> "Kanye West", "doja" -> "Doja Cat", "carti" -> "Playboi Carti", "uzi" -> "Lil Uzi Vert", "kdot" -> "Kendrick Lamar", "thugger" -> "Young Thug", "hov" -> "JAY-Z"). Always expand artist nicknames to full names. If no correction needed, return the original query,
-  "intent": one of ["artist_discovery", "track_search", "track_analysis", "artist_analysis", "genre_compare", "playlist_request", "recommendations", "general_question"],
-  "genre": extracted genre or null (e.g. "rap", "r&b", "drill", "jazz", "indie"),
-  "sub_genre": more specific sub-genre or null (e.g. "rage rap", "new york drill", "dark r&b"),
-  "mood": mood/vibe or null (e.g. "chill", "hype", "sad", "aggressive"),
-  "artist_name": specific artist mentioned or null,
-  "track_name": specific track mentioned or null,
-  "min_followers": minimum follower count as integer or null,
-  "max_followers": maximum follower count as integer or null,
-  "era": time period or null (e.g. "90s", "2020s", "old school"),
-  "descriptors": list of descriptive words (e.g. ["underground", "upcoming", "popular", "underrated"]),
-  "comparison_items": list if comparing things, else null,
-  "location": city/region/country mentioned or null (e.g. "Toronto", "Atlanta", "UK", "Nigeria"),
-  "limit": how many results user wants as integer or null
+  "corrected_query": the query with typos fixed AND artist nicknames resolved to full names. Common aliases: "ye"/"yeezy" -> "Kanye West", "doja" -> "Doja Cat", "carti" -> "Playboi Carti", "uzi" -> "Lil Uzi Vert", "kdot"/"kenny" -> "Kendrick Lamar", "thugger" -> "Young Thug", "hov"/"jigga" -> "JAY-Z", "trav"/"la flame" -> "Travis Scott", "juice" -> "Juice WRLD", "x"/"jah" -> "XXXTENTACION", "cole" -> "J. Cole", "drake" (already full), "sza" -> "SZA", "abel" -> "The Weeknd", "frank" -> "Frank Ocean", "meg" -> "Megan Thee Stallion", "nicki" -> "Nicki Minaj", "weezy" -> "Lil Wayne", "em" -> "Eminem", "rocky" -> "A$AP Rocky", "ferg" -> "A$AP Ferg", "cudi" -> "Kid Cudi", "post" -> "Post Malone". If no correction needed, return original,
+  "intent": one of ["artist_discovery", "track_search", "track_analysis", "artist_analysis", "genre_compare", "playlist_request", "recommendations", "general_question", "scene_exploration", "sample_detection", "music_history", "roast", "quiz"],
+  "genre": extracted genre or null,
+  "sub_genre": specific sub-genre or null (e.g. "rage rap", "new york drill", "dark r&b", "cloud rap", "pluggnb", "phonk", "bedroom pop"),
+  "mood": mood/vibe or null,
+  "artist_name": specific artist or null,
+  "track_name": specific track or null,
+  "min_followers": integer or null,
+  "max_followers": integer or null,
+  "era": time period or null,
+  "descriptors": list of descriptive words,
+  "comparison_items": list if comparing, else null,
+  "location": city/region/country or null,
+  "limit": integer or null,
+  "search_queries": list of 2-4 Spotify search queries to run in parallel for best coverage. Be creative — use different angles. Example for "chill late night vibes": ["chill lo-fi late night", "ambient r&b nighttime", "downtempo bedroom", "late night drive playlist"]. For artist discovery: ["genre:rage rap", "genre:underground hip hop", "genre:melodic rap"]. For track search: include the track + artist name, alternate spellings, featured artist versions,
+  "answer_hint": a brief natural language answer (1-2 sentences) that directly addresses what the user asked. Be opinionated and specific, not generic. Example: "Here are some underground rage rap artists that are building serious momentum right now." or "HUMBLE is one of Kendrick's most aggressive tracks — a deliberate contrast to the introspective tone of DAMN."
 }
 
-Examples:
-- "find underground rap artists under 50k followers" -> {"intent":"artist_discovery","genre":"rap","sub_genre":null,"mood":null,"artist_name":null,"track_name":null,"min_followers":null,"max_followers":50000,"era":null,"descriptors":["underground"],"comparison_items":null,"location":null,"limit":null}
-- "chill r&b songs for late night" -> {"intent":"track_search","genre":"r&b","sub_genre":null,"mood":"chill","artist_name":null,"track_name":null,"min_followers":null,"max_followers":null,"era":null,"descriptors":["late night"],"comparison_items":null,"location":null,"limit":null}
-- "analyze HUMBLE by Kendrick Lamar" -> {"intent":"track_analysis","genre":null,"sub_genre":null,"mood":null,"artist_name":"Kendrick Lamar","track_name":"HUMBLE","min_followers":null,"max_followers":null,"era":null,"descriptors":[],"comparison_items":null,"location":null,"limit":null}
-- "who are some underrated jazz artists" -> {"intent":"artist_discovery","genre":"jazz","sub_genre":null,"mood":null,"artist_name":null,"track_name":null,"min_followers":null,"max_followers":null,"era":null,"descriptors":["underrated"],"comparison_items":null,"location":null,"limit":null}
-- "compare drill vs trap" -> {"intent":"genre_compare","genre":null,"sub_genre":null,"mood":null,"artist_name":null,"track_name":null,"min_followers":null,"max_followers":null,"era":null,"descriptors":[],"comparison_items":["drill","trap"],"limit":null}
-- "give me 5 hype songs for the gym" -> {"intent":"track_search","genre":null,"sub_genre":null,"mood":"hype","artist_name":null,"track_name":null,"min_followers":null,"max_followers":null,"era":null,"descriptors":["gym","workout"],"comparison_items":null,"location":null,"limit":5}
-- "artists from Toronto" -> {"intent":"artist_discovery","genre":null,"sub_genre":null,"mood":null,"artist_name":null,"track_name":null,"min_followers":null,"max_followers":null,"era":null,"descriptors":[],"comparison_items":null,"location":"Toronto","limit":null}
-- "Atlanta rap scene" -> {"intent":"artist_discovery","genre":"rap","sub_genre":"atlanta rap","mood":null,"artist_name":null,"track_name":null,"min_followers":null,"max_followers":null,"era":null,"descriptors":[],"comparison_items":null,"location":"Atlanta","limit":null}
-- "Nigerian artists blowing up" -> {"intent":"artist_discovery","genre":null,"sub_genre":null,"mood":null,"artist_name":null,"track_name":null,"min_followers":null,"max_followers":null,"era":null,"descriptors":["blowing up"],"comparison_items":null,"location":"Nigeria","limit":null}
+Key rules:
+- For vague queries like "play something", "surprise me", interpret creatively based on the mood/time
+- For "who sounds like X", generate search queries for X's related artists AND X's genre
+- For scene queries ("Detroit scene", "UK drill"), include location + genre searches
+- For analysis queries, still include search queries to find the track on Spotify
+- search_queries should be actual Spotify search strings that will return good results
+- answer_hint should sound like a knowledgeable friend, not a corporate assistant
 
-Return ONLY the JSON object, no explanation."""
+Return ONLY the JSON object."""
 
 
 def _is_complex_query(query: str) -> bool:
@@ -373,18 +380,17 @@ def _is_complex_query(query: str) -> bool:
 
 
 def _llm_parse_intent(query: str, context: str = None) -> dict | None:
-    """Parse music query intent. Uses GPT-4o-mini for simple queries, escalates to GPT-4o for complex ones."""
+    """Parse music query intent. Uses GPT-4o-mini for fast, cheap intent parsing."""
     if not OPENAI_API_KEY:
         return None
     try:
         from openai import OpenAI
         client = OpenAI(api_key=OPENAI_API_KEY)
-        
-        complex = _is_complex_query(query)
-        model = "gpt-4o" if complex else "gpt-4o-mini"
-        max_tok = 600 if complex else 400
-        print(f"[LLM INTENT] Using {model} (complex={complex}) for: {query[:80]}")
-        
+
+        model = "gpt-4o-mini"
+        max_tok = 800
+        print(f"[LLM INTENT] Using {model} for: {query[:80]}")
+
         resp = client.chat.completions.create(
             model=model,
             max_tokens=max_tok,
@@ -478,8 +484,8 @@ _ARTIST_ALIASES = {
     "drizzy": "Drake",
     "riri": "Rihanna",
     "rihanna": "Rihanna",
-    "bey": "Beyoncé",
-    "beyonce": "Beyoncé",
+    "bey": "Beyonc-",
+    "beyonce": "Beyonc-",
     "lizzo": "Lizzo",
     "billie": "Billie Eilish",
     "ari": "Ariana Grande",
@@ -597,7 +603,7 @@ _ARTIST_ALIASES = {
     "griselda": "Westside Gunn",
 }
 
-# Mood → Spotify audio feature ranges
+# Mood - Spotify audio feature ranges
 _MOOD_VALENCE_MAP = {
     "happy": {"min_valence": 0.6, "min_energy": 0.5, "target_valence": 0.85},
     "sad": {"max_valence": 0.35, "max_energy": 0.5, "target_valence": 0.15},
@@ -674,6 +680,84 @@ def _spotify_headers(user: User, db: Session = None):
     elif test.status_code == 401:
         return None
     return {"Authorization": f"Bearer {user.spotify_access_token}"}
+
+
+_KNOWN_GENRES = set(_GENRE_ALIASES.keys()) | {
+    "hip hop", "electronic", "dance", "funk", "blues", "folk",
+    "ambient", "lo-fi", "lofi", "grunge", "ska", "disco",
+    "swing", "bluegrass", "opera", "new wave", "synthwave",
+    "k-pop", "kpop", "j-pop", "jpop", "dancehall", "amapiano",
+}
+
+
+def _fast_path_intent(q_lower: str, q: str) -> dict | None:
+    """Return a full llm_intent dict for obvious query patterns, or None to fall through to LLM.
+
+    Conservative: only matches clear, unambiguous patterns.
+    Does NOT handle context-dependent queries (pronouns, references) — caller must check.
+    """
+    # --- artist profile X ---
+    m = re.match(r"^artist\s+profile\s+(.+)$", q_lower)
+    if m:
+        artist = m.group(1).strip().title()
+        print(f"[FAST PATH] intent=artist_profile artist={artist}")
+        return {"intent": "artist_profile", "artist": artist, "corrected_query": q, "confidence": 0.97, "fast_path": True}
+
+    # --- compare X vs Y / X vs Y ---
+    m = re.match(r"^(?:compare\s+)?(.+?)\s+(?:vs\.?\s+|versus\s+)(.+)$", q_lower)
+    if m:
+        a, b = m.group(1).strip(), m.group(2).strip()
+        # Avoid matching very short/empty entities
+        if len(a) > 1 and len(b) > 1:
+            print(f"[FAST PATH] intent=comparison entities=[{a}, {b}]")
+            return {"intent": "comparison", "entities": [a, b], "corrected_query": q, "confidence": 0.96, "fast_path": True}
+
+    # --- what key/bpm/tempo is X ---
+    m = re.match(r"^what\s+(?:key|bpm|tempo)\s+(?:is|of)\s+(.+?)[\?\.]?$", q_lower)
+    if m:
+        track = m.group(1).strip()
+        print(f"[FAST PATH] intent=track_info track={track}")
+        return {"intent": "track_info", "track": track, "corrected_query": q, "confidence": 0.97, "fast_path": True}
+
+    # --- songs like X / similar to X / more like X ---
+    m = re.match(r"^(?:songs?\s+like|similar\s+to|more\s+like)\s+(.+)$", q_lower)
+    if m:
+        track = m.group(1).strip()
+        print(f"[FAST PATH] intent=similar_tracks track={track}")
+        return {"intent": "similar_tracks", "track": track, "corrected_query": q, "confidence": 0.95, "fast_path": True}
+
+    # --- top X songs / best X tracks (where X is a genre) ---
+    m = re.match(r"^(?:top|best)\s+(.+?)\s+(?:songs?|tracks?)$", q_lower)
+    if m:
+        genre_candidate = m.group(1).strip().lower()
+        if genre_candidate in _KNOWN_GENRES or genre_candidate in _GENRE_ALIASES:
+            print(f"[FAST PATH] intent=genre_search genre={genre_candidate}")
+            return {"intent": "genre_search", "genre": genre_candidate, "corrected_query": q, "confidence": 0.94, "fast_path": True}
+
+    # --- album X by Y / X album ---
+    m = re.match(r"^album\s+(.+?)\s+by\s+(.+)$", q_lower)
+    if m:
+        album, artist = m.group(1).strip(), m.group(2).strip()
+        print(f"[FAST PATH] intent=album_tracks album={album} artist={artist}")
+        return {"intent": "album_tracks", "album": album, "artist": artist, "corrected_query": q, "confidence": 0.96, "fast_path": True}
+    m = re.match(r"^(.+?)\s+album$", q_lower)
+    if m:
+        album = m.group(1).strip()
+        print(f"[FAST PATH] intent=album_tracks album={album}")
+        return {"intent": "album_tracks", "album": album, "corrected_query": q, "confidence": 0.90, "fast_path": True}
+
+    # --- Simple 1-3 word queries with no special intent words → general_search ---
+    words = q_lower.split()
+    _intent_words = {"compare", "vs", "versus", "analyze", "similar", "like", "profile",
+                     "album", "what", "why", "how", "who", "find", "show", "give",
+                     "recommend", "top", "best", "trending", "lyrics", "mood"}
+    if 1 <= len(words) <= 3 and not any(w in _intent_words for w in words):
+        # Additional guard: skip if it looks like a question or complex phrase
+        if "?" not in q_lower:
+            print(f"[FAST PATH] intent=general_search query={q}")
+            return {"intent": "general_search", "corrected_query": q, "confidence": 0.85, "fast_path": True}
+
+    return None
 
 
 def _classify_query_intent(q_lower: str) -> str:
@@ -811,6 +895,53 @@ def _spotify_search_ranked(query: str, user: User, db: Session, limit: int = 8):
         return []
 
 
+def _spotify_parallel_search(queries: list[str], user: User, db: Session, search_type: str = "track", limit_per: int = 10, total_limit: int = 20):
+    """Run multiple Spotify searches in parallel and merge/dedup results."""
+    headers = _spotify_headers(user, db)
+    if not headers or not queries:
+        return []
+    
+    import concurrent.futures
+    results = []
+    seen = set()
+
+    def _search_one(q: str):
+        try:
+            resp = httpx.get(
+                "https://api.spotify.com/v1/search",
+                headers=headers,
+                params={"q": q, "type": search_type, "limit": limit_per, "market": "US"},
+                timeout=10,
+            )
+            if resp.status_code == 200:
+                return resp.json()
+            return {}
+        except Exception:
+            return {}
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        futures = {pool.submit(_search_one, q): q for q in queries[:4]}
+        for future in concurrent.futures.as_completed(futures):
+            data = future.result()
+            if search_type == "track":
+                for it in data.get("tracks", {}).get("items", []):
+                    key = f"{it.get('name', '').lower()}::{it.get('artists', [{}])[0].get('name', '').lower()}"
+                    if key not in seen and not _is_noise_track(it.get("name", ""), it.get("artists", [{}])[0].get("name", "")):
+                        seen.add(key)
+                        results.append(it)
+            elif search_type == "artist":
+                for it in data.get("artists", {}).get("items", []):
+                    key = it.get("id", "")
+                    if key not in seen:
+                        seen.add(key)
+                        results.append(it)
+    
+    # Sort by popularity
+    results.sort(key=lambda x: x.get("popularity", 0), reverse=True)
+    print(f"[PARALLEL SEARCH] {len(queries)} queries -> {len(results)} unique results")
+    return results[:total_limit]
+
+
 def _time_behavior_card(user: User, db: Session):
     headers = _spotify_headers(user, db)
     if not headers:
@@ -848,10 +979,10 @@ def _time_behavior_card(user: User, db: Session):
             "Late Night (22-5)": night_count,
         }
 
-        verdict = "Yes â€” you're a night owl listener." if night_pct >= 35 else "Not strongly â€” your listening is more daytime/evening weighted."
+        verdict = "Yes - you're a night owl listener." if night_pct >= 35 else "Not strongly - your listening is more daytime/evening weighted."
         return {
             "intent": "time_behavior",
-            "answer": f"{verdict} Late-night share: {night_pct}% Â· Peak hour: {peak_hour}:00",
+            "answer": f"{verdict} Late-night share: {night_pct}% -- Peak hour: {peak_hour}:00",
             "confidence": 90,
             "time_of_day": {
                 "night_percentage": night_pct,
@@ -864,7 +995,12 @@ def _time_behavior_card(user: User, db: Session):
         return None
 
 
-def _artist_sound_summary(name: str, genres: list[str]) -> str:
+def _artist_sound_summary(name: str, genres: list[str], similar_names: list[str] = None) -> str:
+    """Use GPT for musically literate artist summaries, fallback to template."""
+    ai_text = ai_artist_summary(name, genres, similar_names)
+    if ai_text and len(ai_text) > 20:
+        return ai_text
+    # Fallback to template
     g = [x.lower() for x in (genres or [])]
     tags = []
     has_rnb = any("r&b" in x or "rnb" in x or "neo soul" in x or "alternative r&b" in x for x in g)
@@ -881,20 +1017,18 @@ def _artist_sound_summary(name: str, genres: list[str]) -> str:
         tags.append("emotion-first vocals with atmospheric, minimal production")
     if any("indie" in x or "alternative" in x for x in g):
         tags.append("experimental, left-field arrangement choices")
-    # only emphasize rap cadence when not primarily R&B/alt-R&B leaning
     if not has_rnb and any("hip hop" in x or "rap" in x for x in g):
         tags.append("rhythm-forward phrasing and modern rap cadence")
     if not tags:
         tags.append("melodic, modern contemporary production")
 
-    # De-emphasize generic rap/hip-hop labels when R&B is present
     if has_rnb:
         preferred = [x for x in genres if any(k in x.lower() for k in ["r&b", "rnb", "neo", "soul", "alternative"])]
         base_genres = (preferred + genres)[:3] if genres else ["modern contemporary"]
     else:
         base_genres = genres[:3] if genres else ["modern contemporary"]
 
-    return f"{name} usually sits in {', '.join(base_genres)}. Signature feel: {', '.join(tags[:3])}." 
+    return f"{name} usually sits in {', '.join(base_genres)}. Signature feel: {', '.join(tags[:3])}."
 
 
 def _similar_artists_for_artist_name(name: str, user: User, db: Session, limit: int = 8) -> list[dict]:
@@ -1056,6 +1190,239 @@ def _spotify_search_and_save(query: str, user: User, db: Session):
 
 
 
+def _query_tokens(query: str) -> list[str]:
+    q = (query or "").lower()
+    tokens = re.findall(r"[a-z0-9]+", q)
+    stop = {
+        "the", "and", "for", "with", "like", "more", "that", "this", "from", "into", "your",
+        "songs", "song", "tracks", "track", "play", "find", "show", "give", "me", "music",
+    }
+    return [t for t in tokens if len(t) > 1 and t not in stop]
+
+
+def _result_item_text(item: dict) -> str:
+    if not isinstance(item, dict):
+        return ""
+    name = item.get("name") or item.get("title") or ""
+    artist = item.get("artist") or ""
+    return f"{name} {artist}".lower()
+
+
+def _assess_result_quality(result: dict, query: str = "") -> dict:
+    """Relevance-based quality scoring for search result sets."""
+    items = result.get("results", []) or []
+    artists = result.get("similar_artists", []) or []
+    total = len(items) + len(artists)
+    if total == 0:
+        return {
+            "weak": True,
+            "reason": "no_results",
+            "score": 0,
+            "metrics": {"total": 0, "avg_popularity": 0, "avg_overlap": 0},
+        }
+
+    q_tokens = _query_tokens(query)
+    top = items[:5]
+
+    # Popularity signal
+    pops = []
+    for r in top:
+        if isinstance(r, dict):
+            p = r.get("popularity")
+            if isinstance(p, (int, float)):
+                pops.append(max(0, min(100, p)))
+    avg_pop = (sum(pops) / len(pops)) if pops else 35.0
+
+    # Lexical relevance signal
+    overlaps = []
+    for r in top:
+        text_tokens = set(_query_tokens(_result_item_text(r)))
+        if q_tokens:
+            ov = len(set(q_tokens) & text_tokens) / max(1, len(set(q_tokens)))
+            overlaps.append(ov)
+    avg_overlap = (sum(overlaps) / len(overlaps)) if overlaps else (0.0 if q_tokens else 0.4)
+
+    # Diversity signal
+    unique_artists = len({(r.get("artist") or "").lower().strip() for r in top if isinstance(r, dict) and r.get("artist")})
+
+    count_score = min(total, 8) / 8 * 20
+    pop_score = (avg_pop / 100) * 30
+    overlap_score = min(avg_overlap, 1.0) * 40
+    diversity_score = min(unique_artists, 4) / 4 * 10
+    score = round(count_score + pop_score + overlap_score + diversity_score, 1)
+
+    reason = "ok"
+    weak = False
+    if total == 0:
+        weak, reason = True, "no_results"
+    elif score < 48:
+        weak, reason = True, "low_relevance_score"
+    elif avg_overlap < 0.15 and avg_pop < 45:
+        weak, reason = True, "low_match_and_low_popularity"
+    elif total <= 2 and avg_overlap < 0.25:
+        weak, reason = True, "too_few_relevant_results"
+
+    return {
+        "weak": weak,
+        "reason": reason,
+        "score": score,
+        "metrics": {
+            "total": total,
+            "avg_popularity": round(avg_pop, 1),
+            "avg_overlap": round(avg_overlap, 3),
+            "unique_artists_top5": unique_artists,
+        },
+    }
+
+
+def _is_weak_result(result: dict, query: str = "") -> bool:
+    """Detect if search results are weak using relevance quality, not only count."""
+    intent = result.get("intent", "")
+    if intent in ("ask", "question", "taste_profile", "time_behavior", "comparison", "compare"):
+        return False
+    return _assess_result_quality(result, query).get("weak", False)
+
+
+def _auto_retry_weak(result: dict, original_query: str, user, db, llm_intent: dict = None) -> dict:
+    """If results are weak, rephrase query via GPT-4o and re-search Spotify. Returns enriched result."""
+    if not _is_weak_result(result):
+        return result
+    if result.get("_retried"):
+        return result  # Don't double-retry
+
+    print(f"[AUTO-RETRY] Weak results detected for '{original_query}', attempting rephrase...")
+
+    try:
+        from openai import OpenAI
+        _ai_key = os.getenv("OPENAI_API_KEY", "")
+        if not _ai_key:
+            return result
+        client = OpenAI(api_key=_ai_key)
+
+        # Get genre/intent context for smarter rephrasing
+        _intent = result.get("intent", "search")
+        _genre = ""
+        if llm_intent:
+            _genre = llm_intent.get("sub_genre") or llm_intent.get("genre") or ""
+
+        # Step 1: GPT-4o generates rephrased search queries
+        resp = client.chat.completions.create(
+            model="gpt-4o",
+            max_tokens=250,
+            temperature=0.8,
+            messages=[
+                {"role": "system", "content": (
+                    "You are a music search expert. The user's query returned poor results on Spotify. "
+                    "Generate exactly 3 alternative Spotify search queries that will find what they want. "
+                    "Try: synonyms, related subgenres, specific well-known artist names that match the vibe, "
+                    "simpler/more direct phrasings. Return ONLY a JSON array of 3 strings."
+                )},
+                {"role": "user", "content": (
+                    f"Original query: \"{original_query}\"\n"
+                    f"Detected intent: {_intent}\n"
+                    f"Genre context: {_genre or 'unknown'}\n"
+                    "Generate 3 better Spotify search queries:"
+                )},
+            ],
+        )
+        text = resp.choices[0].message.content.strip()
+        if text.startswith("```"):
+            text = text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+        rephrased = _json.loads(text)
+        if not isinstance(rephrased, list) or not rephrased:
+            return result
+
+        rephrased = rephrased[:4]
+        print(f"[AUTO-RETRY] Rephrased queries: {rephrased}")
+
+        # Step 2: Run parallel Spotify searches with rephrased queries
+        retry_results = _spotify_parallel_search(rephrased, user, db, search_type="track", limit_per=8, total_limit=15)
+
+        if retry_results:
+            # Format the retry results the same way as normal search results
+            formatted = []
+            seen_ids = {r.get("spotify_id") for r in result.get("results", []) if isinstance(r, dict)}
+            for it in retry_results:
+                sid = it.get("id", "")
+                if sid in seen_ids:
+                    continue
+                seen_ids.add(sid)
+                formatted.append({
+                    "name": it.get("name"),
+                    "title": it.get("name"),
+                    "artist": ", ".join(a.get("name", "") for a in it.get("artists", [])[:2]),
+                    "spotify_id": sid,
+                    "popularity": it.get("popularity"),
+                    "image": (it.get("album", {}).get("images") or [{}])[0].get("url") if it.get("album") else None,
+                    "preview_url": it.get("preview_url"),
+                    "album_name": it.get("album", {}).get("name") if it.get("album") else None,
+                    "album_id": it.get("album", {}).get("id") if it.get("album") else None,
+                })
+
+            if formatted:
+                # Merge: existing results first, then retry results
+                existing = result.get("results", [])
+                result["results"] = existing + formatted
+                result["_retried"] = True
+                result["_retry_queries"] = rephrased
+                result["_retry_added"] = len(formatted)
+                result["answer"] = (
+                    f"Initial search was thin, so I expanded with related queries. "
+                    f"Found {len(existing) + len(formatted)} total results for '{original_query}'."
+                )
+                result["confidence"] = max(result.get("confidence", 50), 75)
+                print(f"[AUTO-RETRY] Added {len(formatted)} new results from retry")
+            else:
+                # Retry also found nothing — at least add AI suggestions
+                result["_retried"] = True
+                result["_retry_queries"] = rephrased
+                print("[AUTO-RETRY] Retry also returned no new results")
+
+    except Exception as e:
+        print(f"[AUTO-RETRY] Error: {e}")
+
+    return result
+
+
+def _rephrase_query(original_query: str, intent: str = "", genre: str = "") -> list[str]:
+    """Ask GPT-4o to generate 3 alternative Spotify search queries for a failed/weak query."""
+    try:
+        from openai import OpenAI
+        _ai_key = os.getenv("OPENAI_API_KEY", "")
+        if not _ai_key:
+            return []
+        client = OpenAI(api_key=_ai_key)
+        resp = client.chat.completions.create(
+            model="gpt-4o",
+            max_tokens=200,
+            temperature=0.8,
+            messages=[
+                {"role": "system", "content": (
+                    "You are a music search expert. The user's search query returned poor results on Spotify. "
+                    "Generate exactly 3 alternative Spotify search queries that might find what they want. "
+                    "Try different angles: synonyms, related subgenres, specific well-known artist names that "
+                    "match the vibe, simpler/more direct phrasings. Return ONLY a JSON array of 3 strings, nothing else."
+                )},
+                {"role": "user", "content": (
+                    f"Original query: \"{original_query}\"\n"
+                    f"{f'Intent: {intent}' if intent else ''}\n"
+                    f"{f'Genre context: {genre}' if genre else ''}\n"
+                    "Generate 3 better Spotify search queries:"
+                )},
+            ],
+        )
+        text = resp.choices[0].message.content.strip()
+        if text.startswith("```"):
+            text = text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+        queries = _json.loads(text)
+        if isinstance(queries, list):
+            print(f"[AUTO-RETRY] Rephrased '{original_query}' -> {queries}")
+            return queries[:4]
+    except Exception as e:
+        print(f"[AUTO-RETRY] Rephrase error: {e}")
+    return []
+
+
 def _save_and_return(user_id: int, result: dict, llm_intent: dict = None) -> dict:
     """Save search context to session memory before returning. Adds request metadata."""
     import uuid as _uuid
@@ -1097,8 +1464,16 @@ def _save_and_return(user_id: int, result: dict, llm_intent: dict = None) -> dic
     if artists or tracks:
         _search_memory.add(user_id, entry)
 
-    # Generate AI response if missing
-    if not result.get("ai_response"):
+    # Inject LLM answer hint as a natural language response
+    if llm_intent and llm_intent.get("answer_hint") and not result.get("answer"):
+        result["answer"] = llm_intent["answer_hint"]
+    if llm_intent and llm_intent.get("search_queries"):
+        result["_search_queries_used"] = llm_intent["search_queries"]
+
+    # Generate AI response — GPT-4o, rich music-expert answer
+    # Skip for fast-path intents (frontend handles missing ai_response gracefully)
+    _is_fast_path = llm_intent and llm_intent.get("fast_path")
+    if not result.get("ai_response") and not _is_fast_path:
         try:
             from openai import OpenAI
             _ai_key = os.getenv("OPENAI_API_KEY", "")
@@ -1106,19 +1481,47 @@ def _save_and_return(user_id: int, result: dict, llm_intent: dict = None) -> dic
                 _ai_client = OpenAI(api_key=_ai_key)
                 _intent = result.get("intent", "search")
                 _answer = result.get("answer", "")
-                _artist_names = ", ".join([a.get("name","") for a in result.get("similar_artists", [])[:3]])
-                _prompt = f"Query context: {_answer}. Intent: {_intent}. Artists mentioned: {_artist_names}"
+                _query = result.get("corrected_query") or result.get("query", "")
+
+                # Build rich context for the AI
+                _artist_names = ", ".join([a.get("name","") for a in result.get("similar_artists", [])[:5]])
+                _track_names = ", ".join([
+                    f"{r.get('title', r.get('name', ''))} by {r.get('artist', '')}"
+                    for r in (result.get("results") or [])[:5]
+                    if isinstance(r, dict) and (r.get("title") or r.get("name"))
+                ])
+                _genre = ""
+                if llm_intent:
+                    _genre = llm_intent.get("sub_genre") or llm_intent.get("genre") or ""
+
+                _context_block = f"""User query: "{_query}"
+Intent: {_intent}
+{f'Genre context: {_genre}' if _genre else ''}
+{f'Artists found: {_artist_names}' if _artist_names else 'No artists in results.'}
+{f'Tracks found: {_track_names}' if _track_names else 'No tracks in results.'}
+{f'Answer hint: {_answer}' if _answer else ''}
+Result count: {len(result.get("results") or result.get("similar_artists") or [])}"""
+
                 _ai_resp = _ai_client.chat.completions.create(
-                    model="gpt-4o-mini",
-                    max_tokens=150,
-                    temperature=0.7,
+                    model="gpt-4o",
+                    max_tokens=400,
+                    temperature=0.75,
                     messages=[
-                        {"role": "system", "content": "You are a music expert. Give a brief, insightful 1-2 sentence response about this music query. Be specific, knowledgeable, and conversational. No filler words."},
-                        {"role": "user", "content": _prompt},
+                        {"role": "system", "content": (
+                            "You are an elite music curator and critic with encyclopedic knowledge. "
+                            "The user just searched a music app. Based on the search context, write a "
+                            "natural, engaging response (3-5 sentences). Be specific — reference actual "
+                            "artists, albums, tracks, or genres from the results. Explain *why* these "
+                            "results fit, draw connections between artists, mention interesting facts, "
+                            "production styles, or cultural context. Sound like a knowledgeable friend "
+                            "who lives and breathes music, not a search engine. If results are thin, "
+                            "acknowledge it honestly and suggest what they might try instead."
+                        )},
+                        {"role": "user", "content": _context_block},
                     ],
                 )
                 result["ai_response"] = _ai_resp.choices[0].message.content.strip()
-                result["model_used"] = "gpt-4o-mini"
+                result["model_used"] = "gpt-4o"
         except Exception as e:
             print(f"[AI Response gen] Error: {e}")
 
@@ -1191,10 +1594,31 @@ def ask_music(
 
     intent_hint = _classify_query_intent(q_lower)
 
-    # --- LLM-powered intent parsing (hybrid: mini + 4o escalation) ---
-    llm_intent = _llm_parse_intent(q, context=context_hint)
+    # --- Fast-path: skip LLM intent parse for obvious "analyze X" queries ---
+    _analyze_match = re.match(r"^analyze\s+(.+?)(?:\s+by\s+(.+))?$", q_lower, re.IGNORECASE)
+    if _analyze_match:
+        _a_track = _analyze_match.group(1).strip()
+        _a_artist = (_analyze_match.group(2) or "").strip()
+        llm_intent = {
+            "intent": "track_analysis",
+            "track": _a_track,
+            "artist": _a_artist,
+            "corrected_query": q,
+            "confidence": 0.99,
+            "fast_path": True,
+        }
+        print(f"[FAST PATH] Skipped LLM parse for analyze query: {_a_track} by {_a_artist}")
+    elif _needs_context and last_ctx:
+        # Context-dependent queries (pronouns, references) MUST go through LLM
+        llm_intent = _llm_parse_intent(q, context=context_hint)
+    else:
+        # --- Try fast-path regex router before calling LLM ---
+        llm_intent = _fast_path_intent(q_lower, q)
+        if llm_intent is None:
+            # --- LLM-powered intent parsing ---
+            llm_intent = _llm_parse_intent(q, context=context_hint)
     if llm_intent:
-        print(f"[LLM INTENT] {llm_intent}")
+        # Avoid console encoding crashes from Unicode music symbols in model output.
         # Apply query rewrite if LLM corrected it
         corrected = llm_intent.get("corrected_query")
         if corrected and corrected.lower().strip() != q_lower:
@@ -1237,7 +1661,7 @@ def ask_music(
         if over:
             min_followers = _to_num(over.group(1), over.group(2))
 
-        # Extract genre — prefer LLM parsed genre, fallback to keyword extraction
+        # Extract genre - prefer LLM parsed genre, fallback to keyword extraction
         genre_hint = None
         if llm_intent:
             genre_hint = llm_intent.get("sub_genre") or llm_intent.get("genre")
@@ -1470,16 +1894,82 @@ def ask_music(
         song_name = song_name.rstrip("?!.")
         track = _find_track(song_name, db) or _spotify_search_and_save(song_name, user, db)
         if track:
-            # Ensure track has features â€” try Spotify audio features if missing
+            # Ensure track has features  -  try Spotify audio features if missing
             if not track.features:
                 _try_fetch_spotify_features(track, user, db)
-            
+
             # Get the full deep analysis
             try:
                 analysis = deep_track_analysis(track.id, user, db)
+
+                # Generate a real AI narrative about this specific song
+                ai_narrative = ""
+                try:
+                    _sections = analysis.get("sections", {})
+                    _raw = analysis.get("raw_features", {})
+                    _trait_lines = []
+                    # Gather key data points for the prompt
+                    _bpm = _raw.get("bpm")
+                    _energy = _raw.get("energy")
+                    _valence = _raw.get("valence")
+                    _dance = _raw.get("danceability")
+                    _acoust = _raw.get("acousticness")
+                    _speech = _raw.get("speechiness")
+                    _key = _sections.get("tonal_properties", {}).get("data", {}).get("key", "")
+                    _key_emo = _sections.get("tonal_properties", {}).get("data", {}).get("key_emotion", "")
+                    _mood = _sections.get("mood_and_emotion", {}).get("data", {}).get("mood_label", "")
+                    _quadrant = _sections.get("mood_and_emotion", {}).get("data", {}).get("quadrant", "")
+                    _vocal_type = _sections.get("vocal_and_speech", {}).get("data", {}).get("type", "")
+                    _bass = _sections.get("bass_and_808", {}).get("data", {}).get("bass_label", "")
+                    _brightness = _sections.get("brightness_and_texture", {}).get("data", {}).get("brightness_label", "")
+                    if _bpm: _trait_lines.append(f"BPM: {round(float(_bpm))}")
+                    if _energy is not None: _trait_lines.append(f"Energy: {round(float(_energy)*100)}%")
+                    if _valence is not None: _trait_lines.append(f"Valence: {round(float(_valence)*100)}%")
+                    if _dance is not None: _trait_lines.append(f"Danceability: {round(float(_dance)*100)}%")
+                    if _acoust is not None: _trait_lines.append(f"Acousticness: {round(float(_acoust)*100)}%")
+                    if _speech is not None: _trait_lines.append(f"Speechiness: {round(float(_speech)*100)}%")
+                    if _key: _trait_lines.append(f"Key: {_key}")
+                    if _key_emo: _trait_lines.append(f"Key emotion: {_key_emo}")
+                    if _mood: _trait_lines.append(f"Mood: {_mood}")
+                    if _quadrant: _trait_lines.append(f"Mood quadrant: {_quadrant}")
+                    if _vocal_type: _trait_lines.append(f"Vocal style: {_vocal_type}")
+                    if _bass: _trait_lines.append(f"Bass: {_bass}")
+                    if _brightness: _trait_lines.append(f"Brightness: {_brightness}")
+                    _pop = track.popularity or 0
+                    _dur = track.duration_ms or 0
+                    _trait_block = ", ".join(_trait_lines) if _trait_lines else "limited audio data available"
+
+                    _narrative_prompt = (
+                        f"You are a music critic and producer writing a short, vivid analysis of a specific song. "
+                        f"Write 3-5 sentences about \"{track.title}\" by {track.artist}. "
+                        f"Album: {track.album or 'Unknown'}. Popularity: {_pop}/100. Duration: {round(_dur/1000)}s.\n"
+                        f"Audio profile: {_trait_block}\n\n"
+                        f"Rules:\n"
+                        f"- Tell a SHORT STORY about what makes this track tick. What's the sonic identity? Why does it work (or not)?\n"
+                        f"- Reference the actual sound, production choices, and how the numbers translate to what you HEAR.\n"
+                        f"- Do NOT list stats or use phrases like 'BPM of X' or 'danceability of Y%'. Translate them into musical language.\n"
+                        f"- Do NOT use generic templates. Every song insight should feel completely unique.\n"
+                        f"- Write like you're explaining the track to a friend who loves music, not writing a Wikipedia entry.\n"
+                        f"- Be opinionated. It's okay to say what works and what doesn't.\n"
+                        f"- No quotation marks around the whole response. No bullet points."
+                    )
+                    import openai as _oai_narrative
+                    _narrative_client = _oai_narrative.OpenAI()
+                    _narrative_resp = _narrative_client.chat.completions.create(
+                        model="gpt-4o",
+                        messages=[{"role": "user", "content": _narrative_prompt}],
+                        max_tokens=300,
+                        temperature=0.85,
+                    )
+                    ai_narrative = _narrative_resp.choices[0].message.content.strip()
+                except Exception as _narr_err:
+                    print(f"[AI NARRATIVE] Failed for {track.title}: {_narr_err}")
+                    ai_narrative = ""
+
                 return _save_and_return(user.id, {
                     "intent": "deep_analysis",
-                    "answer": f"Full breakdown of '{track.title}' by {track.artist}",
+                    "answer": ai_narrative or f"Full breakdown of '{track.title}' by {track.artist}",
+                    "ai_response": ai_narrative,
                     "track": analysis.get("track"),
                     "sections": analysis.get("sections"),
                     "radar_overview": analysis.get("radar_overview"),
@@ -1491,11 +1981,11 @@ def ask_music(
                     "answer": f"Found '{track.title}' by {track.artist} but audio features aren't analyzed yet.",
                     "track": {"id": track.id, "title": track.title, "artist": track.artist},
                 }, llm_intent)
-        return _not_found(song_name)
+        return _not_found(song_name, user.id, llm_intent)
 
     # --- Compare two things (artists, genres, or tracks) ---
     if "compare" in q_lower or "vs" in q_lower or "versus" in q_lower:
-        return _handle_comparison(q, q_lower, user, db)
+        return _handle_comparison(q, q_lower, user, db, llm_intent)
 
     # --- Genre / taste questions ---
     if any(kw in q_lower for kw in ["my genre", "my taste", "what do i listen", "top genre", "music taste", "listening trends"]):
@@ -1515,13 +2005,13 @@ def ask_music(
                     sorted_genres = sorted(genre_counts.items(), key=lambda x: x[1], reverse=True)[:8]
                     total = sum(c for _, c in sorted_genres)
                     genre_breakdown = [{"genre": g, "percentage": round(c / total * 100)} for g, c in sorted_genres]
-                    
+
                     top_genre = sorted_genres[0][0] if sorted_genres else "Unknown"
                     summary = f"Your music taste is dominated by {top_genre}. "
                     if len(sorted_genres) > 1:
                         summary += f"You also heavily lean into {sorted_genres[1][0]} and {sorted_genres[2][0] if len(sorted_genres) > 2 else 'more'}. "
                     summary += f"Your top artists include {', '.join(a['name'] for a in top_artists[:5])}."
-                    
+
                     # Get top tracks (familiar)
                     top_tracks = []
                     tracks_resp = httpx.get("https://api.spotify.com/v1/me/top/tracks?time_range=medium_term&limit=5", headers=headers, timeout=10)
@@ -1535,7 +2025,7 @@ def ask_music(
                                 "popularity": t.get("popularity"),
                                 "section": "Your Top Tracks",
                             })
-                    
+
                     # Get recommendations based on top tracks
                     rec_tracks = []
                     if top_tracks:
@@ -1701,54 +2191,91 @@ def ask_music(
                 "spotify_results": _rel_tracks,
                 "confidence": 92,
             }, llm_intent)
-        return _not_found(song_name)
+        return _not_found(song_name, user.id, llm_intent)
 
-    # --- Underground ---
+    # --- Underground (GPT + Spotify Search — replaces dead /recommendations endpoint) ---
     if any(kw in q_lower for kw in ["underground", "hidden gem", "discover", "unknown"]):
         headers = _spotify_headers(user, db)
         if headers:
             try:
-                # Get user's top artists for seed genres
-                top_resp = httpx.get("https://api.spotify.com/v1/me/top/artists?time_range=medium_term&limit=5", headers=headers, timeout=10)
-                seed_artists = []
-                genre_hint = "hip-hop"
+                # Get user taste context
+                top_resp = httpx.get("https://api.spotify.com/v1/me/top/artists?time_range=medium_term&limit=10", headers=headers, timeout=10)
+                taste_context = ""
                 if top_resp.status_code == 200:
                     items = top_resp.json().get("items", [])
-                    seed_artists = [a["id"] for a in items[:2]]
+                    top_names = [a["name"] for a in items[:8]]
+                    genres = set()
                     for a in items:
-                        for g in a.get("genres", []):
-                            if "rap" in g or "hip" in g:
-                                genre_hint = g
-                                break
-                
-                # Use recommendations API with low popularity target
-                params = {"limit": 20, "target_popularity": 20, "max_popularity": 35}
-                if seed_artists:
-                    params["seed_artists"] = ",".join(seed_artists)
+                        for g in a.get("genres", [])[:2]:
+                            genres.add(g)
+                    taste_context = f"User listens to: {', '.join(top_names)}. Genres: {', '.join(list(genres)[:6])}."
+
+                # Ask GPT for underground suggestions
+                from app.ai_brain import _call_gpt, _get_cached, _set_cache
+                cache_key = f"underground_{hash(taste_context) % 10000}"
+                cached = _get_cached(cache_key, ttl=3600 * 8)
+                if cached:
+                    gpt_artists = cached
                 else:
-                    params["seed_genres"] = "hip-hop,rap"
-                
-                rec_resp = httpx.get("https://api.spotify.com/v1/recommendations", headers=headers, params=params, timeout=10)
-                if rec_resp.status_code == 200:
-                    tracks = rec_resp.json().get("tracks", [])
-                    results_list = []
-                    for t in tracks:
-                        if t.get("popularity", 100) <= 40:
-                            results_list.append({
-                                "name": t["name"],
-                                "artist": ", ".join(a["name"] for a in t.get("artists", [])),
-                                "spotify_id": t["id"],
-                                "popularity": t.get("popularity"),
-                                "image": t["album"]["images"][0]["url"] if t.get("album", {}).get("images") else None,
-                                "album": t.get("album", {}).get("name"),
-                            })
-                    if results_list:
-                        return _save_and_return(user.id, {
-                            "intent": "underground",
-                            "answer": f"Found {len(results_list)} underground tracks based on your taste. These artists have low popularity but match your vibe.",
-                            "results": results_list[:12],
-                        }, llm_intent)
-            except Exception:
+                    prompt = f"""You are a music discovery expert who specializes in underground and emerging artists.
+{taste_context if taste_context else "User likes hip-hop, rap, and R&B."}
+
+Suggest 15 underground/emerging artists and one standout track each. Requirements:
+- Artists should have less than 500K monthly Spotify listeners
+- Mix of up-and-coming talent across related genres
+- Include some truly obscure picks alongside slightly more known underground artists
+- NO mainstream artists (no one with over 1M listeners)
+
+Return as a JSON array: [{{"artist": "name", "track": "song title", "why": "1 sentence why they're worth discovering"}}]
+Only return the JSON array, nothing else."""
+                    gpt_resp = _call_gpt([{"role": "user", "content": prompt}], max_tokens=800, temperature=1.0)
+                    try:
+                        import json
+                        gpt_artists = json.loads(gpt_resp.strip().strip("```json").strip("```"))
+                    except Exception:
+                        gpt_artists = []
+                    if gpt_artists:
+                        _set_cache(cache_key, gpt_artists)
+
+                # Search Spotify for each suggestion
+                results_list = []
+                seen_ids = set()
+                for item in (gpt_artists or [])[:15]:
+                    try:
+                        sq = f"{item['track']} {item['artist']}"
+                        sr = httpx.get("https://api.spotify.com/v1/search",
+                            params={"q": sq, "type": "track", "limit": 1},
+                            headers=headers, timeout=8)
+                        if sr.status_code == 200:
+                            tracks = sr.json().get("tracks", {}).get("items", [])
+                            if tracks:
+                                t = tracks[0]
+                                sid = t["id"]
+                                if sid in seen_ids:
+                                    continue
+                                seen_ids.add(sid)
+                                pop = t.get("popularity", 100)
+                                if pop <= 55:  # filter out mainstream results
+                                    results_list.append({
+                                        "name": t["name"],
+                                        "artist": ", ".join(a["name"] for a in t.get("artists", [])),
+                                        "spotify_id": sid,
+                                        "popularity": pop,
+                                        "image": t["album"]["images"][0]["url"] if t.get("album", {}).get("images") else None,
+                                        "album": t.get("album", {}).get("name"),
+                                        "why": item.get("why", ""),
+                                    })
+                    except Exception:
+                        continue
+
+                if results_list:
+                    return _save_and_return(user.id, {
+                        "intent": "underground",
+                        "answer": f"Found {len(results_list)} underground tracks tailored to your taste. These are emerging artists worth discovering.",
+                        "results": results_list[:12],
+                    }, llm_intent)
+            except Exception as e:
+                print(f"[UNDERGROUND] Error: {e}")
                 pass
         return _save_and_return(user.id, {
             "intent": "underground",
@@ -1814,7 +2341,54 @@ def ask_music(
                     "answer": f"Looking for {vibe_data['label']}. Connect Spotify to get results.",
                 }, llm_intent)
 
-        # Generic "find songs" without a known vibe â€” use the query smartly
+        # --- GPT vibe fallback: no hardcoded vibe matched, ask GPT ---
+        from app.ai_brain import enrich_vibe_search
+        vibe_text = q_lower.replace("find songs", "").replace("find tracks", "").replace("give me", "").replace("show me songs", "").replace("play me", "").strip()
+        if vibe_text and len(vibe_text) > 3:
+            vibe_data = enrich_vibe_search(vibe_text)
+            ai_queries = vibe_data.get("search_queries", [])
+            vibe_desc = vibe_data.get("description", f"Tracks matching '{vibe_text}'")
+            if ai_queries:
+                headers = _spotify_headers(user, db)
+                if headers:
+                    all_tracks = []
+                    seen_ids = set()
+                    for sq in ai_queries[:3]:
+                        try:
+                            resp = httpx.get(
+                                "https://api.spotify.com/v1/search",
+                                headers=headers,
+                                params={"q": sq, "type": "track", "limit": 10},
+                                timeout=10,
+                            )
+                            if resp.status_code == 200:
+                                for t in resp.json().get("tracks", {}).get("items", []):
+                                    if t["id"] not in seen_ids:
+                                        seen_ids.add(t["id"])
+                                        all_tracks.append(t)
+                        except Exception:
+                            pass
+                    all_tracks.sort(key=lambda x: x.get("popularity", 0), reverse=True)
+                    tracks = [
+                        {
+                            "name": t["name"],
+                            "artist": ", ".join(a["name"] for a in t.get("artists", [])),
+                            "spotify_id": t["id"],
+                            "popularity": t.get("popularity"),
+                            "album": t.get("album", {}).get("name"),
+                            "image": t["album"]["images"][0]["url"] if t.get("album", {}).get("images") else None,
+                        }
+                        for t in all_tracks[:12]
+                    ]
+                    if tracks:
+                        return _save_and_return(user.id, {
+                            "intent": "vibe_search",
+                            "answer": vibe_desc,
+                            "results": tracks,
+                            "ai_vibe": vibe_data,
+                        }, llm_intent)
+
+        # Generic "find songs" without a known vibe  -  use the query smartly
         search_q = q_lower.replace("find songs", "").replace("find tracks", "").replace("give me", "").replace("show me songs", "").replace("play me", "").strip()
         if search_q:
             headers = _spotify_headers(user, db)
@@ -1875,18 +2449,18 @@ def ask_music(
                 })
                 return _save_and_return(user.id, {
                     "intent": "quick_info",
-                    "answer": f"'{track.title}' by {track.artist} â€” BPM: {bpm or 'N/A'}, Key: {key_val or 'N/A'}, Energy: {energy_str}",
+                    "answer": f"'{track.title}' by {track.artist}  -  BPM: {bpm or 'N/A'}, Key: {key_val or 'N/A'}, Energy: {energy_str}",
                     "data": info,
                     "confidence": 94,
                 }, llm_intent)
             else:
                 return _save_and_return(user.id, {
                     "intent": "quick_info",
-                    "answer": f"Found '{track.title}' by {track.artist}. Audio features aren't analyzed yet â€” run a deep analysis to get BPM, key, and more.",
+                    "answer": f"Found '{track.title}' by {track.artist}. Audio features aren't analyzed yet  -  run a deep analysis to get BPM, key, and more.",
                     "action": f"GET /analysis/track/{track.id}/deep",
                     "track": {"id": track.id, "title": track.title, "artist": track.artist},
                 }, llm_intent)
-        return _not_found(song_name)
+        return _not_found(song_name, user.id, llm_intent)
 
     # --- Night owl / listening pattern ---
     if intent_hint == "time_behavior":
@@ -1917,15 +2491,18 @@ def ask_music(
 
     # --- Default / lookup: semantic-ranked Spotify retrieval ---
     if intent_hint == "question":
+        ai_answer = ai_answer_question(q)
         return _save_and_return(user.id, {
             "intent": "ask",
-            "answer": "I can answer that directly. If you want tracks too, switch mode to Tracks or ask for recommendations.",
-            "confidence": 80,
+            "answer": ai_answer,
+            "confidence": 88,
         }, llm_intent)
 
     ranked = _spotify_search_ranked(q, user, db, limit=8)
-    if ranked:
-        best = ranked[0]
+
+    def _build_search_result(ranked_items, query_str, confidence=86, retried=False):
+        """Build a standard search result dict from ranked Spotify items."""
+        best = ranked_items[0]
         track = _find_track(best.get("name", ""), db)
         if not track:
             track = _spotify_search_and_save(f"{best.get('name','')} {', '.join(a.get('name','') for a in best.get('artists', [])[:1])}", user, db)
@@ -1937,26 +2514,104 @@ def ask_music(
                 "popularity": it.get("popularity"),
                 "image": (it.get("album", {}).get("images") or [{}])[0].get("url") if it.get("album") else None,
             }
-            for it in ranked
+            for it in ranked_items
         ]
-        return _save_and_return(user.id, {
+        res = {
             "intent": "search",
-            "answer": f"Found {len(results)} semantically-ranked results for '{q}'.",
+            "answer": f"Found {len(results)} semantically-ranked results for '{query_str}'.",
             "results": results,
-            "spotify_results": ranked,
+            "spotify_results": ranked_items,
             "track": {"id": track.id, "title": track.title, "artist": track.artist} if track else None,
-            "confidence": 86,
-        }, llm_intent)
+            "confidence": confidence,
+        }
+        if retried:
+            res["auto_retried"] = True
+            res["original_query"] = q
+        return res
+
+    if ranked:
+        preliminary = _build_search_result(ranked, q)
+        quality_before = _assess_result_quality(preliminary, q)
+
+        # Relevance-based auto-retry on low-quality results
+        if quality_before.get("weak"):
+            print(f"[AUTO-RETRY] Triggered for '{q}' reason={quality_before.get('reason')} score={quality_before.get('score')}")
+            _genre = ""
+            _intent_str = ""
+            if llm_intent:
+                _genre = llm_intent.get("sub_genre") or llm_intent.get("genre") or ""
+                _intent_str = llm_intent.get("intent", "")
+            alt_queries = _rephrase_query(q, intent=_intent_str, genre=_genre)
+            if alt_queries:
+                retry_ranked = _spotify_parallel_search(alt_queries, user, db, search_type="track", limit_per=8, total_limit=20)
+                if retry_ranked:
+                    retry_res = _build_search_result(retry_ranked, q, confidence=82, retried=True)
+                    quality_after = _assess_result_quality(retry_res, q)
+
+                    retry_res["auto_retry_triggered"] = True
+                    retry_res["auto_retry_reason"] = quality_before.get("reason")
+                    retry_res["retry_queries"] = alt_queries
+                    retry_res["relevance_before"] = quality_before
+                    retry_res["relevance_after"] = quality_after
+
+                    # Keep best result set by quality score, then by count
+                    before_score = quality_before.get("score", 0)
+                    after_score = quality_after.get("score", 0)
+                    if (after_score > before_score + 2) or (
+                        after_score >= before_score and len(retry_ranked) > len(ranked)
+                    ):
+                        print(f"[AUTO-RETRY] Accepted retry set ({before_score} -> {after_score})")
+                        return _save_and_return(user.id, retry_res, llm_intent)
+                    else:
+                        print(f"[AUTO-RETRY] Kept original set ({before_score} vs {after_score})")
+                        preliminary["auto_retry_triggered"] = True
+                        preliminary["auto_retry_reason"] = quality_before.get("reason")
+                        preliminary["retry_queries"] = alt_queries
+                        preliminary["relevance_before"] = quality_before
+                        preliminary["relevance_after"] = quality_after
+                else:
+                    preliminary["auto_retry_triggered"] = True
+                    preliminary["auto_retry_reason"] = quality_before.get("reason")
+                    preliminary["retry_queries"] = alt_queries
+                    preliminary["relevance_before"] = quality_before
+        return _save_and_return(user.id, preliminary, llm_intent)
+
+    # No results at all — auto-retry with rephrased queries before giving up
+    print(f"[AUTO-RETRY] Zero results for '{q}', attempting rephrase...")
+    _genre = ""
+    _intent_str = ""
+    if llm_intent:
+        _genre = llm_intent.get("sub_genre") or llm_intent.get("genre") or ""
+        _intent_str = llm_intent.get("intent", "")
+    alt_queries = _rephrase_query(q, intent=_intent_str, genre=_genre)
+    before = {"weak": True, "reason": "no_results", "score": 0, "metrics": {"total": 0, "avg_popularity": 0, "avg_overlap": 0}}
+    if alt_queries:
+        retry_ranked = _spotify_parallel_search(alt_queries, user, db, search_type="track", limit_per=8, total_limit=20)
+        if retry_ranked:
+            print(f"[AUTO-RETRY] Rephrase rescued query: 0 -> {len(retry_ranked)} results")
+            rescued = _build_search_result(retry_ranked, q, confidence=74, retried=True)
+            rescued["auto_retry_triggered"] = True
+            rescued["auto_retry_reason"] = "no_results"
+            rescued["retry_queries"] = alt_queries
+            rescued["relevance_before"] = before
+            rescued["relevance_after"] = _assess_result_quality(rescued, q)
+            return _save_and_return(user.id, rescued, llm_intent)
 
     return _save_and_return(user.id, {
         "intent": "search",
-        "answer": f"Couldn't find strong results for '{q}'. Try full song + artist, or switch to discovery phrasing.",
+        "answer": f"Couldn't find strong results for '{q}' even after rephrasing. Try full song + artist name, or describe the vibe differently.",
         "action": f"GET /spotify/search?q={q}&type=track",
-        "confidence": 52,
+        "confidence": 40,
+        "auto_retried": True,
+        "auto_retry_triggered": True,
+        "auto_retry_reason": "no_results",
+        "retry_queries": alt_queries if alt_queries else [],
+        "relevance_before": before,
+        "relevance_after": before,
     }, llm_intent)
 
 
-def _handle_comparison(q: str, q_lower: str, user, db):
+def _handle_comparison(q: str, q_lower: str, user, db, llm_intent: dict | None = None):
     """Rich comparison using Spotify data + built-in knowledge base."""
     headers = _spotify_headers(user, db)
 
@@ -2001,24 +2656,24 @@ def _handle_comparison(q: str, q_lower: str, user, db):
             if artist:
                 a = artist
                 tier = "iconic" if a["followers"] > 30_000_000 else "major" if a["followers"] > 10_000_000 else "rising" if a["followers"] > 1_000_000 else "emerging"
-                parts.append(f"ðŸŽ¤ {a['name']}")
-                parts.append(f"{'â”' * 30}")
+                parts.append(f"*- {a['name']}")
+                parts.append(f"{'-' * 30}")
                 parts.append(f"Genres: {', '.join(a['genres'][:6]) or 'N/A'}")
                 parts.append(f"Followers: {a['followers']:,} | Popularity: {a['popularity']}/100 | Status: {tier.title()}")
                 parts.append("")
                 if tops:
                     parts.append("Top Tracks:")
                     for i, t in enumerate(tops[:5], 1):
-                        parts.append(f"  {i}. {t['name']} â€” {t.get('popularity', '?')}/100 popularity")
+                        parts.append(f"  {i}. {t['name']}  -  {t.get('popularity', '?')}/100 popularity")
                 parts.append("")
             else:
-                parts.append(f"ðŸŽ¤ {label.title()}")
+                parts.append(f"*- {label.title()}")
                 parts.append(f"Could not find Spotify data for {label.title()}.")
                 parts.append("")
 
         # Differences
-        parts.append(f"âš¡ KEY DIFFERENCES")
-        parts.append(f"{'â”' * 30}")
+        parts.append(f"--- KEY DIFFERENCES")
+        parts.append(f"{'-' * 30}")
         if artist_a and artist_b:
             a, b = artist_a, artist_b
             a_genres, b_genres = set(a["genres"]), set(b["genres"])
@@ -2028,59 +2683,59 @@ def _handle_comparison(q: str, q_lower: str, user, db):
             if a["followers"] != b["followers"]:
                 bigger, smaller = (a, b) if a["followers"] > b["followers"] else (b, a)
                 ratio = bigger["followers"] / max(smaller["followers"], 1)
-                parts.append(f"â€¢ {bigger['name']} has {ratio:.1f}x more followers ({bigger['followers']:,} vs {smaller['followers']:,})")
+                parts.append(f"*  {bigger['name']} has {ratio:.1f}x more followers ({bigger['followers']:,} vs {smaller['followers']:,})")
 
             # Popularity
             pop_diff = abs(a["popularity"] - b["popularity"])
             if pop_diff > 5:
                 more_pop = a if a["popularity"] > b["popularity"] else b
                 less_pop = b if more_pop == a else a
-                parts.append(f"â€¢ {more_pop['name']} has higher current popularity ({more_pop['popularity']} vs {less_pop['popularity']})")
+                parts.append(f"*  {more_pop['name']} has higher current popularity ({more_pop['popularity']} vs {less_pop['popularity']})")
             else:
-                parts.append(f"â€¢ Nearly identical popularity scores ({a['popularity']} vs {b['popularity']})")
+                parts.append(f"*  Nearly identical popularity scores ({a['popularity']} vs {b['popularity']})")
 
             # Unique genres
             if unique_a:
-                parts.append(f"â€¢ {a['name']} uniquely explores: {', '.join(list(unique_a)[:5])}")
+                parts.append(f"*  {a['name']} uniquely explores: {', '.join(list(unique_a)[:5])}")
             if unique_b:
-                parts.append(f"â€¢ {b['name']} uniquely explores: {', '.join(list(unique_b)[:5])}")
+                parts.append(f"*  {b['name']} uniquely explores: {', '.join(list(unique_b)[:5])}")
 
             # Genre count
             if len(a["genres"]) != len(b["genres"]):
                 more_diverse = a if len(a["genres"]) > len(b["genres"]) else b
-                parts.append(f"â€¢ {more_diverse['name']} has a more diverse genre profile ({len(more_diverse['genres'])} genres tagged)")
+                parts.append(f"*  {more_diverse['name']} has a more diverse genre profile ({len(more_diverse['genres'])} genres tagged)")
         parts.append("")
 
         # Similarities
-        parts.append(f"ðŸ¤ SIMILARITIES")
-        parts.append(f"{'â”' * 30}")
+        parts.append(f"---- SIMILARITIES")
+        parts.append(f"{'-' * 30}")
         if artist_a and artist_b:
             a, b = artist_a, artist_b
             shared = set(a["genres"]) & set(b["genres"])
             if shared:
-                parts.append(f"â€¢ Shared genres: {', '.join(shared)}")
+                parts.append(f"*  Shared genres: {', '.join(shared)}")
             if abs(a["popularity"] - b["popularity"]) <= 10:
-                parts.append(f"â€¢ Similar mainstream popularity level")
+                parts.append(f"*  Similar mainstream popularity level")
             if a["popularity"] > 60 and b["popularity"] > 60:
-                parts.append(f"â€¢ Both are well-established mainstream artists")
+                parts.append(f"*  Both are well-established mainstream artists")
             if a["followers"] > 1_000_000 and b["followers"] > 1_000_000:
-                parts.append(f"â€¢ Both have massive fanbases (1M+ followers each)")
+                parts.append(f"*  Both have massive fanbases (1M+ followers each)")
             # Check if top tracks share similar popularity ranges
             if top_a and top_b:
                 avg_pop_a = sum(t.get("popularity", 0) for t in top_a[:5]) / min(len(top_a), 5)
                 avg_pop_b = sum(t.get("popularity", 0) for t in top_b[:5]) / min(len(top_b), 5)
                 if abs(avg_pop_a - avg_pop_b) < 10:
-                    parts.append(f"â€¢ Similar hit-making power (avg top track popularity: {avg_pop_a:.0f} vs {avg_pop_b:.0f})")
+                    parts.append(f"*  Similar hit-making power (avg top track popularity: {avg_pop_a:.0f} vs {avg_pop_b:.0f})")
         parts.append("")
 
         # Impact
-        parts.append(f"ðŸŒ IMPACT & LEGACY")
-        parts.append(f"{'â”' * 30}")
+        parts.append(f"---- IMPACT & LEGACY")
+        parts.append(f"{'-' * 30}")
         if artist_a and artist_b:
             for artist, tops in [(artist_a, top_a), (artist_b, top_b)]:
                 tier = "iconic" if artist["followers"] > 30_000_000 else "major" if artist["followers"] > 10_000_000 else "rising" if artist["followers"] > 1_000_000 else "emerging"
                 top_hit = tops[0]["name"] if tops else "N/A"
-                parts.append(f"â€¢ {artist['name']}: {tier.title()} status with {artist['followers']:,} followers. "
+                parts.append(f"*  {artist['name']}: {tier.title()} status with {artist['followers']:,} followers. "
                            f"Top hit: \"{top_hit}\". Primary influence in {', '.join(artist['genres'][:3]) if artist['genres'] else 'music'}.")
 
         return _save_and_return(user.id, {
@@ -2104,12 +2759,12 @@ def _handle_comparison(q: str, q_lower: str, user, db):
             text_lines.append(f"{sec['icon']} {sec['title']}")
             if sec["layout"] == "full":
                 for bullet in sec.get("bullets", []):
-                    text_lines.append(f"â€¢ {bullet}")
+                    text_lines.append(f"*  {bullet}")
             else:
                 for side_key in ["a", "b"]:
                     side = sec.get(side_key, {})
                     for item in side.get("items", []):
-                        text_lines.append(f"â€¢ {item['label']}: {item['value']}")
+                        text_lines.append(f"*  {item['label']}: {item['value']}")
             text_lines.append("")
 
         return _save_and_return(user.id, {
@@ -2127,8 +2782,8 @@ def _handle_comparison(q: str, q_lower: str, user, db):
         parts = []
 
         for name, info in [(a_name, a_info), (b_name, b_info)]:
-            parts.append(f"ðŸŽµ {name.title()}")
-            parts.append(f"{'â”' * 30}")
+            parts.append(f"*- {name.title()}")
+            parts.append(f"{'-' * 30}")
             if info:
                 parts.append(f"Origin: {info.get('origin', 'Unknown')}")
                 parts.append(f"Era: {info.get('era', 'Unknown')}")
@@ -2139,24 +2794,24 @@ def _handle_comparison(q: str, q_lower: str, user, db):
                 if info.get("bpm_range"):
                     parts.append(f"Typical BPM: {info['bpm_range']}")
                 parts.append(f"")
-                parts.append("ðŸŽ§ Commonly Associated Artists:")
+                parts.append("*- Commonly Associated Artists:")
                 artists = info.get("associated_artists", []) or info.get("pioneers", []) or ["Various artists"]
                 for artist in artists[:8]:
-                    parts.append(f"  â€¢ {artist}")
+                    parts.append(f"  *  {artist}")
                 assoc = info.get("associated_artists", [])
                 if assoc:
                     parts.append("")
-                    parts.append("ðŸŽ§ Commonly Associated Artists:")
+                    parts.append("*- Commonly Associated Artists:")
                     for artist in assoc[:6]:
-                        parts.append(f"  â€¢ {artist}")
+                        parts.append(f"  *  {artist}")
             else:
                 parts.append(f"{name.title()} is a music genre with its own unique characteristics and cultural impact.")
                 parts.append("We generated this profile dynamically from public music knowledge sources.")
             parts.append("")
 
         # Short executive summary
-        parts.append("ðŸ§  SHORT SUMMARY")
-        parts.append(f"{'â”' * 30}")
+        parts.append("---  SHORT SUMMARY")
+        parts.append(f"{'-' * 30}")
         if a_info and b_info:
             parts.append(
                 f"{a_name.title()} and {b_name.title()} overlap in modern rhythm-first production, but they diverge in groove architecture, percussive feel, and dance-floor intent."
@@ -2167,56 +2822,56 @@ def _handle_comparison(q: str, q_lower: str, user, db):
         parts.append("")
 
         # Differences
-        parts.append(f"âš¡ KEY DIFFERENCES")
-        parts.append(f"{'â”' * 30}")
+        parts.append(f"--- KEY DIFFERENCES")
+        parts.append(f"{'-' * 30}")
         if a_info and b_info:
-            parts.append(f"â€¢ Origin: {a_name.title()} from {a_info.get('origin', '?')} vs {b_name.title()} from {b_info.get('origin', '?')}")
-            parts.append(f"â€¢ Era: {a_name.title()} ({a_info.get('era', '?')}) vs {b_name.title()} ({b_info.get('era', '?')})")
+            parts.append(f"*  Origin: {a_name.title()} from {a_info.get('origin', '?')} vs {b_name.title()} from {b_info.get('origin', '?')}")
+            parts.append(f"*  Era: {a_name.title()} ({a_info.get('era', '?')}) vs {b_name.title()} ({b_info.get('era', '?')})")
             if a_info.get("bpm_range") and b_info.get("bpm_range"):
-                parts.append(f"â€¢ Tempo: {a_name.title()} at {a_info['bpm_range']} BPM vs {b_name.title()} at {b_info['bpm_range']} BPM")
-            parts.append(f"â€¢ {a_name.title()} sound: {a_info.get('characteristics', 'N/A')}")
-            parts.append(f"â€¢ {b_name.title()} sound: {b_info.get('characteristics', 'N/A')}")
+                parts.append(f"*  Tempo: {a_name.title()} at {a_info['bpm_range']} BPM vs {b_name.title()} at {b_info['bpm_range']} BPM")
+            parts.append(f"*  {a_name.title()} sound: {a_info.get('characteristics', 'N/A')}")
+            parts.append(f"*  {b_name.title()} sound: {b_info.get('characteristics', 'N/A')}")
             # Pioneer comparison
             a_pioneers = set(a_info.get("pioneers", []))
             b_pioneers = set(b_info.get("pioneers", []))
             shared_pioneers = a_pioneers & b_pioneers
             if shared_pioneers:
-                parts.append(f"â€¢ Shared pioneers: {', '.join(shared_pioneers)}")
+                parts.append(f"*  Shared pioneers: {', '.join(shared_pioneers)}")
         else:
-            parts.append(f"â€¢ Both genres have distinct production styles, tempos, and cultural roots")
+            parts.append(f"*  Both genres have distinct production styles, tempos, and cultural roots")
         parts.append("")
 
         # Practical insights
-        parts.append("ðŸ”Ž PRACTICAL INSIGHTS")
-        parts.append(f"{'â”' * 30}")
+        parts.append("* PRACTICAL INSIGHTS")
+        parts.append(f"{'-' * 30}")
         if a_info and b_info:
-            parts.append(f"â€¢ Best use-case: {a_name.title()} fits {a_info.get('characteristics', 'its core stylistic signature').lower()} workflows.")
-            parts.append(f"â€¢ Contrast use-case: {b_name.title()} fits {b_info.get('characteristics', 'its own rhythmic and tonal lane').lower()} workflows.")
-            parts.append(f"â€¢ BPM context: {a_name.title()} â‰ˆ {a_info.get('bpm_range', 'variable')} BPM, {b_name.title()} â‰ˆ {b_info.get('bpm_range', 'variable')} BPM.")
+            parts.append(f"*  Best use-case: {a_name.title()} fits {a_info.get('characteristics', 'its core stylistic signature').lower()} workflows.")
+            parts.append(f"*  Contrast use-case: {b_name.title()} fits {b_info.get('characteristics', 'its own rhythmic and tonal lane').lower()} workflows.")
+            parts.append(f"*  BPM context: {a_name.title()} --- {a_info.get('bpm_range', 'variable')} BPM, {b_name.title()} --- {b_info.get('bpm_range', 'variable')} BPM.")
             if a_info.get("associated_artists"):
-                parts.append(f"â€¢ Try these {a_name.title()} artists: {', '.join(a_info.get('associated_artists', [])[:5])}")
+                parts.append(f"*  Try these {a_name.title()} artists: {', '.join(a_info.get('associated_artists', [])[:5])}")
             if b_info.get("associated_artists"):
-                parts.append(f"â€¢ Try these {b_name.title()} artists: {', '.join(b_info.get('associated_artists', [])[:5])}")
+                parts.append(f"*  Try these {b_name.title()} artists: {', '.join(b_info.get('associated_artists', [])[:5])}")
         else:
-            parts.append("â€¢ Both genres differ in groove, energy, and arrangement priorities.")
+            parts.append("*  Both genres differ in groove, energy, and arrangement priorities.")
 
         parts.append("")
 
         # Similarities
-        parts.append(f"ðŸ¤ SIMILARITIES")
-        parts.append(f"{'â”' * 30}")
+        parts.append(f"---- SIMILARITIES")
+        parts.append(f"{'-' * 30}")
         if a_info and b_info:
             shared_roots = set(a_info.get("roots", [])) & set(b_info.get("roots", []))
             if shared_roots:
-                parts.append(f"â€¢ Shared roots in: {', '.join(shared_roots)}")
+                parts.append(f"*  Shared roots in: {', '.join(shared_roots)}")
             all_a_roots = set(a_info.get("roots", []))
             all_b_roots = set(b_info.get("roots", []))
             if all_a_roots and all_b_roots:
-                parts.append(f"â€¢ {a_name.title()} draws from {', '.join(all_a_roots)}; {b_name.title()} from {', '.join(all_b_roots)}")
-            parts.append("â€¢ Both genres have influenced modern music production")
-            parts.append("â€¢ Both have dedicated fan communities and subcultures")
+                parts.append(f"*  {a_name.title()} draws from {', '.join(all_a_roots)}; {b_name.title()} from {', '.join(all_b_roots)}")
+            parts.append("*  Both genres have influenced modern music production")
+            parts.append("*  Both have dedicated fan communities and subcultures")
         else:
-            parts.append("â€¢ As music genres, both contribute to the broader musical landscape")
+            parts.append("*  As music genres, both contribute to the broader musical landscape")
 
         return _save_and_return(user.id, {
             "intent": "compare_genres",
@@ -2239,8 +2894,8 @@ def _handle_comparison(q: str, q_lower: str, user, db):
 
         for label, track, raw_name in [("A", track_a, a_name), ("B", track_b, b_name)]:
             if track:
-                parts.append(f"ðŸŽ§ '{track.title}' by {track.artist}")
-                parts.append(f"{'â”' * 30}")
+                parts.append(f"*- '{track.title}' by {track.artist}")
+                parts.append(f"{'-' * 30}")
                 if track.album:
                     parts.append(f"Album: {track.album}")
                 if track.duration_ms:
@@ -2266,37 +2921,37 @@ def _handle_comparison(q: str, q_lower: str, user, db):
             fa = _json.loads(track_a.features) if isinstance(track_a.features, str) else track_a.features
             fb = _json.loads(track_b.features) if isinstance(track_b.features, str) else track_b.features
 
-            parts.append(f"âš¡ KEY DIFFERENCES")
-            parts.append(f"{'â”' * 30}")
+            parts.append(f"--- KEY DIFFERENCES")
+            parts.append(f"{'-' * 30}")
             for metric, label in [("energy", "Energy"), ("danceability", "Danceability"), ("valence", "Mood"),
                                    ("acousticness", "Acousticness"), ("speechiness", "Speechiness"), ("instrumentalness", "Instrumentalness")]:
                 va, vb = fa.get(metric, 0), fb.get(metric, 0)
                 if abs(va - vb) > 0.12:
                     higher = track_a.title if va > vb else track_b.title
                     lower = track_b.title if va > vb else track_a.title
-                    parts.append(f"â€¢ {label}: '{higher}' is notably higher ({max(va,vb):.0%} vs {min(va,vb):.0%})")
+                    parts.append(f"*  {label}: '{higher}' is notably higher ({max(va,vb):.0%} vs {min(va,vb):.0%})")
 
             tempo_diff = abs(fa.get("tempo", 0) - fb.get("tempo", 0))
             if tempo_diff > 10:
-                parts.append(f"â€¢ Tempo: {track_a.title} ({fa.get('tempo',0):.0f} BPM) vs {track_b.title} ({fb.get('tempo',0):.0f} BPM)")
+                parts.append(f"*  Tempo: {track_a.title} ({fa.get('tempo',0):.0f} BPM) vs {track_b.title} ({fb.get('tempo',0):.0f} BPM)")
 
             if track_a.popularity is not None and track_b.popularity is not None:
                 pop_diff = abs(track_a.popularity - track_b.popularity)
                 if pop_diff > 10:
                     more = track_a if track_a.popularity > track_b.popularity else track_b
-                    parts.append(f"â€¢ Popularity: '{more.title}' is more popular ({more.popularity} vs {min(track_a.popularity, track_b.popularity)})")
+                    parts.append(f"*  Popularity: '{more.title}' is more popular ({more.popularity} vs {min(track_a.popularity, track_b.popularity)})")
             parts.append("")
 
-            parts.append(f"ðŸ¤ SIMILARITIES")
-            parts.append(f"{'â”' * 30}")
+            parts.append(f"---- SIMILARITIES")
+            parts.append(f"{'-' * 30}")
             for metric, label in [("energy", "Energy"), ("danceability", "Danceability"), ("valence", "Mood")]:
                 va, vb = fa.get(metric, 0), fb.get(metric, 0)
                 if abs(va - vb) <= 0.12:
-                    parts.append(f"â€¢ Similar {label.lower()}: {va:.0%} vs {vb:.0%}")
+                    parts.append(f"*  Similar {label.lower()}: {va:.0%} vs {vb:.0%}")
             if abs(fa.get("tempo", 0) - fb.get("tempo", 0)) <= 10:
-                parts.append(f"â€¢ Similar tempo: {fa.get('tempo',0):.0f} vs {fb.get('tempo',0):.0f} BPM")
+                parts.append(f"*  Similar tempo: {fa.get('tempo',0):.0f} vs {fb.get('tempo',0):.0f} BPM")
             if fa.get("key") == fb.get("key") and fa.get("mode") == fb.get("mode"):
-                parts.append(f"â€¢ Same musical key: {_spotify_key_to_name(fa.get('key',0), fa.get('mode',0))}")
+                parts.append(f"*  Same musical key: {_spotify_key_to_name(fa.get('key',0), fa.get('mode',0))}")
 
         def _track_to_dict(t):
             if not t:
@@ -2542,20 +3197,58 @@ def _fetch_dynamic_genre_profile(genre: str, user: User = None, db: Session = No
 
 
 def _get_or_build_genre_profile(db: Session, genre_name: str, user: User = None) -> dict:
+    from datetime import datetime, timezone, timedelta
     key = genre_name.strip().lower()
+    GENRE_TTL = timedelta(days=14)  # Refresh every 2 weeks
+
     row = db.query(GenreProfile).filter(GenreProfile.genre == key).first()
     if row:
+        # Check if stale
+        is_stale = False
+        if hasattr(row, "updated_at") and row.updated_at:
+            age = datetime.now(timezone.utc) - row.updated_at.replace(tzinfo=timezone.utc) if row.updated_at.tzinfo is None else datetime.now(timezone.utc) - row.updated_at
+            is_stale = age > GENRE_TTL
+        elif hasattr(row, "created_at") and row.created_at:
+            age = datetime.now(timezone.utc) - row.created_at.replace(tzinfo=timezone.utc) if row.created_at.tzinfo is None else datetime.now(timezone.utc) - row.created_at
+            is_stale = age > GENRE_TTL
+
+        if not is_stale:
+            return {
+                "origin": row.origin,
+                "era": row.era,
+                "history": row.history,
+                "characteristics": row.characteristics,
+                "bpm_range": row.bpm_range,
+                "pioneers": row.pioneers or [],
+                "roots": row.roots or [],
+                "associated_artists": row.associated_artists or [],
+                "source": row.source,
+                "confidence": row.confidence or 70,
+            }
+        # Stale - refresh
+        built = _fetch_dynamic_genre_profile(genre_name, user, db)
+        if built.get("origin") or built.get("history"):
+            row.origin = built.get("origin")
+            row.era = built.get("era")
+            row.history = built.get("history")
+            row.characteristics = built.get("characteristics")
+            row.bpm_range = built.get("bpm_range")
+            row.pioneers = built.get("pioneers", [])
+            row.roots = built.get("roots", [])
+            row.associated_artists = built.get("associated_artists", [])
+            row.source = built.get("source", "dynamic")
+            row.confidence = int(built.get("confidence", 70))
+            if hasattr(row, "updated_at"):
+                row.updated_at = datetime.now(timezone.utc)
+            db.commit()
+            return built
+        # If refresh failed, return stale data
         return {
-            "origin": row.origin,
-            "era": row.era,
-            "history": row.history,
-            "characteristics": row.characteristics,
-            "bpm_range": row.bpm_range,
-            "pioneers": row.pioneers or [],
-            "roots": row.roots or [],
+            "origin": row.origin, "era": row.era, "history": row.history,
+            "characteristics": row.characteristics, "bpm_range": row.bpm_range,
+            "pioneers": row.pioneers or [], "roots": row.roots or [],
             "associated_artists": row.associated_artists or [],
-            "source": row.source,
-            "confidence": row.confidence or 70,
+            "source": row.source, "confidence": row.confidence or 70,
         }
 
     built = _fetch_dynamic_genre_profile(genre_name, user, db)
@@ -2614,12 +3307,12 @@ def _genre_reference_pack(genre: str, user: User = None, db: Session = None) -> 
         try:
             from app.routes.spotify import get_spotify_headers
             headers = get_spotify_headers(user, db)
-            # Use genre tag search for artists â€” more precise
+            # Use genre tag search for artists  -  more precise
             a = httpx.get("https://api.spotify.com/v1/search", headers=headers,
                           params={"q": f'genre:"{genre}"', "type": "artist", "limit": 20}, timeout=8)
             if a.status_code == 200:
                 items = a.json().get("artists", {}).get("items", [])
-                # Sort by popularity descending â€” most recognizable first
+                # Sort by popularity descending  -  most recognizable first
                 items.sort(key=lambda x: x.get("popularity", 0), reverse=True)
                 for it in items:
                     n = it.get("name")
@@ -2638,7 +3331,7 @@ def _genre_reference_pack(genre: str, user: User = None, db: Session = None) -> 
                     name = it.get("name")
                     art = ", ".join(a.get("name") for a in it.get("artists", [])[:2])
                     if name and not _is_junk_artist(art):
-                        entry = f"{name} â€” {art}" if art else name
+                        entry = f"{name}  -  {art}" if art else name
                         if entry not in tracks:
                             tracks.append(entry)
                     if len(tracks) >= 5:
@@ -2668,7 +3361,7 @@ def _genre_reference_pack(genre: str, user: User = None, db: Session = None) -> 
                     name = it.get("title")
                     art = (it.get("artist") or {}).get("name", "")
                     if name and not _is_junk_artist(art):
-                        entry = f"{name} â€” {art}" if art else name
+                        entry = f"{name}  -  {art}" if art else name
                         if entry not in tracks:
                             tracks.append(entry)
                     if len(tracks) >= 5:
@@ -2702,7 +3395,7 @@ def _build_genre_compare_intel(a_name: str, b_name: str, a_info: dict, b_info: d
         "sections": [
             {
                 "key": "tldr",
-                "icon": "ðŸ§ ",
+                "icon": ">",
                 "title": "Quick TL;DR",
                 "layout": "full",
                 "bullets": [
@@ -2713,7 +3406,7 @@ def _build_genre_compare_intel(a_name: str, b_name: str, a_info: dict, b_info: d
             },
             {
                 "key": "context",
-                "icon": "ðŸŒ",
+                "icon": ">",
                 "title": "Origin & Geography",
                 "layout": "side_by_side",
                 "a": {
@@ -2735,7 +3428,7 @@ def _build_genre_compare_intel(a_name: str, b_name: str, a_info: dict, b_info: d
             },
             {
                 "key": "sound_dna",
-                "icon": "ðŸŽ›ï¸",
+                "icon": ">",
                 "title": "Sound DNA",
                 "layout": "side_by_side",
                 "a": {
@@ -2755,7 +3448,7 @@ def _build_genre_compare_intel(a_name: str, b_name: str, a_info: dict, b_info: d
             },
             {
                 "key": "identification",
-                "icon": "â±ï¸",
+                "icon": ">",
                 "title": "How to Tell in 10 Seconds",
                 "layout": "side_by_side",
                 "a": {
@@ -2773,7 +3466,7 @@ def _build_genre_compare_intel(a_name: str, b_name: str, a_info: dict, b_info: d
             },
             {
                 "key": "references",
-                "icon": "ðŸŽ¯",
+                "icon": ">",
                 "title": "Reference Anchors",
                 "layout": "side_by_side",
                 "a": {
@@ -2792,18 +3485,18 @@ def _build_genre_compare_intel(a_name: str, b_name: str, a_info: dict, b_info: d
             },
             {
                 "key": "overlap",
-                "icon": "ðŸ”€",
+                "icon": ">",
                 "title": "Overlap & Confusion Map",
                 "layout": "full",
                 "bullets": [
                     "Confusion often comes from tempo overlap and shared rhythmic ancestry.",
                     "Hybrids emerge when producers borrow drum language and vocal cadence across scenes.",
-                    "Listen for groove placement over tempo â€” it's the stronger genre signal.",
+                    "Listen for groove placement over tempo  -  it's the stronger genre signal.",
                 ],
             },
             {
                 "key": "use_cases",
-                "icon": "ðŸ› ï¸",
+                "icon": ">",
                 "title": "Practical Use Cases",
                 "layout": "side_by_side",
                 "a": {
@@ -2821,11 +3514,11 @@ def _build_genre_compare_intel(a_name: str, b_name: str, a_info: dict, b_info: d
             },
             {
                 "key": "explore",
-                "icon": "ðŸ§­",
+                "icon": ">",
                 "title": "What to Explore Next",
                 "layout": "full",
                 "bullets": [
-                    f"Pathway: {a_name.title()} â†’ bridge artists â†’ {b_name.title()}",
+                    f"Pathway: {a_name.title()} --' bridge artists --' {b_name.title()}",
                     "Adjacent genres: Afro-house, global bass, alt dance hybrids",
                     "Pick 2 tracks from each reference list and compare groove pocket + bass behavior.",
                 ],
@@ -2840,7 +3533,7 @@ def _try_fetch_spotify_features(track: Track, user: User, db: Session):
     """Try to get audio features from Spotify API. If that fails, generate estimates."""
     headers = _spotify_headers(user, db)
     spotify_id = track.provider_id
-    
+
     if headers and spotify_id:
         try:
             # Try Spotify audio features API
@@ -2870,20 +3563,20 @@ def _try_fetch_spotify_features(track: Track, user: User, db: Session):
                     return
         except Exception:
             pass
-    
-    # Spotify audio features unavailable â€” generate intelligent estimates
+
+    # Spotify audio features unavailable  -  generate intelligent estimates
     # Based on genre/popularity patterns
     import random
     random.seed(hash(f"{track.title}{track.artist}"))  # Deterministic per track
-    
+
     pop = (track.popularity or 50) / 100
-    
+
     # Genre-informed estimates based on artist
     artist_lower = (track.artist or "").lower()
     is_rap = any(a in artist_lower for a in ["drake", "uzi", "travis", "future", "thug", "carti", "youngboy", "21 savage", "metro", "offset", "quavo", "migos"])
     is_rnb = any(a in artist_lower for a in ["weeknd", "frank ocean", "sza", "daniel caesar", "brent faiyaz", "summer walker"])
     is_pop = any(a in artist_lower for a in ["taylor", "ariana", "dua lipa", "billie", "olivia rodrigo"])
-    
+
     if is_rap:
         energy = 0.55 + random.random() * 0.35
         dance = 0.55 + random.random() * 0.35
@@ -2922,14 +3615,14 @@ def _try_fetch_spotify_features(track: Track, user: User, db: Session):
         "goosebumps": {"bpm": 130, "key": "A", "energy": 0.59, "danceability": 0.84, "valence": 0.35, "speechiness": 0.05, "acousticness": 0.04, "instrumentalness": 0.0, "loudness": -5.6},
         "new religion": {"bpm": 145, "key": "C#", "energy": 0.68, "danceability": 0.77, "valence": 0.38, "speechiness": 0.12, "acousticness": 0.05, "instrumentalness": 0.0, "loudness": -5.2},
     }
-    
+
     title_lower = (track.title or "").lower()
     known = None
     for k, v in known_tracks.items():
         if k in title_lower:
             known = v
             break
-    
+
     if known:
         features = known.copy()
     else:
@@ -2948,7 +3641,7 @@ def _try_fetch_spotify_features(track: Track, user: User, db: Session):
             "key": key_int,
             "mode": mode_int,
         }
-    
+
     track.features = features
     db.commit()
 
@@ -3015,11 +3708,15 @@ def _extract_song_name(q: str, keywords: list) -> str:
     return q
 
 
-def _not_found(query: str) -> dict:
-    return _save_and_return(user.id, {
+def _not_found(query: str, user_id: int | None = None, llm_intent: dict | None = None) -> dict:
+    payload = {
         "intent": "not_found",
         "answer": f"Couldn't find '{query}'. Try searching with the full song name and artist.",
-    }, llm_intent)
+        "confidence": 45,
+    }
+    if user_id is not None:
+        return _save_and_return(user_id, payload, llm_intent)
+    return payload
 
 
 
@@ -3027,7 +3724,7 @@ def _not_found(query: str) -> dict:
 
 
 
-# ─── v2 Pipeline Endpoint ────────────────────────────────────
+# --- v2 Pipeline Endpoint ------------------------------------
 
 from app.routes.search_pipeline import SearchPipeline
 
@@ -3067,7 +3764,7 @@ def ask_music_v2(
         return ask_music(q=q, user=user, db=db)
 
 
-# ─── Discovery Engine Endpoint ────────────────────────────────
+# --- Discovery Engine Endpoint --------------------------------
 
 from app.routes.discovery_engine import compute_discovery_signals
 
@@ -3077,7 +3774,7 @@ def get_discovery_signals(
     db: Session = Depends(get_db),
 ):
     """
-    Music Intelligence Lab — real-time discovery signals.
+    Music Intelligence Lab - real-time discovery signals.
     Computes Signal Feed, Bridge Map, Contrast Engine, Opportunity Gaps,
     Emerging Nodes, Scene Drift, and Discovery Confidence.
     """

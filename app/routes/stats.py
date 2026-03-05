@@ -8,9 +8,20 @@ from collections import Counter
 from datetime import datetime, timezone, timedelta
 import httpx
 import os
+import time
 
 SPOTIFY_CLIENT_ID = os.getenv("SPOTIFY_CLIENT_ID", "")
 SPOTIFY_CLIENT_SECRET = os.getenv("SPOTIFY_CLIENT_SECRET", "")
+APPLE_MUSIC_TEAM_ID = os.getenv("APPLE_MUSIC_TEAM_ID", "")
+APPLE_MUSIC_KEY_ID = os.getenv("APPLE_MUSIC_KEY_ID", "")
+APPLE_MUSIC_PRIVATE_KEY_PATH = os.getenv("APPLE_MUSIC_PRIVATE_KEY_PATH", "")
+APPLE_MUSIC_PRIVATE_KEY = os.getenv("APPLE_MUSIC_PRIVATE_KEY", "")
+APPLE_MUSIC_USER_TOKEN = os.getenv("APPLE_MUSIC_USER_TOKEN", "")
+APPLE_MUSIC_STOREFRONT = os.getenv("APPLE_MUSIC_STOREFRONT", "us")
+SOUNDCLOUD_CLIENT_ID = os.getenv("SOUNDCLOUD_CLIENT_ID", "")
+SOUNDCLOUD_CLIENT_SECRET = os.getenv("SOUNDCLOUD_CLIENT_SECRET", "")
+SOUNDCLOUD_TOKEN_URL = "https://secure.soundcloud.com/oauth/token"
+SOUNDCLOUD_ME_URL = "https://api.soundcloud.com/me"
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 
@@ -284,28 +295,217 @@ def _generate_genre_insight(progression: dict) -> str:
     return "Not enough data to analyze genre progression."
 
 
-# ─── Apple Music Stats (placeholder — requires MusicKit) ───
+def _apple_dev_token() -> str:
+    if not APPLE_MUSIC_TEAM_ID or not APPLE_MUSIC_KEY_ID:
+        raise HTTPException(status_code=400, detail="Apple Music not configured: missing TEAM_ID/KEY_ID")
+
+    key_text = APPLE_MUSIC_PRIVATE_KEY
+    if not key_text and APPLE_MUSIC_PRIVATE_KEY_PATH:
+        try:
+            with open(APPLE_MUSIC_PRIVATE_KEY_PATH, "r", encoding="utf-8") as f:
+                key_text = f.read()
+        except Exception:
+            raise HTTPException(status_code=400, detail="Apple Music private key file not readable")
+    if not key_text:
+        raise HTTPException(status_code=400, detail="Apple Music private key missing")
+
+    try:
+        import jwt
+        now = int(time.time())
+        token = jwt.encode(
+            {"iss": APPLE_MUSIC_TEAM_ID, "iat": now, "exp": now + 60 * 60 * 24 * 30},
+            key_text,
+            algorithm="ES256",
+            headers={"alg": "ES256", "kid": APPLE_MUSIC_KEY_ID},
+        )
+        return token if isinstance(token, str) else token.decode("utf-8")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Apple token sign failed: {e}")
+
+
+def _apple_headers(user: User | None = None, require_user: bool = False):
+    dev = _apple_dev_token()
+    headers = {"Authorization": f"Bearer {dev}"}
+
+    user_token = APPLE_MUSIC_USER_TOKEN
+    if user and isinstance(getattr(user, "connected_apps", None), dict):
+        am = user.connected_apps.get("apple_music", {})
+        if isinstance(am, dict):
+            user_token = am.get("user_token") or user_token
+
+    if user_token:
+        headers["Music-User-Token"] = user_token
+    elif require_user:
+        raise HTTPException(status_code=400, detail="Apple Music user token missing. Connect Apple Music first.")
+    return headers
+
+
+# ─── Apple Music Stats (MusicKit) ───
 
 @router.get("/apple-music/profile")
 def apple_music_profile(user: User = Depends(get_current_user)):
-    """Apple Music stats — requires MusicKit integration."""
+    """Apple Music profile (requires user token)."""
+    headers = _apple_headers(user=user, require_user=True)
+    r = httpx.get("https://api.music.apple.com/v1/me/recent/played/tracks", headers=headers, timeout=12)
+    if r.status_code != 200:
+        raise HTTPException(status_code=502, detail=f"Apple Music profile fetch failed ({r.status_code})")
+    items = r.json().get("data", [])
+    artists = Counter()
+    for it in items:
+        attrs = it.get("attributes", {})
+        a = attrs.get("artistName")
+        if a:
+            artists[a] += 1
     return {
         "platform": "apple_music",
-        "status": "not_linked",
-        "message": "Apple Music integration coming soon. Requires MusicKit API setup.",
-        "setup_url": "https://developer.apple.com/musickit/",
+        "status": "linked",
+        "recent_count": len(items),
+        "top_artists_recent": [{"artist": a, "plays": c} for a, c in artists.most_common(10)],
     }
 
 
-# ─── SoundCloud Stats (placeholder) ───
+@router.get("/apple-music/top-tracks")
+def apple_music_top_tracks(limit: int = Query(20, ge=1, le=50), user: User = Depends(get_current_user)):
+    """Apple Music chart tracks (catalog-level fallback if user token unavailable)."""
+    headers = _apple_headers(user=user, require_user=False)
+    # If user token exists, use personal heavy rotation
+    if APPLE_MUSIC_USER_TOKEN:
+        r = httpx.get("https://api.music.apple.com/v1/me/history/heavy-rotation", headers=headers, timeout=12)
+        if r.status_code == 200:
+            rows = []
+            for i, it in enumerate(r.json().get("data", [])[:limit]):
+                at = it.get("attributes", {})
+                rows.append({
+                    "rank": i + 1,
+                    "title": at.get("name"),
+                    "artist": at.get("artistName"),
+                    "album": at.get("albumName"),
+                    "artwork": (at.get("artwork") or {}).get("url", "").replace("{w}", "300").replace("{h}", "300") if at.get("artwork") else None,
+                    "apple_music_id": it.get("id"),
+                })
+            return {"platform": "apple_music", "scope": "user", "tracks": rows}
+
+    # Catalog charts fallback
+    r = httpx.get(f"https://api.music.apple.com/v1/catalog/{APPLE_MUSIC_STOREFRONT}/charts?types=songs&limit={limit}", headers=headers, timeout=12)
+    if r.status_code != 200:
+        raise HTTPException(status_code=502, detail=f"Apple Music charts fetch failed ({r.status_code})")
+    songs = ((r.json().get("results") or {}).get("songs") or [{}])[0].get("data", [])
+    rows = []
+    for i, it in enumerate(songs[:limit]):
+        at = it.get("attributes", {})
+        rows.append({
+            "rank": i + 1,
+            "title": at.get("name"),
+            "artist": at.get("artistName"),
+            "album": at.get("albumName"),
+            "artwork": (at.get("artwork") or {}).get("url", "").replace("{w}", "300").replace("{h}", "300") if at.get("artwork") else None,
+            "apple_music_id": it.get("id"),
+        })
+    return {"platform": "apple_music", "scope": "catalog", "storefront": APPLE_MUSIC_STOREFRONT, "tracks": rows}
+
+
+@router.get("/apple-music/search")
+def apple_music_search(q: str, limit: int = Query(10, ge=1, le=25), user: User = Depends(get_current_user)):
+    headers = _apple_headers(user=user, require_user=False)
+    r = httpx.get(
+        f"https://api.music.apple.com/v1/catalog/{APPLE_MUSIC_STOREFRONT}/search",
+        params={"term": q, "types": "songs,artists,albums", "limit": limit},
+        headers=headers,
+        timeout=12,
+    )
+    if r.status_code != 200:
+        raise HTTPException(status_code=502, detail=f"Apple Music search failed ({r.status_code})")
+    return r.json()
+
+
+# ─── SoundCloud Stats ───
+
+def _soundcloud_app(user: User) -> dict:
+    apps = user.connected_apps if isinstance(user.connected_apps, dict) else {}
+    sc = apps.get("soundcloud", {})
+    return sc if isinstance(sc, dict) else {}
+
+
+def _soundcloud_access_token(user: User, db: Session) -> str:
+    sc = _soundcloud_app(user)
+    token = sc.get("access_token")
+    refresh = sc.get("refresh_token")
+    expires_at = sc.get("expires_at")
+
+    if token and expires_at:
+        try:
+            if float(expires_at) - datetime.now(timezone.utc).timestamp() > 60:
+                return token
+        except Exception:
+            pass
+    elif token:
+        return token
+
+    # Try refresh if possible
+    if refresh and SOUNDCLOUD_CLIENT_ID and SOUNDCLOUD_CLIENT_SECRET:
+        try:
+            resp = httpx.post(
+                SOUNDCLOUD_TOKEN_URL,
+                data={
+                    "grant_type": "refresh_token",
+                    "client_id": SOUNDCLOUD_CLIENT_ID,
+                    "client_secret": SOUNDCLOUD_CLIENT_SECRET,
+                    "refresh_token": refresh,
+                },
+                headers={"accept": "application/json; charset=utf-8", "Content-Type": "application/x-www-form-urlencoded"},
+                timeout=20,
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                new_token = data.get("access_token")
+                if new_token:
+                    apps = user.connected_apps if isinstance(user.connected_apps, dict) else {}
+                    apps = dict(apps)
+                    cur = apps.get("soundcloud", {}) if isinstance(apps.get("soundcloud"), dict) else {}
+                    cur = dict(cur)
+                    cur["access_token"] = new_token
+                    if data.get("refresh_token"):
+                        cur["refresh_token"] = data.get("refresh_token")
+                    cur["expires_at"] = datetime.now(timezone.utc).timestamp() + int(data.get("expires_in", 3600))
+                    cur["last_sync_at"] = datetime.now(timezone.utc).isoformat()
+                    cur["connected"] = True
+                    apps["soundcloud"] = cur
+                    user.connected_apps = apps
+                    db.commit()
+                    return new_token
+        except Exception:
+            pass
+
+    raise HTTPException(status_code=400, detail="SoundCloud not linked or token expired. Reconnect SoundCloud.")
+
 
 @router.get("/soundcloud/profile")
-def soundcloud_profile(user: User = Depends(get_current_user)):
-    """SoundCloud stats — requires SoundCloud API integration."""
+def soundcloud_profile(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """SoundCloud profile + account stats."""
+    token = _soundcloud_access_token(user, db)
+    resp = httpx.get(SOUNDCLOUD_ME_URL, headers={"Authorization": f"Bearer {token}"}, timeout=15)
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail=f"Failed to fetch SoundCloud profile ({resp.status_code})")
+
+    me = resp.json()
     return {
         "platform": "soundcloud",
-        "status": "not_linked",
-        "message": "SoundCloud integration coming soon.",
+        "status": "linked",
+        "id": me.get("id"),
+        "username": me.get("username"),
+        "full_name": me.get("full_name"),
+        "avatar": me.get("avatar_url"),
+        "permalink_url": me.get("permalink_url"),
+        "city": me.get("city"),
+        "country": me.get("country"),
+        "followers": me.get("followers_count"),
+        "following": me.get("followings_count"),
+        "track_count": me.get("track_count"),
+        "playlist_count": me.get("playlist_count"),
+        "likes_count": me.get("likes_count"),
+        "reposts_count": me.get("reposts_count"),
+        "verified": me.get("verified"),
+        "created_at": me.get("created_at"),
     }
 
 

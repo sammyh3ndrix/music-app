@@ -9,19 +9,25 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  // Performance optimizations
-  reactStrictMode: false, // Avoid double-renders in dev
+  reactStrictMode: false,
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "**" },
     ],
     minimumCacheTTL: 3600,
   },
-  experimental: {
-    optimizeCss: false,
-  },
   compiler: {
     removeConsole: process.env.NODE_ENV === "production" ? { exclude: ["error", "warn"] } : false,
+  },
+  // Enable gzip compression
+  compress: true,
+  // Reduce powered-by header
+  poweredByHeader: false,
+  // Optimize production builds
+  productionBrowserSourceMaps: false,
+  // Speed up page loads
+  experimental: {
+    optimizeCss: false,
   },
 };
 

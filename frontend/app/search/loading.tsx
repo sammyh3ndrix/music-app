@@ -1,10 +1,7 @@
-export default function Loading() {
+export default function SearchLoading() {
   return (
-    <div className="flex-1 flex items-center justify-center min-h-[60vh]">
-      <div className="flex flex-col items-center gap-4">
-        <div className="w-10 h-10 rounded-full border-2 border-t-transparent animate-spin" style={{ borderColor: "rgba(168,85,247,0.3)", borderTopColor: "transparent" }} />
-        <p className="text-sm font-bold" style={{ color: "rgba(255,255,255,0.3)" }}>Loading...</p>
-      </div>
+    <div className="min-h-screen bg-gradient-to-br from-[#030108] via-[#07031a] via-60% to-[#110b2e] flex items-center justify-center">
+      <div className="w-8 h-8 border-[3px] border-purple-500 border-t-transparent rounded-full animate-spin" />
     </div>
   );
 }

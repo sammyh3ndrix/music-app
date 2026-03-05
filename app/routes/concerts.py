@@ -40,6 +40,75 @@ async def artist_concerts(name: str = Query(...), location: str = Query("New Jer
         return {"events": [], "found": False, "error": str(e)}
 
 
+@router.get("/events")
+async def ticketmaster_events(
+    q: str = Query("", description="Keyword/artist"),
+    city: str = Query("New York", description="City"),
+    state_code: str = Query("NY", description="US state code"),
+    size: int = Query(20, ge=1, le=50),
+):
+    """Find upcoming music events via Ticketmaster Discovery API."""
+    api_key = os.getenv("TICKETMASTER_API_KEY", "")
+    if not api_key:
+        return {"events": [], "found": False, "provider": "ticketmaster", "error": "TICKETMASTER_API_KEY missing"}
+
+    try:
+        params = {
+            "apikey": api_key,
+            "classificationName": "music",
+            "sort": "date,asc",
+            "size": size,
+            "countryCode": "US",
+        }
+        if q.strip():
+            params["keyword"] = q.strip()
+        if city.strip():
+            params["city"] = city.strip()
+        if state_code.strip():
+            params["stateCode"] = state_code.strip().upper()
+
+        r = http_requests.get(
+            "https://app.ticketmaster.com/discovery/v2/events.json",
+            params=params,
+            timeout=12,
+        )
+        if r.status_code != 200:
+            return {"events": [], "found": False, "provider": "ticketmaster", "error": f"ticketmaster {r.status_code}"}
+
+        js = r.json()
+        events = (((js or {}).get("_embedded") or {}).get("events") or [])
+        out = []
+        for ev in events:
+            venue = (((ev.get("_embedded") or {}).get("venues") or [{}])[0] or {})
+            image = ((ev.get("images") or [{}])[0] or {}).get("url")
+            out.append({
+                "id": ev.get("id"),
+                "name": ev.get("name"),
+                "date": ((ev.get("dates") or {}).get("start") or {}).get("localDate"),
+                "time": ((ev.get("dates") or {}).get("start") or {}).get("localTime"),
+                "venue": venue.get("name"),
+                "city": ((venue.get("city") or {}).get("name")),
+                "state": ((venue.get("state") or {}).get("stateCode")),
+                "country": ((venue.get("country") or {}).get("countryCode")),
+                "url": ev.get("url"),
+                "image": image,
+                "min_price": (((ev.get("priceRanges") or [{}])[0] or {}).get("min")),
+                "max_price": (((ev.get("priceRanges") or [{}])[0] or {}).get("max")),
+                "currency": (((ev.get("priceRanges") or [{}])[0] or {}).get("currency")),
+            })
+
+        return {
+            "events": out,
+            "found": len(out) > 0,
+            "provider": "ticketmaster",
+            "query": q,
+            "city": city,
+            "state_code": state_code,
+        }
+    except Exception as e:
+        return {"events": [], "found": False, "provider": "ticketmaster", "error": str(e)}
+
+
 @router.get("/venues")
 async def nearby_music_venues(location: str = Query("Cliffwood, NJ"), radius_m: int = Query(15000, ge=1000, le=50000)):
     """Find nearby live-music venues via Google Maps APIs (Places + Geocoding)."""

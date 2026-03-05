@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from app.database import get_db
@@ -118,21 +119,55 @@ def deep_track_analysis(
     # --- Radar Chart (overview) ---
     radar_data = _build_radar(features)
 
-    return {
+    # Visualization URLs - always available (Deezer fallback for tracks without preview)
+    viz_base = f"/viz/track/{track.id}"
+    viz_urls = {vtype: f"{viz_base}/{vtype}" for vtype in [
+        "spectrogram", "chromagram", "waveform", "onset",
+        "tempogram", "harmonic_percussive", "frequency_bands", "spectral_contrast"
+    ]}
+
+    audio_source = {"provider": "none", "confidence": 0.0, "reason": "unresolved"}
+    try:
+        from app.routes.visualizations import _resolve_track_audio
+        src = _resolve_track_audio(track, track.id)
+        audio_source = {
+            "provider": src.get("provider"),
+            "confidence": src.get("confidence"),
+            "reason": src.get("reason"),
+            "candidate": src.get("candidate"),
+        }
+    except Exception:
+        pass
+
+    # Try to get album_id from Spotify if we have the track's spotify ID
+    _album_id = None
+    try:
+        if track.provider == "spotify" and track.provider_id:
+            _album_id = track.provider_id  # Will be enriched below
+    except Exception:
+        pass
+
+    result = {
         "track": {
             "id": track.id,
             "title": track.title,
             "artist": track.artist,
             "album": track.album,
+            "album_id": _album_id,
+            "spotify_id": track.provider_id if track.provider == "spotify" else None,
             "duration_ms": track.duration_ms,
             "popularity": track.popularity,
             "artwork_url": track.artwork_url,
             "preview_url": track.preview_url,
         },
+        "audio_source": audio_source,
         "sections": sections,
         "radar_overview": radar_data,
         "raw_features": features,
     }
+    if viz_urls:
+        result["visualizations"] = viz_urls
+    return result
 
 
 @router.get("/upload/{upload_id}/deep")
@@ -141,7 +176,7 @@ def deep_upload_analysis(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Deep analysis for uploaded audio files."""
+    """Deep analysis for uploaded audio files — uses all 32 librosa features."""
     upload = db.query(Upload).filter(Upload.id == upload_id, Upload.user_id == user.id).first()
     if not upload:
         raise HTTPException(status_code=404, detail="Upload not found")
@@ -151,33 +186,90 @@ def deep_upload_analysis(
     features = upload.features
     sections = {}
 
-    # Same analysis as tracks but using librosa features
+    # --- Rhythm & Tempo ---
     rhythm = {}
     if "bpm" in features:
         bpm = float(features["bpm"])
         rhythm["bpm"] = bpm
         rhythm["bpm_category"] = _categorize_bpm(bpm)
+    if "onset_density" in features:
+        rhythm["onset_density"] = float(features["onset_density"])
+        rhythm["punchiness"] = "Very Punchy" if features["onset_density"] > 5 else ("Punchy" if features["onset_density"] > 3 else "Smooth")
+    if "avg_onset_strength" in features:
+        rhythm["avg_onset_strength"] = float(features["avg_onset_strength"])
+    if "tempo_stability" in features:
+        ts = float(features["tempo_stability"])
+        rhythm["tempo_stability"] = ts
+        rhythm["tempo_label"] = "Rock solid" if ts > 0.9 else ("Steady" if ts > 0.7 else ("Fluctuating" if ts > 0.4 else "Very loose"))
+    if "beat_count" in features:
+        rhythm["beat_count"] = int(features["beat_count"])
     sections["rhythm_and_tempo"] = {"label": "Rhythm & Tempo", "data": rhythm, "chart_type": "gauge"}
 
+    # --- Energy & Dynamics ---
     energy = {}
     if "energy" in features:
-        energy["rms_energy"] = float(features["energy"])
+        e = float(features["energy"])
+        energy["rms_energy"] = e
+        energy["energy_label"] = "Explosive" if e > 0.1 else ("Energetic" if e > 0.05 else ("Moderate" if e > 0.02 else "Chill"))
+    if "energy_variability" in features:
+        energy["energy_variability"] = float(features["energy_variability"])
+    if "dynamic_range" in features:
+        dr = float(features["dynamic_range"])
+        energy["dynamic_range"] = dr
+        energy["dynamics_label"] = "Highly dynamic" if dr > 0.15 else ("Dynamic" if dr > 0.08 else "Compressed")
+    if "loudness_db" in features:
+        energy["loudness_db"] = float(features["loudness_db"])
+        energy["loudness_label"] = _categorize_loudness(float(features["loudness_db"]))
     if "zero_crossing_rate" in features:
         energy["zero_crossing_rate"] = float(features["zero_crossing_rate"])
         energy["percussive"] = float(features["zero_crossing_rate"]) > 0.08
     sections["energy_and_dynamics"] = {"label": "Energy & Dynamics", "data": energy, "chart_type": "bar"}
 
+    # --- Mood & Emotion ---
+    mood = {}
+    if "valence" in features:
+        mood["valence"] = float(features["valence"])
+        mood["mood_label"] = _label_0_to_1(float(features["valence"]), "Dark / Sad", "Melancholic", "Neutral", "Happy / Euphoric")
+    if "arousal" in features:
+        mood["arousal"] = float(features["arousal"])
+        mood["arousal_label"] = "High energy" if features["arousal"] > 0.6 else ("Moderate" if features["arousal"] > 0.4 else "Calm")
+    if "valence" in features and "arousal" in features:
+        mood["quadrant"] = _mood_quadrant(float(features["arousal"]), float(features["valence"]))
+    sections["mood_and_emotion"] = {"label": "Mood & Emotion", "data": mood, "chart_type": "quadrant"}
+
+    # --- Tonal Properties ---
     tonal = {}
     if "key" in features:
         tonal["key"] = features["key"]
         tonal["key_emotion"] = _key_emotion(features["key"])
+    if "mode" in features:
+        tonal["mode"] = features["mode"]
+    if "key_confidence" in features:
+        tonal["key_confidence"] = float(features["key_confidence"])
+    if "harmonic_complexity" in features:
+        hc = float(features["harmonic_complexity"])
+        tonal["harmonic_complexity"] = hc
+        tonal["harmony_label"] = "Very complex" if hc > 0.1 else ("Rich harmony" if hc > 0.05 else "Simple harmony")
+    if "tonnetz" in features:
+        tonal["tonnetz"] = features["tonnetz"]
     sections["tonal_properties"] = {"label": "Tonal Properties", "data": tonal, "chart_type": "info"}
 
+    # --- Timbre & Texture ---
     texture = {}
     if "brightness" in features:
         b = float(features["brightness"])
         texture["spectral_centroid"] = b
         texture["brightness_label"] = "Bright / Crisp" if b > 3000 else ("Balanced" if b > 1500 else "Dark / Warm")
+    if "spectral_width" in features:
+        texture["spectral_width"] = float(features["spectral_width"])
+    if "spectral_rolloff" in features:
+        texture["spectral_rolloff"] = float(features["spectral_rolloff"])
+    if "spectral_flatness" in features:
+        sf = float(features["spectral_flatness"])
+        texture["spectral_flatness"] = sf
+        texture["tonality"] = "Noisy / Textural" if sf > 0.1 else ("Mixed" if sf > 0.01 else "Tonal / Melodic")
+    if "spectral_contrast" in features:
+        texture["spectral_contrast"] = features["spectral_contrast"]
     if "mfccs" in features:
         mfccs = features["mfccs"][:13]
         texture["mfcc_values"] = [round(float(m), 2) for m in mfccs]
@@ -185,15 +277,53 @@ def deep_upload_analysis(
         texture["timbre_summary"] = _summarize_timbre(mfccs)
     sections["brightness_and_texture"] = {"label": "Brightness & Texture", "data": texture, "chart_type": "radar"}
 
-    bass = {}
-    if "mfccs" in features and len(features["mfccs"]) >= 2:
-        low_energy = float(features["mfccs"][0])
-        bass["low_frequency_energy"] = round(low_energy, 2)
-        bass["bass_heavy"] = low_energy > 0
-        bass["bass_label"] = "Heavy 808s likely" if low_energy > 50 else ("Moderate bass" if low_energy > 0 else "Light bass")
-    sections["bass_and_808"] = {"label": "808 / Bass Pattern", "data": bass, "chart_type": "bar"}
+    # --- Source Separation ---
+    source = {}
+    if "harmonic_percussive_ratio" in features:
+        hp = float(features["harmonic_percussive_ratio"])
+        source["harmonic_percussive_ratio"] = hp
+        source["dominant"] = "Harmonic (melodic)" if hp > 1.5 else ("Balanced" if hp > 0.7 else "Percussive (beat-driven)")
+    if "is_percussion_heavy" in features:
+        source["is_percussion_heavy"] = features["is_percussion_heavy"]
+    if "vocal_presence" in features:
+        vp = float(features["vocal_presence"])
+        source["vocal_presence"] = vp
+        source["vocal_label"] = "Strong vocals" if vp > 0.5 else ("Some vocals" if vp > 0.25 else "Mostly instrumental")
+    if "has_vocals_likely" in features:
+        source["has_vocals_likely"] = features["has_vocals_likely"]
+    sections["source_separation"] = {"label": "Source Separation", "data": source, "chart_type": "bar"}
 
-    radar_data = _build_radar(features)
+    # --- Frequency Profile ---
+    freq = {}
+    if "freq_profile" in features:
+        freq["profile"] = features["freq_profile"]
+    if "sub_bass_energy" in features:
+        freq["sub_bass_energy"] = float(features["sub_bass_energy"])
+    bass_data = {}
+    if "sub_bass_energy" in features:
+        bass_data["sub_bass_energy"] = float(features["sub_bass_energy"])
+        bass_data["has_808"] = features.get("has_808", False) if hasattr(features, "get") else False
+        bass_data["bass_label"] = "Heavy 808s" if features.get("has_808") else "Standard bass"
+    sections["frequency_profile"] = {"label": "Frequency Profile", "data": freq, "chart_type": "bar"}
+    sections["bass_and_808"] = {"label": "808 / Bass Pattern", "data": bass_data, "chart_type": "bar"}
+
+    # --- Structure ---
+    structure = {}
+    if "num_sections" in features:
+        structure["num_sections"] = int(features["num_sections"])
+    if "section_boundaries_sec" in features:
+        structure["boundaries"] = features["section_boundaries_sec"]
+    sections["structure"] = {"label": "Song Structure", "data": structure, "chart_type": "timeline"}
+
+    # --- Radar Chart ---
+    radar_data = _build_radar_upload(features)
+
+    # --- Visualization URLs ---
+    viz_base = f"/viz/upload/{upload_id}"
+    viz_urls = {vtype: f"{viz_base}/{vtype}" for vtype in [
+        "spectrogram", "chromagram", "waveform", "onset",
+        "tempogram", "harmonic_percussive", "frequency_bands", "spectral_contrast"
+    ]}
 
     return {
         "upload": {
@@ -201,10 +331,14 @@ def deep_upload_analysis(
             "title": upload.title or upload.original_name,
             "artist": upload.artist or "Unknown",
             "duration_sec": upload.duration_sec,
+            "mood": upload.mood,
+            "sentiment": upload.sentiment,
+            "has_808": upload.has_808,
         },
         "sections": sections,
         "radar_overview": radar_data,
         "raw_features": features,
+        "visualizations": viz_urls,
     }
 
 
@@ -355,8 +489,8 @@ def _summarize_timbre(mfccs: list) -> str:
     return "Balanced tonal quality"
 
 
-def _build_radar(features: dict) -> dict:
-    """Build radar chart data from available features."""
+def _build_radar(features: dict) -> list:
+    """Build radar chart data from available Spotify features."""
     radar_keys = {
         "energy": "Energy",
         "danceability": "Danceability",
@@ -373,6 +507,35 @@ def _build_radar(features: dict) -> dict:
             values.append(round(float(features[key]), 3))
 
     return [{"label": l, "value": v} for l, v in zip(labels, values)] if labels else []
+
+
+def _build_radar_upload(features: dict) -> list:
+    """Build radar chart data from librosa analysis features (0-1 scale)."""
+    radar = []
+
+    if "energy" in features:
+        # Normalize RMS energy to 0-1 (typical range 0-0.2)
+        radar.append({"label": "Energy", "value": round(min(float(features["energy"]) / 0.15, 1.0), 3)})
+    if "valence" in features:
+        radar.append({"label": "Mood", "value": round(float(features["valence"]), 3)})
+    if "arousal" in features:
+        radar.append({"label": "Arousal", "value": round(float(features["arousal"]), 3)})
+    if "tempo_stability" in features:
+        radar.append({"label": "Tempo Stability", "value": round(float(features["tempo_stability"]), 3)})
+    if "harmonic_percussive_ratio" in features:
+        # Normalize: <0.5 = mostly percussive, >2 = mostly harmonic
+        hp = float(features["harmonic_percussive_ratio"])
+        radar.append({"label": "Melodic", "value": round(min(hp / 3.0, 1.0), 3)})
+    if "vocal_presence" in features:
+        radar.append({"label": "Vocals", "value": round(min(float(features["vocal_presence"]), 1.0), 3)})
+    if "brightness" in features:
+        # Normalize spectral centroid (typical 500-5000)
+        radar.append({"label": "Brightness", "value": round(min(float(features["brightness"]) / 5000, 1.0), 3)})
+    if "onset_density" in features:
+        # Normalize onsets/sec (typical 0-10)
+        radar.append({"label": "Rhythm Density", "value": round(min(float(features["onset_density"]) / 8.0, 1.0), 3)})
+
+    return radar
 
 
 def _comparison_verdict(overall: float) -> str:

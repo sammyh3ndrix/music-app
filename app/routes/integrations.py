@@ -8,6 +8,7 @@ import secrets
 import hashlib
 import base64
 import httpx
+import time
 
 from app.database import get_db
 from app.models import User
@@ -29,15 +30,52 @@ AUDIOMACK_CALLBACK_URI = os.getenv("AUDIOMACK_CALLBACK_URI", "http://localhost:8
 SOUNDCLOUD_CLIENT_ID = os.getenv("SOUNDCLOUD_CLIENT_ID", "")
 SOUNDCLOUD_CLIENT_SECRET = os.getenv("SOUNDCLOUD_CLIENT_SECRET", "")
 SOUNDCLOUD_REDIRECT_URI = os.getenv("SOUNDCLOUD_REDIRECT_URI", "http://localhost:8000/integrations/soundcloud/callback")
+# Guard against stale/dead tunnel URLs in inherited env vars
+if "ngrok-free.dev" in SOUNDCLOUD_REDIRECT_URI:
+    SOUNDCLOUD_REDIRECT_URI = "http://127.0.0.1:8000/integrations/soundcloud/callback"
 SOUNDCLOUD_AUTH_URL = "https://secure.soundcloud.com/authorize"
 SOUNDCLOUD_TOKEN_URL = "https://secure.soundcloud.com/oauth/token"
 SOUNDCLOUD_ME_URL = "https://api.soundcloud.com/me"
 
 FRONTEND_SYNC_URL = os.getenv("FRONTEND_SYNC_URL", "http://localhost:3000/sync")
 
+APPLE_MUSIC_TEAM_ID = os.getenv("APPLE_MUSIC_TEAM_ID", "")
+APPLE_MUSIC_KEY_ID = os.getenv("APPLE_MUSIC_KEY_ID", "")
+APPLE_MUSIC_PRIVATE_KEY_PATH = os.getenv("APPLE_MUSIC_PRIVATE_KEY_PATH", "")
+APPLE_MUSIC_PRIVATE_KEY = os.getenv("APPLE_MUSIC_PRIVATE_KEY", "")
+
+
+def _apple_dev_token() -> str:
+    if not APPLE_MUSIC_TEAM_ID or not APPLE_MUSIC_KEY_ID:
+        raise HTTPException(status_code=400, detail="Apple Music not configured")
+
+    key_text = APPLE_MUSIC_PRIVATE_KEY
+    if not key_text and APPLE_MUSIC_PRIVATE_KEY_PATH:
+        try:
+            with open(APPLE_MUSIC_PRIVATE_KEY_PATH, "r", encoding="utf-8") as f:
+                key_text = f.read()
+        except Exception:
+            raise HTTPException(status_code=400, detail="Apple Music private key file not readable")
+    if not key_text:
+        raise HTTPException(status_code=400, detail="Apple Music private key missing")
+
+    try:
+        import jwt
+        now = int(time.time())
+        token = jwt.encode(
+            {"iss": APPLE_MUSIC_TEAM_ID, "iat": now, "exp": now + 60 * 60 * 24 * 30},
+            key_text,
+            algorithm="ES256",
+            headers={"alg": "ES256", "kid": APPLE_MUSIC_KEY_ID},
+        )
+        return token if isinstance(token, str) else token.decode("utf-8")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Apple dev token sign failed: {e}")
+
 
 def _connected_apps(user: User) -> dict:
-    return user.connected_apps if isinstance(user.connected_apps, dict) else {}
+    # Return a COPY so SQLAlchemy detects reassignment on JSON columns
+    return dict(user.connected_apps) if isinstance(user.connected_apps, dict) else {}
 
 
 def _audiomack_configured() -> bool:
@@ -58,26 +96,73 @@ def _pkce_pair() -> tuple[str, str]:
 @router.get("/status")
 def integrations_status(user: User = Depends(get_current_user)):
     apps = _connected_apps(user)
+
+    def _app(name: str) -> dict:
+        v = apps.get(name)
+        return v if isinstance(v, dict) else {}
+
+    sp = _app("spotify")
+    am = _app("apple_music")
+    ak = _app("audiomack")
+    sc = _app("soundcloud")
+    dz = _app("deezer")
+
     return {
         "spotify": {
             "connected": bool(user.spotify_linked and user.spotify_access_token),
-            "last_sync_at": apps.get("spotify", {}).get("last_sync_at"),
+            "last_sync_at": sp.get("last_sync_at"),
+        },
+        "apple_music": {
+            "connected": bool(am.get("connected", False) or apps.get("apple_music") is True),
+            "has_user_token": bool(am.get("user_token")),
+            "last_sync_at": am.get("last_sync_at"),
+            "configured": bool(APPLE_MUSIC_TEAM_ID and APPLE_MUSIC_KEY_ID),
         },
         "audiomack": {
-            "connected": bool(apps.get("audiomack", {}).get("connected", False)),
-            "last_sync_at": apps.get("audiomack", {}).get("last_sync_at"),
+            "connected": bool(ak.get("connected", False)),
+            "last_sync_at": ak.get("last_sync_at"),
             "configured": _audiomack_configured(),
         },
         "soundcloud": {
-            "connected": bool(apps.get("soundcloud", {}).get("connected", False)),
-            "last_sync_at": apps.get("soundcloud", {}).get("last_sync_at"),
+            "connected": bool(sc.get("connected", False)),
+            "last_sync_at": sc.get("last_sync_at"),
             "configured": _soundcloud_configured(),
         },
         "deezer": {
-            "connected": bool(apps.get("deezer", {}).get("connected", False)),
-            "last_sync_at": apps.get("deezer", {}).get("last_sync_at"),
+            "connected": bool(dz.get("connected", False)),
+            "last_sync_at": dz.get("last_sync_at"),
         },
     }
+
+
+@router.get("/apple-music/dev-token")
+def apple_music_dev_token(user: User = Depends(get_current_user)):
+    token = _apple_dev_token()
+    return {"developer_token": token, "expires_in_days": 30, "key_id": APPLE_MUSIC_KEY_ID, "team_id": APPLE_MUSIC_TEAM_ID}
+
+
+@router.post("/apple-music/user-token")
+def apple_music_user_token(payload: dict, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    token = (payload.get("user_token") or "").strip()
+    if not token:
+        raise HTTPException(status_code=422, detail="user_token is required")
+
+    # Probe token quickly
+    dev = _apple_dev_token()
+    r = httpx.get("https://api.music.apple.com/v1/me/recent/played/tracks", headers={"Authorization": f"Bearer {dev}", "Music-User-Token": token}, timeout=10)
+    if r.status_code not in (200, 204):
+        raise HTTPException(status_code=400, detail=f"Invalid Apple Music user token ({r.status_code})")
+
+    apps = _connected_apps(user)
+    apps["apple_music"] = {
+        "connected": True,
+        "user_token": token,
+        "connected_at": datetime.now(timezone.utc).isoformat(),
+        "last_sync_at": datetime.now(timezone.utc).isoformat(),
+    }
+    user.connected_apps = apps
+    db.commit()
+    return {"status": "connected", "provider": "apple_music"}
 
 
 @router.get("/{provider}/connect")

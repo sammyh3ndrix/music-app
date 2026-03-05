@@ -1,13 +1,19 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import { api } from "@/lib/api";
+import QueuePanelComponent from "./QueuePanel";
+import StashPanelComponent from "./StashPanel";
 
 interface MiniPlayerState {
   videoId: string;
   title: string;
   artist: string;
   artwork?: string;
+  album?: string;
+  albumId?: string;
+  spotify_id?: string;
   mode: "audio" | "video";
   timestamp?: number;
 }
@@ -23,6 +29,11 @@ export interface QueueItem {
 const STORAGE_KEY = "mini-player-state";
 const MODE_KEY = "yt-player-mode";
 const QUEUE_KEY = "mp-queue";
+const AUTO_KEY = "mp-auto-station";
+const AUTO_REFILL_WHEN_BELOW = 70;
+const AUTO_REFILL_TARGET_ADD = 60;
+const AUTO_POOL_CAP = 120;
+const TRACK_LIKES_KEY = "vault_pulse_likes_v1";
 
 function loadState(): MiniPlayerState | null {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); } catch { return null; }
@@ -33,21 +44,64 @@ function saveState(s: MiniPlayerState) {
 function loadMode(): "audio" | "video" {
   try { return (localStorage.getItem(MODE_KEY) as any) || "audio"; } catch { return "audio"; }
 }
+function _trackKey(t: any) {
+  return String(t?.id || t?.spotify_id || `${t?.title || t?.name || ""}::${t?.artist || ""}`);
+}
+function _loadLikedTracks(): any[] {
+  try {
+    const raw = localStorage.getItem(TRACK_LIKES_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch { return []; }
+}
+function _saveLikedTracks(next: any[]) {
+  try { localStorage.setItem(TRACK_LIKES_KEY, JSON.stringify(next.slice(0, 500))); } catch {}
+  try { window.dispatchEvent(new CustomEvent("vault-likes-updated")); } catch {}
+}
 
 // ── QUEUE STATE (module-level, persists across re-renders) ──
 let _queue: QueueItem[] = [];
 let _history: QueueItem[] = [];
 let _queueListeners = new Set<() => void>();
+let _autoStationEnabled = false;
+let _autoRefillInFlight = false;
+let _lastAutoRefillAt = 0;
+const AUTO_REFILL_COOLDOWN_MS = 4500;
+const SIMILAR_CACHE_TTL_MS = 10 * 60 * 1000;
+const _similarPromptCache = new Map<string, { ts: number; tracks: any[] }>();
+const _similarPromptInflight = new Map<string, Promise<any[]>>();
 
 function _loadQueue() { try { _queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]"); } catch { _queue = []; } }
 function _saveQueue() { try { localStorage.setItem(QUEUE_KEY, JSON.stringify(_queue)); } catch {} _queueListeners.forEach(fn => fn()); }
+function _loadAutoStation() { try { _autoStationEnabled = localStorage.getItem(AUTO_KEY) === "1"; } catch { _autoStationEnabled = false; } }
+function _saveAutoStation() { try { localStorage.setItem(AUTO_KEY, _autoStationEnabled ? "1" : "0"); } catch {} _queueListeners.forEach(fn => fn()); }
 
 // Initialize queue from storage
-if (typeof window !== "undefined") _loadQueue();
+if (typeof window !== "undefined") { _loadQueue(); _loadAutoStation(); }
+
+// Exported for child components (QueuePanel, etc.)
+export { _queue, _saveQueue, _autoStationEnabled, _saveAutoStation, loadState };
+export { AUTO_REFILL_WHEN_BELOW, AUTO_REFILL_TARGET_ADD };
+export { _fetchAndQueueSimilar };
+export function toggleAutoStationModule() {
+  _autoStationEnabled = !_autoStationEnabled;
+  _saveAutoStation();
+  return _autoStationEnabled;
+}
 
 export function getQueue(): QueueItem[] { return [..._queue]; }
 export function addToQueue(item: QueueItem) { _queue.push(item); _saveQueue(); }
-export function addManyToQueue(items: QueueItem[]) { _queue.push(...items); _saveQueue(); }
+export function addManyToQueue(items: QueueItem[]) {
+  _queue.push(...items);
+  if (_queue.length > AUTO_POOL_CAP) {
+    // Prefer keeping manual/explicit items, trim oldest auto items first
+    const manual = _queue.filter(q => q.source !== "auto");
+    const auto = _queue.filter(q => q.source === "auto");
+    const keepAuto = Math.max(0, AUTO_POOL_CAP - manual.length);
+    _queue = [...manual, ...auto.slice(-keepAuto)];
+  }
+  _saveQueue();
+}
 export function removeFromQueue(index: number) { _queue.splice(index, 1); _saveQueue(); }
 export function clearQueue() { _queue = []; _saveQueue(); }
 export function moveInQueue(from: number, to: number) {
@@ -56,18 +110,33 @@ export function moveInQueue(from: number, to: number) {
   _saveQueue();
 }
 
+export function stopMiniPlayerAndClear() {
+  try { if (_player && _player.pauseVideo) _player.pauseVideo(); } catch {}
+  try { if (_player && _player.stopVideo) _player.stopVideo(); } catch {}
+  try { localStorage.removeItem(STORAGE_KEY); } catch {}
+  try { localStorage.removeItem(QUEUE_KEY); } catch {}
+  try { localStorage.removeItem(AUTO_KEY); } catch {}
+  _queue = [];
+  _history = [];
+  _autoStationEnabled = false;
+  _saveQueue();
+  _saveAutoStation();
+  try { window.dispatchEvent(new CustomEvent("mini-player-force-stop")); } catch {}
+}
+
 // ── PLAY + QUEUE INTEGRATION ──
 const listeners = new Set<(s: MiniPlayerState) => void>();
 let _onTrackEnd: (() => void) | null = null;
 
-export function playInMiniPlayer(videoId: string, title: string, artist: string, artwork?: string) {
+export function playInMiniPlayer(videoId: string, title: string, artist: string, artwork?: string, album?: string, spotify_id?: string, albumId?: string) {
+  ensureAudioKeepAlive();
   // Push current track to history before switching
   const prev = loadState();
   if (prev?.videoId && prev.videoId !== videoId) {
     _history.push({ videoId: prev.videoId, title: prev.title, artist: prev.artist, artwork: prev.artwork, source: "auto" });
     if (_history.length > 50) _history.shift(); // cap history
   }
-  const state: MiniPlayerState = { videoId, title, artist, artwork, mode: loadMode() };
+  const state: MiniPlayerState = { videoId, title, artist, artwork, album, albumId, spotify_id, mode: loadMode() };
   saveState(state);
   listeners.forEach(fn => fn(state));
 }
@@ -98,25 +167,91 @@ export function playAlbumAndQueue(tracks: QueueItem[], albumName?: string, album
   }
 }
 
-async function _fetchAndQueueSimilar(title: string, artist: string) {
-  try {
-    const token = localStorage.getItem("token") || "";
-    const res = await fetch(`/api/ask?q=${encodeURIComponent(`songs like ${title} by ${artist}`)}`, {
+async function _fetchSimilarPrompt(prompt: string, token: string): Promise<any[]> {
+  const key = prompt.trim().toLowerCase();
+  const now = Date.now();
+  const hit = _similarPromptCache.get(key);
+  if (hit && now - hit.ts < SIMILAR_CACHE_TTL_MS) return hit.tracks;
+
+  const inFlight = _similarPromptInflight.get(key);
+  if (inFlight) return inFlight;
+
+  const req = (async () => {
+    const res = await fetch(`/api/ask?q=${encodeURIComponent(prompt)}`, {
       headers: { Authorization: `Bearer ${token}` }
-    });
-    const data = await res.json();
+    }).catch(() => null as any);
+    const data = await res?.json?.().catch?.(() => null);
     const tracks = data?.spotify_results || data?.results || data?.tracks || [];
-    const items: QueueItem[] = tracks.slice(0, 10).map((t: any) => ({
-      title: t.name || t.title || "",
-      artist: t.artists?.map((a: any) => a.name).join(", ") || t.artist || "",
-      artwork: t.album?.images?.[0]?.url || t.image || "",
-      source: "similar" as const,
-    }));
-    if (items.length > 0) addManyToQueue(items);
-  } catch {}
+    _similarPromptCache.set(key, { ts: Date.now(), tracks });
+    return tracks;
+  })().finally(() => {
+    _similarPromptInflight.delete(key);
+  });
+
+  _similarPromptInflight.set(key, req);
+  return req;
 }
 
-async function _searchAndPlay(title: string, artist: string, artwork?: string) {
+async function _fetchAndQueueSimilar(title: string, artist: string, source: QueueItem["source"] = "auto", desiredCount: number = AUTO_REFILL_TARGET_ADD) {
+  const startedAt = (typeof performance !== "undefined" ? performance.now() : Date.now());
+  try {
+    if (_queue.length >= AUTO_POOL_CAP) return;
+
+    // prevent refill spam / duplicate in-flight jobs
+    const nowMs = Date.now();
+    if (_autoRefillInFlight) return;
+    if (nowMs - _lastAutoRefillAt < AUTO_REFILL_COOLDOWN_MS) return;
+    _autoRefillInFlight = true;
+    _lastAutoRefillAt = nowMs;
+
+    const token = localStorage.getItem("token") || "";
+    const prompts = [
+      `songs like ${title} by ${artist}`,
+      `more songs like ${title} by ${artist}`,
+      `${artist} adjacent tracks like ${title}`,
+      `${title} ${artist} similar vibe deep cuts`,
+    ];
+
+    const spaceLeft = Math.max(0, AUTO_POOL_CAP - _queue.length);
+    const target = Math.min(desiredCount, spaceLeft);
+    if (target <= 0) return;
+
+    const collected: QueueItem[] = [];
+    const seen = new Set<string>();
+    const existing = new Set(_queue.map(q => `${(q.title||"").toLowerCase()}::${(q.artist||"").toLowerCase()}`));
+
+    for (const p of prompts) {
+      if (collected.length >= target) break;
+      const tracks = await _fetchSimilarPrompt(p, token);
+      for (const t of tracks) {
+        const ti = t.name || t.title || "";
+        const ar = t.artists?.map((a: any) => a.name).join(", ") || t.artist || "";
+        if (!ti || !ar) continue;
+        const key = `${ti.toLowerCase()}::${ar.toLowerCase()}`;
+        if (seen.has(key) || existing.has(key)) continue;
+        seen.add(key);
+        collected.push({
+          title: ti,
+          artist: ar,
+          artwork: t.album?.images?.[0]?.url || t.image || "",
+          source: source || "auto",
+        });
+        if (collected.length >= target) break;
+      }
+    }
+
+    if (collected.length > 0) addManyToQueue(collected);
+    if (typeof window !== "undefined") {
+      const dur = (typeof performance !== "undefined" ? performance.now() : Date.now()) - startedAt;
+      if (dur > 250) console.debug(`[auto-flow] refill +${collected.length} in ${Math.round(dur)}ms (queue=${_queue.length})`);
+    }
+  } catch {}
+  finally {
+    _autoRefillInFlight = false;
+  }
+}
+
+export async function _searchAndPlay(title: string, artist: string, artwork?: string) {
   const queries = [
     `${title} ${artist}`,
     `${title} ${artist} official audio`,
@@ -147,6 +282,25 @@ let _currentVideoId = "";
 let _timer: any = null;
 let _onStateUpdate: (() => void) | null = null;
 
+// Keep audio pipeline alive during page transitions by holding an AudioContext open.
+// Browsers deprioritize media in iframes when the main thread is blocked;
+// a running AudioContext prevents the audio process from being suspended.
+let _keepAliveCtx: AudioContext | null = null;
+function ensureAudioKeepAlive() {
+  if (typeof window === "undefined") return;
+  if (_keepAliveCtx) return;
+  try {
+    _keepAliveCtx = new AudioContext();
+    // Create a silent oscillator to keep the context alive
+    const osc = _keepAliveCtx.createOscillator();
+    const gain = _keepAliveCtx.createGain();
+    gain.gain.value = 0; // silent
+    osc.connect(gain);
+    gain.connect(_keepAliveCtx.destination);
+    osc.start();
+  } catch {}
+}
+
 function ensureYTAPI() {
   if (typeof window === "undefined") return;
   if ((window as any)._mpYTLoading) return;
@@ -162,7 +316,7 @@ function ensurePlayerDiv() {
   if (_playerDiv && document.body.contains(_playerDiv)) return _playerDiv;
   _playerDiv = document.createElement("div");
   _playerDiv.id = "mp-yt-host";
-  _playerDiv.style.cssText = "position:fixed;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;bottom:0;left:0;z-index:-1;";
+  _playerDiv.style.cssText = "position:fixed;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;bottom:0;left:0;z-index:-1;will-change:transform;transform:translateZ(0);isolation:isolate;";
   const inner = document.createElement("div");
   inner.id = "mp-yt-player";
   _playerDiv.appendChild(inner);
@@ -173,25 +327,35 @@ function ensurePlayerDiv() {
 function showPlayerDiv(show: boolean) {
   if (!_playerDiv) return;
   if (show) {
-    _playerDiv.style.cssText = "position:fixed;left:0;right:0;bottom:100px;z-index:9998;background:#000;aspect-ratio:16/9;max-height:40vh;overflow:hidden;border-top:1px solid rgba(168,85,247,0.15);";
+    _playerDiv.style.cssText = "position:fixed;left:0;right:0;bottom:100px;z-index:10000;background:#000;height:clamp(220px, 40vh, 460px);overflow:hidden;border-top:1px solid rgba(168,85,247,0.15);border-radius:10px 10px 0 0;";
   } else {
     _playerDiv.style.cssText = "position:fixed;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;bottom:0;left:0;z-index:-1;";
   }
 }
 
+function _takeNextQueueItem(): QueueItem | null {
+  if (_queue.length === 0) return null;
+  const manualIdx = _queue.findIndex(q => q.source !== "auto");
+  const idx = manualIdx >= 0 ? manualIdx : 0;
+  const [next] = _queue.splice(idx, 1);
+  _saveQueue();
+  return next || null;
+}
+
 async function _playNextInQueue() {
   if (_queue.length === 0) {
-    // Queue empty - auto-fetch similar songs based on what just played
+    // Queue empty - optionally auto-fetch similar songs based on what just played
+    if (!_autoStationEnabled) return;
     const lastState = loadState();
     if (lastState?.title && lastState?.artist) {
-      await _fetchAndQueueSimilar(lastState.title, lastState.artist);
+      await _fetchAndQueueSimilar(lastState.title, lastState.artist, "auto");
       if (_queue.length > 0) return _playNextInQueue();
     }
     return;
   }
-  const next = _queue.shift()!;
-  _saveQueue();
-  
+  const next = _takeNextQueueItem();
+  if (!next) return;
+
   // Check for special "fetch similar" marker
   if (next.title.startsWith("__FETCH_SIMILAR__")) {
     const albumName = next.title.replace("__FETCH_SIMILAR__", "");
@@ -199,11 +363,19 @@ async function _playNextInQueue() {
     // Now play the next actual track
     return _playNextInQueue();
   }
-  
+
   if (next.videoId) {
     playInMiniPlayer(next.videoId, next.title, next.artist, next.artwork);
   } else {
     await _searchAndPlay(next.title, next.artist, next.artwork);
+  }
+
+  // Keep auto station feeling endless: refill in the background before queue runs dry
+  if (_autoStationEnabled && _queue.length < AUTO_REFILL_WHEN_BELOW) {
+    const now = loadState();
+    if (now?.title && now?.artist) {
+      void _fetchAndQueueSimilar(now.title, now.artist, "auto", AUTO_REFILL_TARGET_ADD);
+    }
   }
 }
 
@@ -248,17 +420,48 @@ function loadVideo(videoId: string, onState: () => void, restore = false) {
   build();
 }
 
+let _lastReportedTime = -1;
+let _lastReportedPlaying = false;
+
+let _navTransitioning = false;
+
+// Pause render updates during route transitions to prevent audio stutter
+if (typeof window !== "undefined") {
+  const _origPushState = history.pushState.bind(history);
+  const _origReplaceState = history.replaceState.bind(history);
+  const _markTransition = () => {
+    _navTransitioning = true;
+    setTimeout(() => { _navTransitioning = false; }, 500);
+  };
+  history.pushState = function(data: any, unused: string, url?: string | URL | null) { _markTransition(); return _origPushState(data, unused, url); };
+  history.replaceState = function(data: any, unused: string, url?: string | URL | null) { _markTransition(); return _origReplaceState(data, unused, url); };
+  window.addEventListener("popstate", _markTransition);
+}
+
 function startTimer() {
   clearInterval(_timer);
   _timer = setInterval(() => {
-    _onStateUpdate?.();
-    if (_player?.getCurrentTime) {
-      try {
-        const pos = { time: _player.getCurrentTime(), playing: _player.getPlayerState?.() === 1, videoId: _currentVideoId };
-        localStorage.setItem("mp-playback-pos", JSON.stringify(pos));
-      } catch {}
-    }
-  }, 500);
+    if (!_player?.getCurrentTime) return;
+    try {
+      const t = Math.floor(_player.getCurrentTime?.() || 0);
+      const p = _player.getPlayerState?.() === 1;
+      // Only trigger re-render if time or play state actually changed
+      if (t !== _lastReportedTime || p !== _lastReportedPlaying) {
+        _lastReportedTime = t;
+        _lastReportedPlaying = p;
+        // Skip UI updates during navigation to prevent main thread contention
+        if (!_navTransitioning && _onStateUpdate) {
+          // Use requestIdleCallback to yield to more important work (like audio)
+          if (typeof requestIdleCallback !== "undefined") {
+            requestIdleCallback(() => _onStateUpdate?.(), { timeout: 500 });
+          } else {
+            _onStateUpdate();
+          }
+        }
+        localStorage.setItem("mp-playback-pos", JSON.stringify({ time: t, playing: p, videoId: _currentVideoId }));
+      }
+    } catch {}
+  }, 1000);
 }
 
 function getPlayerState() {
@@ -281,6 +484,9 @@ function injectCSS() {
     .mp-vol { -webkit-appearance:none; appearance:none; background:transparent; width:90px; cursor:pointer; }
     .queue-slide-enter { transform: translateX(100%); }
     .queue-slide-active { transform: translateX(0); transition: transform 300ms ease-out; }
+    @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+    .animate-slide-up { animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    @keyframes artistCardIn { from { opacity: 0; transform: translateY(10px) scale(0.96);} to { opacity: 1; transform: translateY(0) scale(1);} }
   `;
   document.head.appendChild(s);
 }
@@ -293,36 +499,43 @@ export default function MiniPlayer() {
   const [collapsed, setCollapsed] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
   const [queueVersion, setQueueVersion] = useState(0);
-  const [, forceUpdate] = useState(0);
+  const [autoStationEnabled, setAutoStationEnabled] = useState(_autoStationEnabled);
+  const [renderTick, setRenderTick] = useState(0);
+  const renderTickRef = useRef(0);
   const [liked, setLiked] = useState(false);
   const [vol, setVol] = useState(80);
+  const [miniMenu, setMiniMenu] = useState(false);
+  const [stashOpen, setStashOpen] = useState(false);
   const router = useRouter();
 
   useEffect(() => { injectCSS(); ensureYTAPI(); }, []);
 
   // Listen for queue changes
   useEffect(() => {
-    const handler = () => setQueueVersion(v => v + 1);
+    const handler = () => { setQueueVersion(v => v + 1); setAutoStationEnabled(_autoStationEnabled); };
     _queueListeners.add(handler);
     return () => { _queueListeners.delete(handler); };
   }, []);
 
   useEffect(() => {
+    setAutoStationEnabled(_autoStationEnabled);
     const saved = loadState();
     if (saved) {
       setState(saved);
       setMode(saved.mode || loadMode());
       setVisible(true);
       if (_currentVideoId !== saved.videoId) {
-        loadVideo(saved.videoId, () => forceUpdate(n => n + 1), true);
+        loadVideo(saved.videoId, () => setRenderTick(++renderTickRef.current), true);
       } else {
-        _onStateUpdate = () => forceUpdate(n => n + 1);
+        _onStateUpdate = () => setRenderTick(++renderTickRef.current);
         startTimer();
       }
     }
-    const handler = (s: MiniPlayerState) => { setState(s); setMode(s.mode || loadMode()); setVisible(true); setCollapsed(false); loadVideo(s.videoId, () => forceUpdate(n => n + 1)); };
+    const handler = (s: MiniPlayerState) => { setState(s); setMode(s.mode || loadMode()); setVisible(true); setCollapsed(false); loadVideo(s.videoId, () => setRenderTick(++renderTickRef.current)); };
+    const forceStop = () => { setState(null); setVisible(false); setCollapsed(false); setShowQueue(false); setMiniMenu(false); };
     listeners.add(handler);
-    return () => { listeners.delete(handler); };
+    window.addEventListener("mini-player-force-stop", forceStop as any);
+    return () => { listeners.delete(handler); window.removeEventListener("mini-player-force-stop", forceStop as any); };
   }, []);
 
   useEffect(() => {
@@ -331,19 +544,176 @@ export default function MiniPlayer() {
     else showPlayerDiv(false);
   }, [mode, visible, collapsed]);
 
-  const ps = getPlayerState();
-  const queue = getQueue();
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
-  const togglePlay = () => { if (!_player) return; if (ps.playing) _player.pauseVideo(); else _player.playVideo(); setTimeout(() => forceUpdate(n => n + 1), 100); };
+  const syncLiked = useCallback(() => {
+    const cur = stateRef.current;
+    if (!cur) { setLiked(false); return; }
+    const likes = _loadLikedTracks();
+    const key = _trackKey({ id: (cur as any).spotify_id || cur.videoId, title: cur.title, artist: cur.artist });
+    setLiked(likes.some((x: any) => _trackKey(x) === key));
+  }, []);
+
+  useEffect(() => { syncLiked(); }, [state, syncLiked]);
+
+  useEffect(() => {
+    window.addEventListener("vault-likes-updated", syncLiked as any);
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === TRACK_LIKES_KEY) syncLiked();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("vault-likes-updated", syncLiked as any);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [syncLiked]);
+
+  const [showArtistPicker, setShowArtistPicker] = useState(false);
+  const [artistImages, setArtistImages] = useState<Record<string, string>>({});
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const ps = useMemo(() => getPlayerState(), [renderTick]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const queue = useMemo(() => getQueue(), [renderTick, queueVersion]);
+
+  // syncLiked defined below with useCallback
+
+  const toggleLikeCurrent = () => {
+    if (!state) return;
+    const payload = {
+      id: state.spotify_id || state.videoId,
+      spotify_id: state.spotify_id || state.videoId,
+      title: state.title,
+      name: state.title,
+      artist: state.artist,
+      artwork: state.artwork || "",
+    };
+    const likes = _loadLikedTracks();
+    const key = _trackKey(payload);
+    const exists = likes.some((x: any) => _trackKey(x) === key);
+    const next = exists ? likes.filter((x: any) => _trackKey(x) !== key) : [payload, ...likes];
+    _saveLikedTracks(next);
+    setLiked(!exists);
+  };
+
+  // Parse artists from comma/& separated string
+  const parseArtists = (artistStr: string): string[] => {
+    if (!artistStr) return [];
+    return artistStr.split(/,\s*|\s*&\s*|\s*feat\.?\s*|\s*ft\.?\s*/i).map(a => a.trim()).filter(Boolean);
+  };
+
+  const handleTitleClick = async () => {
+    if (!state) return;
+    const primaryArtist = parseArtists(state.artist)[0] || state.artist;
+    const openAlbum = (window as any).__openAlbumTracks;
+
+    // If we already have album info, use it directly
+    if (state.albumId || state.album) {
+      if (typeof openAlbum === "function") {
+        openAlbum(state.album || state.title, primaryArtist, state.albumId);
+      } else {
+        router.push(`/search?albumId=${encodeURIComponent(state.albumId || "")}&albumName=${encodeURIComponent(state.album || "")}&albumArtist=${encodeURIComponent(primaryArtist)}`);
+      }
+      return;
+    }
+
+    // No album stored — look it up via Spotify search using track + artist
+    try {
+      const spotifyId = state.spotify_id;
+      if (spotifyId) {
+        // Search for the track on Spotify to get its album
+        const sr: any = await api.spotifySearch(`${state.title} ${primaryArtist}`, "track", 1).catch(() => null);
+        const track = sr?.tracks?.items?.[0];
+        if (track?.album?.id) {
+          // Update stored state with album info for future clicks
+          const updated = { ...state, album: track.album.name, albumId: track.album.id };
+          saveState(updated);
+          if (typeof openAlbum === "function") {
+            openAlbum(track.album.name, primaryArtist, track.album.id);
+          } else {
+            router.push(`/search?albumId=${encodeURIComponent(track.album.id)}&albumName=${encodeURIComponent(track.album.name)}&albumArtist=${encodeURIComponent(primaryArtist)}`);
+          }
+          return;
+        }
+      }
+    } catch {}
+
+    // Final fallback: search query
+    router.push(`/search?q=${encodeURIComponent(`album ${state.title} ${primaryArtist}`)}`);
+  };
+
+  const handleArtistClick = () => {
+    if (!state) return;
+    const artists = parseArtists(state.artist);
+    if (artists.length <= 1) {
+      const name = artists[0] || state.artist;
+      if ((window as any).__openArtistProfile) {
+        (window as any).__openArtistProfile(undefined, name);
+      } else {
+        router.push(`/search?q=${encodeURIComponent(`artist profile ${name}`)}`);
+      }
+    } else {
+      setShowArtistPicker(true);
+      // Fetch artist images via Next.js proxy (avoids CORS)
+      const tk = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+      artists.forEach(async (name) => {
+        if (artistImages[name]) return;
+        try {
+          const res = await fetch(`/api/spotify/search?q=${encodeURIComponent(name)}&type=artist&limit=1`, {
+            headers: tk ? { Authorization: `Bearer ${tk}` } : {},
+          });
+          if (!res.ok) return;
+          const data = await res.json();
+          const items = data?.artists?.items || data?.items || [];
+          const img = items?.[0]?.images?.[0]?.url || items?.[0]?.image;
+          if (img) setArtistImages(prev => ({ ...prev, [name]: img }));
+        } catch (e) {
+          console.warn("[MiniPlayer] Failed to fetch artist image for:", name, e);
+        }
+      });
+    }
+  };
+
+  const goToArtist = (name: string) => {
+    setShowArtistPicker(false);
+    if ((window as any).__openArtistProfile) {
+      (window as any).__openArtistProfile(undefined, name);
+    } else {
+      router.push(`/search?q=${encodeURIComponent(`artist profile ${name}`)}`);
+    }
+  };
+
+  const openCurrentTrackAnalysis = () => {
+    if (!state) return;
+    // If search page is already mounted, call the analysis function directly (no navigation needed)
+    if (typeof (window as any).__openTrackAnalysis === "function") {
+      (window as any).__openTrackAnalysis({
+        id: state.spotify_id || state.videoId,
+        title: state.title,
+        artist: state.artist,
+        artwork: state.artwork,
+      });
+      return;
+    }
+    // Otherwise navigate to search page with analyze params
+    const params = new URLSearchParams();
+    params.set("analyzeTitle", state.title || "");
+    params.set("analyzeArtist", state.artist || "");
+    if (state.spotify_id) params.set("analyzeId", state.spotify_id);
+    router.push(`/search?${params.toString()}`);
+  };
+
+  const togglePlay = () => { if (!_player) return; if (ps.playing) _player.pauseVideo(); else _player.playVideo(); setTimeout(() => setRenderTick(++renderTickRef.current), 100); };
   const seek = (pct: number) => { if (_player && ps.duration) _player.seekTo((pct / 100) * ps.duration, true); };
   const changeVolume = (v: number) => { setVol(v); if (_player) _player.setVolume(v); };
   const skipNext = async () => {
     console.log("[MiniPlayer] Skip next. Queue length:", _queue.length);
-    if (_queue.length === 0) {
+    if (_queue.length === 0 && _autoStationEnabled) {
       const cur = loadState();
       if (cur?.title && cur?.artist) {
         console.log("[MiniPlayer] Queue empty, fetching similar to:", cur.title);
-        await _fetchAndQueueSimilar(cur.title, cur.artist);
+        await _fetchAndQueueSimilar(cur.title, cur.artist, "auto");
         console.log("[MiniPlayer] After fetch, queue length:", _queue.length);
       }
     }
@@ -366,120 +736,125 @@ export default function MiniPlayer() {
   const fmt = (s: number) => `${Math.floor(s / 60)}:${Math.floor(s % 60).toString().padStart(2, "0")}`;
   const progress = ps.duration ? (ps.currentTime / ps.duration) * 100 : 0;
 
+  const handleQueueChange = useCallback(() => setQueueVersion(v => v + 1), []);
+  const handleAutoStationChange = useCallback((enabled: boolean) => setAutoStationEnabled(enabled), []);
+  const handlePlayQueueTrack = useCallback((item: any) => {
+    const realIndex = _queue.findIndex(q => q === item);
+    if (realIndex >= 0) { _queue.splice(0, realIndex + 1); _saveQueue(); }
+    if (item.videoId) playInMiniPlayer(item.videoId, item.title, item.artist, item.artwork);
+    else _searchAndPlay(item.title, item.artist, item.artwork);
+  }, []);
+
   const hasToken = typeof window !== "undefined" && !!localStorage.getItem("token");
   if (!hasToken) return null;
   if (!visible || !state?.videoId) return null;
 
   const isVideo = mode === "video";
 
-  // ── QUEUE PANEL ──
-  const QueuePanel = () => (
-    <div className="fixed right-0 top-0 bottom-[100px] z-[9998] w-[360px] flex flex-col"
-      style={{ background: "rgba(12,10,22,0.98)", borderLeft: "1px solid rgba(168,85,247,0.1)", backdropFilter: "blur(20px)", boxShadow: "-4px 0 30px rgba(0,0,0,0.5)" }}>
-      {/* Header */}
-      <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
-        <h3 className="text-lg font-bold">Queue</h3>
-        <div className="flex items-center gap-2">
-          {queue.length > 0 && (
-            <button onClick={() => { clearQueue(); setQueueVersion(v => v + 1); }}
-              className="text-xs font-bold px-3 py-1.5 rounded-lg transition-all hover:bg-white/5"
-              style={{ color: "rgba(255,255,255,0.4)" }}>Clear</button>
-          )}
-          <button onClick={() => setShowQueue(false)} className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/5">
-            <svg width="14" height="14" viewBox="0 0 10 10" stroke="rgba(255,255,255,0.4)" strokeWidth="1.5"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg>
+  const openStashPanel = () => { setStashOpen(true); setMiniMenu(false); setShowQueue(false); };
+
+  // ── ARTIST PICKER (stable — not affected by player timer re-renders) ──
+  const parsedArtists = state ? parseArtists(state.artist) : [];
+
+  const artistPickerEl = showArtistPicker && state ? (
+    <div className="fixed inset-0" style={{ zIndex: 10001 }} onClick={() => setShowArtistPicker(false)}>
+      {/* Backdrop */}
+      <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.7)" }} />
+      {/* Sheet */}
+      <div className="absolute bottom-0 left-0 right-0 animate-slide-up"
+        onClick={e => e.stopPropagation()}
+        style={{
+          background: "linear-gradient(180deg, rgba(22,18,36,0.99) 0%, rgba(12,10,22,1) 100%)",
+          borderTop: "2px solid rgba(168,85,247,0.2)",
+          borderRadius: "24px 24px 0 0",
+          paddingBottom: "28px",
+          boxShadow: "0 -12px 50px rgba(0,0,0,0.7)",
+        }}>
+        {/* Handle */}
+        <div style={{ display: "flex", justifyContent: "center", paddingTop: 12, paddingBottom: 4 }}>
+          <div style={{ width: 40, height: 4, borderRadius: 2, background: "rgba(255,255,255,0.1)" }} />
+        </div>
+        {/* Header */}
+        <div style={{ textAlign: "center", padding: "8px 24px 20px" }}>
+          <div style={{ fontSize: 18, fontWeight: 700, color: "#fff", letterSpacing: "-0.02em" }}>Artists on this track</div>
+          <div style={{ fontSize: 12, color: "rgba(255,255,255,0.25)", marginTop: 6 }}>{state.title}</div>
+        </div>
+        {/* Artist cards  horizontal row */}
+        <div style={{
+          display: "flex", justifyContent: "center", alignItems: "flex-start",
+          gap: parsedArtists.length <= 2 ? 40 : parsedArtists.length <= 4 ? 24 : 16,
+          padding: "0 24px 24px", flexWrap: "wrap",
+        }}>
+          {parsedArtists.map((name, i) => (
+            <button key={`${name}-${i}`}
+              onClick={() => goToArtist(name)}
+              style={{
+                display: "flex", flexDirection: "column", alignItems: "center", gap: 0,
+                background: "none", border: "none", cursor: "pointer", padding: 10,
+                borderRadius: 18, transition: "transform 0.15s, background 0.15s",
+                minWidth: 120, maxWidth: 150,
+                animation: `artistCardIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) ${i * 0.09}s both`,
+              }}
+              onMouseEnter={e => { e.currentTarget.style.transform = "scale(1.05)"; e.currentTarget.style.background = "rgba(168,85,247,0.06)"; }}
+              onMouseLeave={e => { e.currentTarget.style.transform = "scale(1)"; e.currentTarget.style.background = "none"; }}>
+              {/* Artist name above */}
+              <div style={{
+                fontSize: 16, fontWeight: 700, color: "#fff", marginBottom: 12,
+                textAlign: "center", lineHeight: 1.25, maxWidth: 130,
+                overflow: "hidden", textOverflow: "ellipsis",
+                display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" as any,
+              }}>{name}</div>
+              {/* Profile pic */}
+              {artistImages[name] ? (
+                <img src={artistImages[name]} alt={name}
+                  style={{
+                    width: 120, height: 120, borderRadius: "50%", objectFit: "cover",
+                    border: "3px solid rgba(168,85,247,0.25)",
+                    boxShadow: "0 6px 24px rgba(0,0,0,0.42), 0 0 0 1px rgba(168,85,247,0.1)",
+                  }} />
+              ) : (
+                <div style={{
+                  width: 120, height: 120, borderRadius: "50%",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  background: `linear-gradient(135deg, hsl(${260 + i * 25}, 50%, 25%), hsl(${280 + i * 25}, 60%, 35%))`,
+                  border: "3px solid rgba(168,85,247,0.2)",
+                  boxShadow: "0 6px 24px rgba(0,0,0,0.42)",
+                }}>
+                  <span style={{ fontSize: 40, fontWeight: 700, color: "rgba(255,255,255,0.8)" }}>{name.charAt(0).toUpperCase()}</span>
+                </div>
+              )}
+              {/* "View artist profile" below */}
+              <div style={{
+                fontSize: 13, fontWeight: 600, color: "rgba(168,85,247,0.75)",
+                marginTop: 10, textAlign: "center", letterSpacing: "0.01em",
+              }}>View artist profile</div>
+            </button>
+          ))}
+        </div>
+        {/* Close */}
+        <div style={{ padding: "0 20px" }}>
+          <button onClick={() => setShowArtistPicker(false)}
+            style={{
+              width: "100%", padding: "11px", borderRadius: 14, fontSize: 13, fontWeight: 600,
+              background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.05)",
+              color: "rgba(255,255,255,0.35)", cursor: "pointer", transition: "background 0.15s",
+            }}
+            onMouseEnter={e => (e.currentTarget.style.background = "rgba(255,255,255,0.06)")}
+            onMouseLeave={e => (e.currentTarget.style.background = "rgba(255,255,255,0.03)")}>
+            Close
           </button>
         </div>
       </div>
-
-      {/* Now Playing */}
-      <div className="px-5 py-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
-        <p className="text-[10px] font-bold tracking-widest mb-2" style={{ color: "rgba(168,85,247,0.6)" }}>NOW PLAYING</p>
-        <div className="flex items-center gap-3">
-          {state.artwork ? <img src={state.artwork} alt="" className="w-12 h-12 rounded-lg" /> :
-            <div className="w-12 h-12 rounded-lg flex items-center justify-center" style={{ background: "rgba(168,85,247,0.1)" }}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="#a855f7"><polygon points="7,3 21,12 7,21"/></svg>
-            </div>}
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold truncate">{state.title}</p>
-            <p className="text-xs truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{state.artist}</p>
-          </div>
-          {ps.playing && (
-            <div className="flex items-end gap-[2px] h-4">
-              {[0,1,2].map(i => (
-                <div key={i} className="w-[2px] rounded-full" style={{ background: "#a855f7", height: `${40+i*20}%`, animation: `mpPulse ${0.4+i*0.15}s ease-in-out infinite` }} />
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Queue list */}
-      <div className="flex-1 overflow-y-auto px-3 py-2" style={{ scrollbarWidth: "thin", scrollbarColor: "rgba(168,85,247,0.3) transparent" }}>
-        {queue.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full text-center px-6">
-            <div className="w-16 h-16 rounded-full flex items-center justify-center mb-4" style={{ background: "rgba(168,85,247,0.08)" }}>
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="rgba(168,85,247,0.4)" strokeWidth="1.5"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-            </div>
-            <p className="text-sm font-bold mb-1" style={{ color: "rgba(255,255,255,0.5)" }}>Your queue is empty</p>
-            <p className="text-xs" style={{ color: "rgba(255,255,255,0.25)" }}>Play a song and we'll queue up similar tracks, or add songs manually</p>
-          </div>
-        ) : (
-          <>
-            <p className="text-[10px] font-bold tracking-widest px-2 mb-2 mt-1" style={{ color: "rgba(255,255,255,0.3)" }}>NEXT UP &middot; {queue.length} {queue.length === 1 ? "track" : "tracks"}</p>
-            {queue.filter(q => !q.title.startsWith("__FETCH")).map((item, i) => (
-              <div key={`${item.title}-${i}`}
-                draggable
-                onDragStart={(e) => { e.dataTransfer.setData("text/plain", String(i)); e.dataTransfer.effectAllowed = "move"; (e.target as HTMLElement).style.opacity = "0.4"; }}
-                onDragEnd={(e) => { (e.target as HTMLElement).style.opacity = "1"; }}
-                onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; (e.currentTarget as HTMLElement).style.borderTop = "2px solid #a855f7"; }}
-                onDragLeave={(e) => { (e.currentTarget as HTMLElement).style.borderTop = "none"; }}
-                onDrop={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).style.borderTop = "none"; const from = parseInt(e.dataTransfer.getData("text/plain")); if (!isNaN(from) && from !== i) { moveInQueue(from, i); setQueueVersion(v => v + 1); } }}
-                className="flex items-center gap-3 px-2 py-2 rounded-lg group cursor-grab active:cursor-grabbing transition-all hover:bg-white/[0.04]"
-                onClick={() => {
-                  // Play this track, remove it and everything before it from queue
-                  const realIndex = _queue.findIndex(q => q === item);
-                  if (realIndex >= 0) {
-                    _queue.splice(0, realIndex + 1);
-                    _saveQueue();
-                  }
-                  if (item.videoId) playInMiniPlayer(item.videoId, item.title, item.artist, item.artwork);
-                  else _searchAndPlay(item.title, item.artist, item.artwork);
-                }}>
-                <div className="flex items-center gap-1 shrink-0">
-                  <svg className="opacity-0 group-hover:opacity-100 transition-all cursor-grab" width="10" height="10" viewBox="0 0 10 16" fill="rgba(255,255,255,0.25)"><circle cx="3" cy="2" r="1.2"/><circle cx="7" cy="2" r="1.2"/><circle cx="3" cy="6" r="1.2"/><circle cx="7" cy="6" r="1.2"/><circle cx="3" cy="10" r="1.2"/><circle cx="7" cy="10" r="1.2"/></svg>
-                  <span className="text-xs font-mono w-5 text-right" style={{ color: "rgba(255,255,255,0.25)" }}>{i + 1}</span>
-                </div>
-                {item.artwork ? <img src={item.artwork} alt="" className="w-10 h-10 rounded-lg shrink-0" /> :
-                  <div className="w-10 h-10 rounded-lg shrink-0 flex items-center justify-center" style={{ background: "rgba(255,255,255,0.04)" }}>
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="rgba(255,255,255,0.2)"><polygon points="7,3 21,12 7,21"/></svg>
-                  </div>}
-                <div className="flex-1 min-w-0">
-                  <p className="text-[13px] font-semibold truncate">{item.title}</p>
-                  <p className="text-[11px] truncate" style={{ color: "rgba(255,255,255,0.35)" }}>{item.artist}</p>
-                </div>
-                {item.source && (
-                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0" style={{
-                    background: item.source === "album" ? "rgba(59,130,246,0.1)" : item.source === "similar" ? "rgba(34,197,94,0.1)" : "rgba(168,85,247,0.1)",
-                    color: item.source === "album" ? "#60a5fa" : item.source === "similar" ? "#22c55e" : "#a855f7",
-                  }}>{item.source === "album" ? "Album" : item.source === "similar" ? "Similar" : "Added"}</span>
-                )}
-                <button onClick={(e) => { e.stopPropagation(); removeFromQueue(i); setQueueVersion(v => v + 1); }}
-                  className="w-6 h-6 rounded flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-white/10 transition-all shrink-0">
-                  <svg width="10" height="10" viewBox="0 0 10 10" stroke="rgba(255,255,255,0.4)" strokeWidth="1.5"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg>
-                </button>
-              </div>
-            ))}
-          </>
-        )}
-      </div>
     </div>
-  );
+  ) : null;
 
   // ── COLLAPSED ──
   if (collapsed) {
     return (
       <>
-        {showQueue && <QueuePanel />}
+        {artistPickerEl}
+        {showQueue && <QueuePanelComponent queue={queue} state={{ title: state.title, artist: state.artist, artwork: state.artwork }} playing={ps.playing} autoStationEnabled={autoStationEnabled} onClose={() => setShowQueue(false)} onQueueChange={handleQueueChange} onAutoStationChange={handleAutoStationChange} onPlayTrack={handlePlayQueueTrack} />}
+        {stashOpen && <StashPanelComponent track={{ title: state.title, artist: state.artist, artwork: state.artwork, videoId: state.videoId, spotify_id: (state as any).spotify_id }} onClose={() => setStashOpen(false)} />}
         <div className="fixed bottom-0 left-0 right-0 z-[9999]">
           <div style={{ background: "rgba(10,8,20,0.99)", borderTop: "1px solid rgba(168,85,247,0.1)" }}>
             <div className="h-[3px] w-full" style={{ background: "rgba(255,255,255,0.04)" }}>
@@ -491,8 +866,10 @@ export default function MiniPlayer() {
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a855f7" strokeWidth="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
                 </div>}
               <div className="flex-1 min-w-0">
-                <p className="text-[16px] font-semibold truncate">{state.title}</p>
-                <p className="text-[13px] truncate" style={{ color: "rgba(255,255,255,0.35)" }}>{state.artist}</p>
+                <p className="text-[16px] font-semibold truncate hover:underline cursor-pointer"
+                  onClick={handleTitleClick} title="View album">{state.title}</p>
+                <p className="text-[13px] truncate hover:underline cursor-pointer" style={{ color: "rgba(255,255,255,0.35)" }}
+                  onClick={handleArtistClick} title={parseArtists(state?.artist || "").length > 1 ? "View artists" : "View artist profile"}>{state.artist}</p>
               </div>
               <button onClick={skipPrev} className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 active:scale-90 transition-all">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="rgba(255,255,255,0.6)"><polygon points="11,19 2,12 11,5"/><polygon points="22,19 13,12 22,5"/></svg>
@@ -525,14 +902,16 @@ export default function MiniPlayer() {
   // ── EXPANDED ──
   return (
     <>
-      {showQueue && <QueuePanel />}
+      {artistPickerEl}
+      {showQueue && <QueuePanelComponent queue={queue} state={{ title: state.title, artist: state.artist, artwork: state.artwork }} playing={ps.playing} autoStationEnabled={autoStationEnabled} onClose={() => setShowQueue(false)} onQueueChange={handleQueueChange} onAutoStationChange={handleAutoStationChange} onPlayTrack={handlePlayQueueTrack} />}
+      {stashOpen && <StashPanelComponent track={{ title: state.title, artist: state.artist, artwork: state.artwork, videoId: state.videoId, spotify_id: (state as any).spotify_id }} onClose={() => setStashOpen(false)} />}
       <div className="fixed bottom-0 left-0 right-0 z-[9999]">
         <div style={{
           background: "linear-gradient(180deg, rgba(18,14,30,0.99) 0%, rgba(10,8,20,1) 100%)",
           borderTop: "1px solid rgba(168,85,247,0.12)",
           boxShadow: "0 -4px 40px rgba(0,0,0,0.6)",
         }}>
-          {isVideo && <div className="w-full" style={{ aspectRatio: "16/9", maxHeight: "40vh", background: "#000" }} />}
+          {isVideo && <div className="w-full" style={{ aspectRatio: "16/9", maxHeight: "42vh", minHeight: "220px", background: "#000" }} />}
 
           {/* Progress bar */}
           <div className="relative group" style={{ height: "4px" }}>
@@ -553,15 +932,15 @@ export default function MiniPlayer() {
                 </div>}
               <div className="min-w-0">
                 <p className="text-[18px] font-bold truncate leading-tight hover:underline cursor-pointer"
-                  onClick={() => router.push(`/search?q=${encodeURIComponent(`${state.artist} albums`)}`)}>
+                  onClick={handleTitleClick} title="View album">
                   {state.title}
                 </p>
                 <p className="text-[14px] truncate hover:underline cursor-pointer" style={{ color: "rgba(255,255,255,0.4)" }}
-                  onClick={() => { if ((window as any).__openArtistProfile) { (window as any).__openArtistProfile(undefined, state.artist); } else { router.push(`/search?q=${encodeURIComponent(`artist profile ${state.artist}`)}`); } }}>
+                  onClick={handleArtistClick} title={parseArtists(state.artist).length > 1 ? "View artists" : "View artist profile"}>
                   {state.artist}
                 </p>
               </div>
-              <button onClick={() => setLiked(!liked)} className="shrink-0 ml-1 hover:scale-110 active:scale-90 transition-all">
+              <button onClick={toggleLikeCurrent} className="shrink-0 ml-1 hover:scale-110 active:scale-90 transition-all">
                 {liked ? <svg width="22" height="22" viewBox="0 0 24 24" fill="#a855f7"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
                   : <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.4)" strokeWidth="2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>}
               </button>
@@ -609,13 +988,80 @@ export default function MiniPlayer() {
                   ))}
                 </div>
               )}
-              <button onClick={() => router.push(`/search?q=${encodeURIComponent(`analyze ${state.title} by ${state.artist}`)}`)}
+              <button onClick={openCurrentTrackAnalysis}
                 className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/5 transition-all" title="AI Analyze">
                 <span style={{ fontSize: "18px" }}>&#129504;</span>
               </button>
 
+              {/* Three dots menu - always visible */}
+              <div className="relative">
+                <button onClick={() => { setMiniMenu(!miniMenu); if (!miniMenu) setStashOpen(false); }}
+                  className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/5 transition-all"
+                  style={{ color: miniMenu ? "#a855f7" : "rgba(255,255,255,0.5)" }} title="More options">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+                </button>
+                {miniMenu && (
+                  <>
+                  <div className="fixed inset-0 z-[10049]" onClick={() => setMiniMenu(false)} />
+                  <div className="absolute bottom-10 right-0 z-[10050] w-64 rounded-xl py-2 shadow-2xl"
+                    style={{ background: "rgba(22,20,30,0.98)", border: "1px solid rgba(255,255,255,0.08)", backdropFilter: "blur(24px)", boxShadow: "0 8px 40px rgba(0,0,0,0.6)" }}>
+                    <button onClick={() => { setMiniMenu(false); addToQueue({ title: state.title, artist: state.artist, artwork: state.artwork || "", source: "user" }); }}
+                      className="w-full text-left px-5 py-3 text-[16px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                      style={{ color: "rgba(255,255,255,0.85)" }}>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                      Queue It Up
+                    </button>
+                    <button onClick={() => { setMiniMenu(false); toggleLikeCurrent(); }}
+                      className="w-full text-left px-5 py-3 text-[16px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                      style={{ color: "rgba(255,255,255,0.85)" }}>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill={liked ? "#f472b6" : "none"} stroke="currentColor" strokeWidth="2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                      {liked ? "Liked ?" : "Drop a Like"}
+                    </button>
+                    <div className="my-1" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }} />
+                    <button onClick={() => { setMiniMenu(false); openCurrentTrackAnalysis(); }}
+                      className="w-full text-left px-5 py-3 text-[16px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                      style={{ color: "rgba(255,255,255,0.85)" }}>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+                      Deep Dive
+                    </button>
+                    <button onClick={() => { setMiniMenu(false); router.push(`/search?q=${encodeURIComponent(`songs like ${state.title} by ${state.artist}`)}`); }}
+                      className="w-full text-left px-5 py-3 text-[16px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                      style={{ color: "rgba(255,255,255,0.85)" }}>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                      Find Similar Vibes
+                    </button>
+                    <button onClick={() => { openStashPanel(); }}
+                      className="w-full text-left px-5 py-3 text-[16px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                      style={{ color: "rgba(255,255,255,0.85)" }}>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+                      Stash in Playlist
+                    </button>
+                    <div className="my-1" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }} />
+                    <button onClick={() => { setMiniMenu(false); const a = parseArtists(state.artist)[0] || state.artist; if ((window as any).__openArtistProfile) { (window as any).__openArtistProfile(undefined, a); } else { router.push(`/search?q=${encodeURIComponent(`artist profile ${a}`)}`); } }}
+                      className="w-full text-left px-5 py-3 text-[16px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                      style={{ color: "rgba(255,255,255,0.85)" }}>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                      Meet the Artist
+                    </button>
+                    <button onClick={() => { setMiniMenu(false); router.push(`/search?q=${encodeURIComponent(`what songs sample ${state.title} by ${state.artist}`)}`); }}
+                      className="w-full text-left px-5 py-3 text-[16px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                      style={{ color: "rgba(255,255,255,0.85)" }}>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                      Sample Origins
+                    </button>
+                    <button onClick={() => { setMiniMenu(false); navigator.clipboard?.writeText(`${state.title} by ${state.artist}`); }}
+                      className="w-full text-left px-5 py-3 text-[16px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
+                      style={{ color: "rgba(255,255,255,0.85)" }}>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16,6 12,2 8,6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+                      Share
+                    </button>
+                  </div>
+                  </>
+                )}
+              </div>
+
               {/* Queue button */}
-              <button onClick={() => setShowQueue(!showQueue)}
+              <button onClick={() => { setShowQueue(!showQueue); if (!showQueue) { setStashOpen(false); setMiniMenu(false); } }}
                 className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/5 transition-all relative"
                 style={{ color: showQueue ? "#a855f7" : "rgba(255,255,255,0.35)" }}
                 title={`Queue (${queue.length})`}>

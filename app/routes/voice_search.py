@@ -49,12 +49,11 @@ async def voice_search(
         pass
 
     if not transcript:
-        # Fallback: return info about setting up transcription
         return {
-            "status": "transcription_not_configured",
+            "status": "transcription_failed",
             "audio_saved": filepath,
-            "message": "Voice file saved. To enable transcription, install OpenAI Whisper: pip install openai-whisper",
-            "manual_alternative": "Use the text search endpoints instead: /spotify/search?q=your+query",
+            "message": "Could not transcribe audio. Check OPENAI_API_KEY or try again.",
+            "manual_alternative": "Use the text search endpoints instead: /voice/search/text?query=your+query",
         }
 
     # Process the transcript as a search query
@@ -95,11 +94,32 @@ def voice_search_text(
 
 
 def _transcribe_local(filepath: str) -> str:
-    """Attempt local transcription with whisper."""
-    import whisper
-    model = whisper.load_model("base")
-    result = model.transcribe(filepath)
-    return result.get("text", "").strip()
+    """Transcribe audio using OpenAI Whisper API (cloud). Falls back to local whisper if no API key."""
+    api_key = os.getenv("OPENAI_API_KEY", "")
+    if api_key:
+        try:
+            with open(filepath, "rb") as audio_file:
+                resp = httpx.post(
+                    "https://api.openai.com/v1/audio/transcriptions",
+                    headers={"Authorization": f"Bearer {api_key}"},
+                    files={"file": (os.path.basename(filepath), audio_file)},
+                    data={"model": "whisper-1"},
+                    timeout=30,
+                )
+            if resp.status_code == 200:
+                return resp.json().get("text", "").strip()
+            else:
+                print(f"[VOICE] Whisper API error {resp.status_code}: {resp.text[:200]}")
+        except Exception as e:
+            print(f"[VOICE] Whisper API call failed: {e}")
+    # Fallback to local whisper
+    try:
+        import whisper
+        model = whisper.load_model("base")
+        result = model.transcribe(filepath)
+        return result.get("text", "").strip()
+    except ImportError:
+        raise Exception("No transcription available: OPENAI_API_KEY not set and local whisper not installed")
 
 
 def _process_voice_query(query: str, user: User, db: Session) -> dict:

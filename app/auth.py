@@ -57,3 +57,27 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer_
     if user is None:
         raise credentials_exception
     return user
+
+
+def get_current_user_with_spotify(
+    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+    db: Session = Depends(get_db),
+) -> User:
+    """Same as get_current_user, but also auto-refreshes expired Spotify tokens."""
+    user = get_current_user(credentials, db)
+    if user.spotify_linked and user.spotify_access_token:
+        import httpx
+        try:
+            test = httpx.get(
+                "https://api.spotify.com/v1/me",
+                headers={"Authorization": f"Bearer {user.spotify_access_token}"},
+                timeout=5,
+            )
+            if test.status_code == 401 and user.spotify_refresh_token:
+                from app.routes.spotify import refresh_spotify_token
+                refreshed = refresh_spotify_token(user, db)
+                if not refreshed:
+                    print(f"[AUTH] Spotify refresh failed for user {user.id}")
+        except Exception as e:
+            print(f"[AUTH] Spotify check error: {e}")
+    return user

@@ -193,6 +193,7 @@ class Upload(Base):
     sentiment = Column(String, nullable=True)
     engagement_score = Column(Float, default=0.0)
     status = Column(String, default="pending")
+    error_message = Column(String, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     user = relationship("User", back_populates="uploads")
@@ -283,3 +284,24 @@ class MessageRead(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     last_read_message_id = Column(Integer, nullable=True)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class BreakoutSnapshot(Base):
+    __tablename__ = "breakout_snapshots"
+
+    id = Column(Integer, primary_key=True, index=True)
+    spotify_id = Column(String, index=True, nullable=False)
+    name = Column(String, nullable=False)
+    image = Column(String, nullable=True)
+    genres = Column(JSON, default=list)
+    followers = Column(Integer, default=0)
+    popularity = Column(Integer, default=0)
+    monthly_listeners_proxy = Column(Integer, default=0)  # popularity * followers heuristic
+    youtube_channel_id = Column(String, nullable=True)
+    youtube_recent_views = Column(Integer, default=0)     # total views on uploads last 30d
+    youtube_sub_count = Column(Integer, default=0)
+    momentum_score = Column(Float, default=0.0)           # computed composite score
+    follower_delta_7d = Column(Integer, default=0)        # change vs 7 days ago
+    popularity_delta_7d = Column(Integer, default=0)
+    snapshot_date = Column(DateTime, default=lambda: datetime.now(timezone.utc), index=True)
+    spotify_url = Column(String, nullable=True)

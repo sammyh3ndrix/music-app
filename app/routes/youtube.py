@@ -41,8 +41,18 @@ async def search_preview(q: str = Query(...), limit: int = Query(5, ge=1, le=10)
     return {'items': out}
 
 
+_yt_trending_cache: dict = {}  # {region: (timestamp, data)}
+
 @router.get('/trending_music')
 async def trending_music(region: str = Query('US'), limit: int = Query(10, ge=1, le=25)):
+    import time as _t
+    # Cache trending for 7 days (weekly rotation)
+    cache_key = f"{region}:{limit}"
+    if cache_key in _yt_trending_cache:
+        cached_ts, cached_data = _yt_trending_cache[cache_key]
+        if _t.time() - cached_ts < 7 * 24 * 3600:  # 7 days
+            return cached_data
+
     key = os.getenv('YOUTUBE_API_KEY')
     if not key:
         raise HTTPException(status_code=500, detail='YOUTUBE_API_KEY missing')
@@ -78,4 +88,7 @@ async def trending_music(region: str = Query('US'), limit: int = Query(10, ge=1,
             'views': int(st.get('viewCount', 0) or 0),
             'likes': int(st.get('likeCount', 0) or 0),
         })
-    return {'items': out, 'region': region}
+    result = {'items': out, 'region': region}
+    # Cache for weekly rotation
+    _yt_trending_cache[cache_key] = (_t.time(), result)
+    return result

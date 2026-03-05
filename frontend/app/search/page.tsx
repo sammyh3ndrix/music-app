@@ -1,9 +1,21 @@
-﻿"use client";
+"use client";
 
-import { useEffect, useState, useRef, Suspense } from "react";
+import { useEffect, useState, useRef, useReducer, Suspense } from "react";
 import { api } from "@/lib/api";
+import { searchReducer, getInitialState, FALLBACK_SUGGESTIONS as REDUCER_FALLBACK_SUGGESTIONS, type SearchState, type SearchAction, type TypeaheadItem as ReducerTypeaheadItem, type SearchMode } from "@/lib/searchReducer";
 import Nav from "@/components/Nav";
 import { playInMiniPlayer, addToQueue, playTrackAndQueueSimilar, playAlbumAndQueue, QueueItem } from "@/components/MiniPlayer";
+import dynamic from "next/dynamic";
+const ArtistProfileView = dynamic(() => import("@/components/ArtistProfileView"), { ssr: false });
+const AlbumTracksView = dynamic(() => import("@/components/AlbumTracksView"), { ssr: false });
+const DiscoverFeed = dynamic(() => import("@/components/DiscoverFeed"), { ssr: false });
+const SoundScanSection = dynamic(() => import("@/components/SoundScanSection"), { ssr: false });
+const SearchBarSection = dynamic(() => import("@/components/SearchBarSection"), { ssr: false });
+const SearchResultsList = dynamic(() => import("@/components/SearchResultsList"), { ssr: false });
+const VisualizationsTabImport = dynamic(() => import("@/components/VisualizationsTab"), { ssr: false });
+const LyricalTabImport = dynamic(() => import("@/components/VisualizationsTab").then(m => ({ default: m.LyricalTab })), { ssr: false }) as any;
+const VisualizationsTab = VisualizationsTabImport as any;
+const LyricalTab = LyricalTabImport;
 // WebGL removed for clarity on functional pages
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -362,7 +374,7 @@ function FeatureResultsView({ results, onPlay, onSearch }: { results: any; onPla
   return null;
 }
 
-function AnalysisView({ results, onPlay }: { results: any; onPlay?: (track: any) => void }) {
+function AnalysisView({ results, onPlay, onToggleLike, isLiked }: { results: any; onPlay?: (track: any) => void; onToggleLike?: (track: any) => void; isLiked?: boolean }) {
   const [artTint, setArtTint] = useState<string>("rgba(168,85,247,0.10)");
   const [tab, setTab] = useState("overview");
   const track = results.track || {};
@@ -395,6 +407,7 @@ function AnalysisView({ results, onPlay }: { results: any; onPlay?: (track: any)
   const TABS = [
     { id: "overview", label: "Overview", color: "#a855f7" },
     { id: "audio", label: "Audio Features", color: "#3b82f6" },
+    { id: "visualizations", label: "Visualizations", color: "#c084fc" },
     { id: "lyrical", label: "Lyrical Intelligence", color: "#22c55e" },
     { id: "compare", label: "Compare", color: "#eab308" },
   ];
@@ -424,29 +437,70 @@ function AnalysisView({ results, onPlay }: { results: any; onPlay?: (track: any)
     return `${m}:${String(s).padStart(2, "0")}`;
   };
 
-  // Generate AI insight summary
+  // Generate AI insight summary (song-specific, non-generic)
   const generateSummary = () => {
-    const energy = features.energy ? Math.round(features.energy * 100) : null;
-    const valence = features.valence ? Math.round(features.valence * 100) : null;
-    const bpm = features.bpm ? Math.round(features.bpm) : null;
-    const key = features.key || null;
-    const dance = features.danceability ? Math.round(features.danceability * 100) : null;
-
-    const energyWord = energy ? (energy > 70 ? "high-energy" : energy > 40 ? "moderate-energy" : "low-energy") : "";
-    const moodWord = valence ? (valence > 60 ? "uplifting" : valence > 35 ? "neutral" : "dark, moody") : "";
-    const danceWord = dance ? (dance > 70 ? "highly danceable" : dance > 40 ? "moderately groovy" : "subdued rhythm") : "";
-
-    let summary = `"${track.title}" by ${track.artist} is a ${energyWord}${moodWord ? `, ${moodWord}` : ""} track`;
-    if (bpm) summary += ` clocking in at ${bpm} BPM`;
-    if (key) summary += ` in the key of ${key}`;
-    summary += `.`;
-    if (danceWord) summary += ` The beat carries a ${danceWord} feel`;
-    if (energy && energy > 65) summary += ` with strong rhythmic intensity`;
-    summary += `.`;
-    if (track.popularity) {
-      summary += ` With a popularity score of ${track.popularity}/100 on Spotify, this track ${track.popularity > 70 ? "is a major hit" : track.popularity > 40 ? "has solid traction" : "is more of a deep cut"}.`;
+    // Prefer backend-written insight when available (GPT-4o narrative)
+    if (results?.ai_response && String(results.ai_response).trim().length > 40) {
+      return String(results.ai_response).trim();
     }
-    return summary;
+
+    // Fallback: build a natural-sounding summary from available data
+    // This should read like a person talking about the song, not a stat sheet
+    const energy = features.energy != null ? Math.round(features.energy * 100) : null;
+    const valence = features.valence != null ? Math.round(features.valence * 100) : null;
+    const bpm = features.bpm ? Math.round(features.bpm) : null;
+    const dance = features.danceability != null ? Math.round(features.danceability * 100) : null;
+    const acoust = features.acousticness != null ? Math.round(features.acousticness * 100) : null;
+    const speech = features.speechiness != null ? Math.round(features.speechiness * 100) : null;
+
+    const moodLabel = sections?.mood_and_emotion?.data?.mood_label || "";
+    const quadrant = sections?.mood_and_emotion?.data?.quadrant || "";
+    const energyLabel = sections?.energy_and_dynamics?.data?.energy_label || "";
+    const vocalType = sections?.vocal_and_speech?.data?.type || "";
+    const bassLabel = sections?.bass_and_808?.data?.bass_label || "";
+    const brightnessLabel = sections?.brightness_and_texture?.data?.brightness_label || "";
+    const keyEmotion = sections?.tonal_properties?.data?.key_emotion || "";
+
+    const title = track.title || "This track";
+    const artist = track.artist || "the artist";
+    const lines: string[] = [];
+
+    // Describe the vibe/feel, not the numbers
+    if (energy != null && valence != null) {
+      if (energy > 70 && valence > 60) lines.push(`"${title}" hits with a confident, high-energy rush — ${artist} sounds like they're in full command here, riding a wave that's both intense and euphoric.`);
+      else if (energy > 70 && valence <= 35) lines.push(`"${title}" is all dark intensity — ${artist} channels raw aggression over a relentless, heavy soundscape that never lets up.`);
+      else if (energy > 50 && valence > 40 && valence <= 65) lines.push(`"${title}" lives in a restless middle ground — ${artist} keeps things moving with enough tension to hold attention, but there's a subtle emotional weight underneath the groove.`);
+      else if (energy <= 40 && valence <= 35) lines.push(`"${title}" is slow, heavy, and introspective — ${artist} strips things back and lets the melancholy breathe, leaning into atmosphere over impact.`);
+      else if (energy <= 40 && valence > 60) lines.push(`"${title}" is deceptively gentle — ${artist} wraps warmth and optimism in a laid-back, unhurried production that rewards patience.`);
+      else lines.push(`"${title}" by ${artist} carves out its own lane — the production strikes an unconventional balance that keeps it from fitting neatly into any one box.`);
+    } else {
+      lines.push(`"${title}" by ${artist} — a track worth sitting with to understand what it's doing.`);
+    }
+
+    // Production character
+    const prodBits: string[] = [];
+    if (bassLabel && bassLabel.includes("Heavy")) prodBits.push("the low end hits hard with pronounced 808s");
+    else if (bassLabel && bassLabel.includes("Light")) prodBits.push("the bass sits back, leaving room for other textures");
+    if (brightnessLabel === "Dark / Warm") prodBits.push("the mix has a warm, dark quality");
+    else if (brightnessLabel === "Bright / Crisp") prodBits.push("there's a crisp, bright sheen to the production");
+    if (acoust != null && acoust > 60) prodBits.push("organic, acoustic elements drive the sound");
+    if (bpm && bpm > 140) prodBits.push("the pace is relentless");
+    else if (bpm && bpm < 85) prodBits.push("it moves at a deliberate, patient tempo");
+    if (prodBits.length > 0) lines.push(`Sonically, ${prodBits.slice(0, 2).join(" and ")}.`);
+
+    // Vocal and delivery
+    if (vocalType === "Rap / Spoken sections" && speech != null && speech > 20) {
+      lines.push(`The delivery leans heavily on rhythm and cadence — this is a vocal performance built around flow rather than melody.`);
+    } else if (vocalType === "Singing / Melodic") {
+      lines.push(`The vocal sits in melodic territory, carrying the emotional weight of the track through tone and phrasing.`);
+    }
+
+    // Emotional character
+    if (keyEmotion && moodLabel) {
+      lines.push(`There's a ${String(keyEmotion).toLowerCase()} quality to the harmony that reinforces the overall ${String(moodLabel).toLowerCase()} feel — the key choice isn't accidental.`);
+    }
+
+    return lines.slice(0, 4).join(" ");
   };
 
   // Metric card component
@@ -508,7 +562,21 @@ function AnalysisView({ results, onPlay }: { results: any; onPlay?: (track: any)
           )}
         </div>
         <div className="flex-1">
-          <h2 className="text-5xl font-bold tracking-tight">{track.title}</h2>
+          <h2 className="text-5xl font-bold tracking-tight"><button onClick={async () => {
+              const openAlbum = (window as any).__openAlbumTracks;
+              if (typeof openAlbum !== "function") return;
+              const artist = track.artist?.split(",")[0]?.trim() || "";
+              if (track.album_id) { openAlbum(track.album || track.title, artist, track.album_id); return; }
+              if (track.album) {
+                try {
+                  const sr: any = await api.spotifySearch(`album ${track.album} ${artist}`, "album", 3).catch(() => null);
+                  const albums = sr?.albums?.items || [];
+                  const match = albums.find((a: any) => a.name?.toLowerCase() === track.album?.toLowerCase()) || albums[0];
+                  if (match?.id) { openAlbum(match.name, artist, match.id); return; }
+                } catch {}
+                openAlbum(track.album, artist);
+              }
+            }} className="hover:underline underline-offset-4 hover:text-purple-300 transition-all cursor-pointer" title={track.album ? `View album: ${track.album}` : "View album"}>{track.title}</button></h2>
           <p className="text-2xl font-semibold mt-1" style={{ color: "rgba(255,255,255,0.55)" }}>
             {String(track.artist || "").split(",").map((name: string, idx: number, arr: string[]) => (
               <span key={name + idx}>
@@ -523,18 +591,41 @@ function AnalysisView({ results, onPlay }: { results: any; onPlay?: (track: any)
             ))}
           </p>
           <div className="flex items-center gap-4 mt-2">
-            {track.album && <span className="text-xs font-bold px-3 py-1 rounded-full" style={{ background: "rgba(20,20,25,0.98)", color: "rgba(255,255,255,0.55)" }}>{track.album}</span>}
+            {track.album && <button onClick={async () => {
+              const openAlbum = (window as any).__openAlbumTracks;
+              if (typeof openAlbum !== "function") return;
+              const artist = track.artist?.split(",")[0]?.trim() || "";
+              if (track.album_id) { openAlbum(track.album, artist, track.album_id); return; }
+              // Look up album ID from Spotify
+              try {
+                const sr: any = await api.spotifySearch(`album ${track.album} ${artist}`, "album", 3).catch(() => null);
+                const albums = sr?.albums?.items || [];
+                const match = albums.find((a: any) => a.name?.toLowerCase() === track.album?.toLowerCase()) || albums[0];
+                if (match?.id) { openAlbum(match.name, artist, match.id); return; }
+              } catch {}
+              openAlbum(track.album, artist);
+            }} className="text-xs font-bold px-3 py-1 rounded-full cursor-pointer hover:scale-105 transition-all hover:brightness-125" style={{ background: "rgba(20,20,25,0.98)", color: "rgba(168,85,247,0.85)", border: "1px solid rgba(168,85,247,0.2)" }}>{track.album}</button>}
             {track.duration_ms && <span className="text-xs font-bold" style={{ color: "rgba(255,255,255,0.55)" }}>{formatDuration(track.duration_ms)}</span>}
             {track.popularity && <span className="text-xs font-bold px-3 py-1 rounded-full" style={{ background: "rgba(168,85,247,0.1)", color: "var(--accent)" }}>Popularity: {track.popularity}</span>}
           </div>
-          {onPlay && (
-            <button onClick={() => onPlay({ id: track.spotify_id || track.id, title: track.title, artist: track.artist, artwork: track.artwork_url, preview_url: track.preview_url })}
-              className="mt-4 flex items-center gap-3 px-6 py-3 rounded-xl font-bold text-base transition-all hover:scale-[1.03]"
-              style={{ background: "linear-gradient(135deg, #a855f7, #7c3aed)", color: "white", boxShadow: "0 4px 20px rgba(168,85,247,0.35)" }}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="white"><polygon points="8,5 19,12 8,19"/></svg>
-              Play
-            </button>
-          )}
+          <div className="mt-4 flex items-center gap-2">
+            {onPlay && (
+              <button onClick={() => onPlay({ id: track.spotify_id || track.id, title: track.title, artist: track.artist, artwork: track.artwork_url, preview_url: track.preview_url })}
+                className="flex items-center gap-3 px-6 py-3 rounded-xl font-bold text-base transition-all hover:scale-[1.03]"
+                style={{ background: "linear-gradient(135deg, #a855f7, #7c3aed)", color: "white", boxShadow: "0 4px 20px rgba(168,85,247,0.35)" }}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="white"><polygon points="8,5 19,12 8,19"/></svg>
+                Play
+              </button>
+            )}
+            {onToggleLike && (
+              <button
+                onClick={() => onToggleLike({ id: track.spotify_id || track.id, title: track.title, artist: track.artist, artwork: track.artwork_url })}
+                className="px-4 py-3 rounded-xl font-bold text-sm transition-all"
+                style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)", color: isLiked ? "#f472b6" : "rgba(255,255,255,0.85)" }}>
+                {isLiked ? "♥ Liked" : "♡ Heart"}
+              </button>
+            )}
+          </div>
         </div>
         </div>{/* end relative z-10 */}
       </div>
@@ -760,6 +851,10 @@ function AnalysisView({ results, onPlay }: { results: any; onPlay?: (track: any)
         </div>
       )}
 
+      {tab === "visualizations" && (
+        <VisualizationsTab results={results} features={features} sections={sections} />
+      )}
+
       {tab === "lyrical" && (
         <LyricalTab track={track} features={features} sections={sections} />
       )}
@@ -828,45 +923,15 @@ const DISCOVERY_DESCRIPTIONS: Record<string, string> = {
   "Discovery Confidence": "Overall reliability score of today's discovery signals.",
 };
 
-const SUGGESTION_POOL = [
-  "Underground only", "Radio-safe", "Gym mode", "Late-night mellow",
-  "Find underground rap artists", "Analyze Headlines by Drake",
-  "Compare Drake and Travis Scott", "Show me my listening trends",
-  "What BPM is XO Tour Llif3?", "Who are my most played artists?",
-  "Find songs similar to Sicko Mode", "What key is Blinding Lights in?",
-  "Show me rage rap tracks", "Am I a night owl listener?",
-  "Analyze Take Care by Drake", "What's trending in hip-hop?",
-  "Find chill lo-fi beats", "Compare The Weeknd and Frank Ocean",
-  "What mood is my top playlist?", "Show artists under 10K followers",
-  "What energy level do I prefer?", "Find songs with 808s",
-  "Who sounds like Destroy Lonely?", "What's my explicit content ratio?",
-  "Analyze New Religion by SoFaygo", "Show me melodic rap gems",
-  "Compare Lil Uzi and Playboi Carti", "What's my top genre?",
-  "Find me a sad playlist", "Show me feel-good anthems",
-  "Roast my music taste", "Who blew up this month?",
-  "Find indie gems under 5K plays", "What tempo do I vibe with?",
-  "Analyze Nights by Frank Ocean", "Compare Kanye and Kid Cudi",
-  "Show me Y2K R&B deep cuts", "Find workout bangers",
-  "What genre am I sleeping on?", "Analyze HUMBLE by Kendrick",
-  "Find songs like Ivy by Frank Ocean", "Show me UK drill artists",
-  "Compare SZA and Summer Walker", "Find jazzy hip-hop beats",
-  "What's my most replayed song?", "Show me 90s hip-hop classics",
-  "Find ambient study music", "Analyze Money Trees by Kendrick",
-  "Who sounds like Baby Keem?", "Find me road trip songs",
-  "Compare Doja Cat and Megan Thee Stallion", "Show me Afrobeats hits",
-  "Find songs in A minor", "What's my listening personality?",
-  "Show me breakup anthems", "Find phonk tracks",
-  "Analyze Starboy by The Weeknd", "Compare J. Cole and Drake",
-  "Find songs like Redbone", "Show me bedroom pop artists",
-  "What decade defines my taste?", "Find songs over 150 BPM",
-  "Show me hyperpop artists", "Analyze Runaway by Kanye",
-  "Find me cooking playlist vibes", "Compare Tyler and Earl Sweatshirt",
-  "Show me Latin trap artists", "Find dreamy shoegaze tracks",
-  "What's my energy profile?", "Find Detroit rap artists",
-  "Show me neo-soul gems", "Analyze Pink + White by Frank Ocean",
+// Fallback pool — used only until GPT-generated actions load
+const FALLBACK_SUGGESTIONS = [
+  "Find underground rap gems", "Analyze Blinding Lights",
+  "Compare Drake and Kendrick", "What's my top genre?",
+  "Find chill lo-fi beats", "Show me rage rap tracks",
 ];
 function pickRandomSuggestions(pool: string[], count: number, exclude: string[] = []): string[] {
   const available = pool.filter(s => !exclude.includes(s));
+  if (available.length === 0) return pool.slice(0, count);
   const picked: string[] = [];
   const copy = [...available];
   for (let i = 0; i < Math.min(count, copy.length); i++) {
@@ -902,166 +967,466 @@ const TypingHero = () => {
 };
 
 function SearchPageInner() {
-  // === NEW FEATURE STATES ===
-  const [audioIdFile, setAudioIdFile] = useState<File | null>(null);
-  const [audioIdResult, setAudioIdResult] = useState<any>(null);
-  const [audioIdLoading, setAudioIdLoading] = useState(false);
-  const audioIdRef = useRef<HTMLInputElement>(null);
-  const [breakoutArtists, setBreakoutArtists] = useState<any>(null);
-  const [breakoutLoading, setBreakoutLoading] = useState(false);
-  const [moodRecs, setMoodRecs] = useState<any>(null);
-  const [moodLoading, setMoodLoading] = useState(false);
-  const [crossTrending, setCrossTrending] = useState<any>(null);
-  const [crossTrendingLoading, setCrossTrendingLoading] = useState(false);
-  const [lyricsResult, setLyricsResult] = useState<any>(null);
-  const [lyricsLoading, setLyricsLoading] = useState(false);
-  const [samplesResult, setSamplesResult] = useState<any>(null);
-  const [samplesLoading, setSamplesLoading] = useState(false);
+  // === CONSOLIDATED STATE via useReducer ===
+  const [state, dispatch] = useReducer(searchReducer, undefined, getInitialState);
 
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<any>(null);
-  const [spotifyResults, setSpotifyResults] = useState<any[]>([]);
-  const [profileResults, setProfileResults] = useState<any[]>([]);
-  const [playlistResults, setPlaylistResults] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState<string | null>(null);
-  const [focused, setFocused] = useState(false);
-  const [searchMode, setSearchMode] = useState<"auto" | "ask" | "tracks" | "artists" | "profiles" | "playlists" | "discover">("auto");
-  const [discoverySignals, setDiscoverySignals] = useState<any>(null);
-  const [tasteDNA, setTasteDNA] = useState<any>(null);
-  const [djMode, setDjMode] = useState(false);
-  const [djVibe, setDjVibe] = useState("");
-  const [djBuilding, setDjBuilding] = useState(false);
+  // Destructure for backwards compatibility with existing code
+  const {
+    audioIdFile, audioIdResult, audioIdLoading,
+    breakoutArtists, breakoutLoading,
+    moodRecs, moodLoading,
+    crossTrending, crossTrendingLoading, trendingPlatformFilter,
+    lyricsResult, lyricsLoading, samplesResult, samplesLoading,
+    query, results, spotifyResults, profileResults, playlistResults,
+    loading, saving, focused, searchMode,
+    discoverySignals, tasteDNA,
+    djMode, djVibe, djBuilding,
+    showMusicMap, socialTrending, artistOrigins, discoveryLoading,
+    searchError, searchHistory,
+    typeahead, showTypeahead, relatedQueries, smartFilters,
+    playlistBuilderOpen, playlistQueue, queueIndex, queueAutoplay,
+    vaultPlaylists, createPlaylistOpen, newPlaylistName, newPlaylistPublic,
+    playlistSearch, playlistSort, expandedPlaylistId, expandedPlaylistTracks,
+    playlistPins, dragOverPlaylistId,
+    likedTracks, likedAlbums,
+    telemetryOpen, telemetryStats,
+    hoverPreviewId, pinnedQueries, playingPreview, compareSelection,
+    savingTrack, savedTracks, creatingPlaylist,
+    saveToPlaylistOpen, saveTracks, savePlaylistMode, savePlaylistName,
+    savePlaylistId, saveSubmitting, saveToast,
+    currentTrack, playerProgress, playerVolume, isPlaying,
+    theme, audioFeatures, previewFallbacks,
+    lyrics, concerts, nearbyVenues,
+    resultPage, albumHistory, shuffleMode,
+    albumAnalysis, albumAnalysisLoading, albumTrackMenu, trackMenu,
+    dailyAlbums, dailyArtists, dailyRecs, trySomethingNew,
+    youtubePreviews, youtubeNowPlaying,
+    libraryOpen, analyticsOpen,
+    artistProfile, artistProfileLoading,
+    isRecording, recordingStatus, scanModalOpen, scanStage, audioLevel, scanCountdown,
+    suggestionIndex, suggestionPool, activeSuggestions, chipFade, similarCarouselIndex,
+  } = state;
 
-
-  const [showMusicMap, setShowMusicMap] = useState(false);
-  const [socialTrending, setSocialTrending] = useState<any[]>([]);
-  const [artistOrigins, setArtistOrigins] = useState<any[]>([]);
-  const [discoveryLoading, setDiscoveryLoading] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const [searchHistory, setSearchHistory] = useState<string[]>([]);
-  const [typeahead, setTypeahead] = useState<string[]>([]);
-  const [showTypeahead, setShowTypeahead] = useState(false);
-  const [relatedQueries, setRelatedQueries] = useState<string[]>([]);
-  const [smartFilters, setSmartFilters] = useState<{ bpm?: string; energy?: string; key?: string; decade?: string }>({});
-  const [playlistBuilderOpen, setPlaylistBuilderOpen] = useState(false);
-  const [playlistQueue, setPlaylistQueue] = useState<any[]>([]);
-  const [queueIndex, setQueueIndex] = useState(0);
-  const [queueAutoplay, setQueueAutoplay] = useState(false);
-  const [vaultPlaylists, setVaultPlaylists] = useState<any[]>([]);
-  const [createPlaylistOpen, setCreatePlaylistOpen] = useState(false);
-  const [newPlaylistName, setNewPlaylistName] = useState("");
-  const [newPlaylistPublic, setNewPlaylistPublic] = useState(false);
-  const [playlistSearch, setPlaylistSearch] = useState("");
-  const [playlistSort, setPlaylistSort] = useState<"recent"|"az"|"tracks">("recent");
-  const [expandedPlaylistId, setExpandedPlaylistId] = useState<string|null>(null);
-  const [expandedPlaylistTracks, setExpandedPlaylistTracks] = useState<any[]>([]);
-  const [playlistPins, setPlaylistPins] = useState<number[]>([]);
-  const [dragOverPlaylistId, setDragOverPlaylistId] = useState<number | null>(null);
-  const [telemetryOpen, setTelemetryOpen] = useState(false);
-  const [telemetryStats, setTelemetryStats] = useState<{ topQueries: Array<{q:string,count:number}>, topErrors: Array<{msg:string,count:number}> }>({ topQueries: [], topErrors: [] });
-  const [hoverPreviewId, setHoverPreviewId] = useState<string | null>(null);
-  const hoverPreviewTimerRef = useRef<any>(null);
-  const [pinnedQueries, setPinnedQueries] = useState<string[]>(() => {
-    if (typeof window !== "undefined") {
-      try { return JSON.parse(localStorage.getItem("pinnedQueries") || "[]"); } catch { return []; }
+  // Setter wrappers that dispatch to the reducer (keeps rest of file working)
+  const sf = (field: keyof SearchState, value: any) => dispatch({ type: "SET_FIELD", field, value });
+  const setAudioIdFile = (v: any) => sf("audioIdFile", v);
+  const setAudioIdResult = (v: any) => sf("audioIdResult", v);
+  const setAudioIdLoading = (v: any) => sf("audioIdLoading", v);
+  const setBreakoutArtists = (v: any) => sf("breakoutArtists", v);
+  const setBreakoutLoading = (v: any) => sf("breakoutLoading", v);
+  const setMoodRecs = (v: any) => sf("moodRecs", v);
+  const setMoodLoading = (v: any) => sf("moodLoading", v);
+  const setCrossTrending = (v: any) => sf("crossTrending", v);
+  const setCrossTrendingLoading = (v: any) => sf("crossTrendingLoading", v);
+  const setTrendingPlatformFilter = (v: any) => sf("trendingPlatformFilter", v);
+  const setLyricsResult = (v: any) => sf("lyricsResult", v);
+  const setLyricsLoading = (v: any) => sf("lyricsLoading", v);
+  const setSamplesResult = (v: any) => sf("samplesResult", v);
+  const setSamplesLoading = (v: any) => sf("samplesLoading", v);
+  const setQuery = (v: string) => sf("query", v);
+  const setResults = (v: any) => {
+    if (typeof v === "function") {
+      dispatch({ type: "SET_RESULTS", results: v(state.results) });
+    } else {
+      sf("results", v);
     }
-    return [];
-  });
-  const [playingPreview, setPlayingPreview] = useState<string | null>(null);
-  const [compareSelection, setCompareSelection] = useState<string[]>([]);
-  const [savingTrack, setSavingTrack] = useState<string | null>(null);
-  const [savedTracks, setSavedTracks] = useState<Set<string>>(new Set());
-  const [creatingPlaylist, setCreatingPlaylist] = useState(false);
+  };
+  const setSpotifyResults = (v: any) => sf("spotifyResults", v);
+  const setProfileResults = (v: any) => sf("profileResults", v);
+  const setPlaylistResults = (v: any) => sf("playlistResults", v);
+  const setLoading = (v: boolean) => sf("loading", v);
+  const setSaving = (v: any) => sf("saving", v);
+  const setFocused = (v: boolean) => sf("focused", v);
+  const setSearchMode = (v: any) => dispatch({ type: "SET_MODE", mode: v });
+  const setDiscoverySignals = (v: any) => sf("discoverySignals", v);
+  const setTasteDNA = (v: any) => sf("tasteDNA", v);
+  const setDjMode = (v: any) => sf("djMode", v);
+  const setDjVibe = (v: any) => sf("djVibe", v);
+  const setDjBuilding = (v: any) => sf("djBuilding", v);
+  const setShowMusicMap = (v: any) => sf("showMusicMap", v);
+  const setSocialTrending = (v: any) => sf("socialTrending", v);
+  const setArtistOrigins = (v: any) => sf("artistOrigins", v);
+  const setDiscoveryLoading = (v: any) => sf("discoveryLoading", v);
+  const setSearchError = (v: string | null | ((prev: string | null) => string | null)) => {
+    if (typeof v === "function") {
+      sf("searchError", v(state.searchError));
+    } else {
+      sf("searchError", v);
+    }
+  };
+  const setSearchHistory = (v: string[] | ((prev: string[]) => string[])) => {
+    if (typeof v === "function") sf("searchHistory", v(state.searchHistory));
+    else sf("searchHistory", v);
+  };
+  // Helper to cache metadata for recent searches (type, image, artist)
+  const _saveSearchMeta = (query: string, meta: { type?: string; image?: string; artist?: string }) => {
+    try {
+      const allMeta = JSON.parse(localStorage.getItem("searchHistoryMeta") || "{}");
+      // Only update if we have new info (don't overwrite good data with empty)
+      const existing = allMeta[query] || {};
+      allMeta[query] = { ...existing, ...Object.fromEntries(Object.entries(meta).filter(([, v]) => v)) };
+      // Cap to 30 entries
+      const keys = Object.keys(allMeta);
+      if (keys.length > 30) { for (const k of keys.slice(0, keys.length - 30)) delete allMeta[k]; }
+      localStorage.setItem("searchHistoryMeta", JSON.stringify(allMeta));
+    } catch {}
+  };
+
+  type TypeaheadItem = ReducerTypeaheadItem;
+  const setTypeahead = (v: any) => sf("typeahead", v);
+  const setShowTypeahead = (v: any) => sf("showTypeahead", v);
+  const setTypeaheadIndex = (v: number | ((prev: number) => number)) => {
+    if (typeof v === "function") sf("typeaheadIndex", v(state.typeaheadIndex));
+    else sf("typeaheadIndex", v);
+  };
+  const setRelatedQueries = (v: any) => sf("relatedQueries", v);
+  const setSmartFilters = (v: any) => sf("smartFilters", v);
+  const setPlaylistBuilderOpen = (v: any) => sf("playlistBuilderOpen", v);
+  const setPlaylistQueue = (v: any[] | ((prev: any[]) => any[])) => {
+    if (typeof v === "function") sf("playlistQueue", v(state.playlistQueue));
+    else sf("playlistQueue", v);
+  };
+  const setQueueIndex = (v: any) => sf("queueIndex", v);
+  const setQueueAutoplay = (v: any) => sf("queueAutoplay", v);
+  const setVaultPlaylists = (v: any) => sf("vaultPlaylists", v);
+  const setCreatePlaylistOpen = (v: any) => sf("createPlaylistOpen", v);
+  const setNewPlaylistName = (v: any) => sf("newPlaylistName", v);
+  const setNewPlaylistPublic = (v: any) => sf("newPlaylistPublic", v);
+  const setPlaylistSearch = (v: any) => sf("playlistSearch", v);
+  const setPlaylistSort = (v: any) => sf("playlistSort", v);
+  const setExpandedPlaylistId = (v: any) => sf("expandedPlaylistId", v);
+  const setExpandedPlaylistTracks = (v: any) => sf("expandedPlaylistTracks", v);
+  const setPlaylistPins = (v: number[] | ((prev: number[]) => number[])) => {
+    if (typeof v === "function") sf("playlistPins", v(state.playlistPins));
+    else sf("playlistPins", v);
+  };
+  const setDragOverPlaylistId = (v: number | null | ((prev: number | null) => number | null)) => {
+    if (typeof v === "function") sf("dragOverPlaylistId", v(state.dragOverPlaylistId));
+    else sf("dragOverPlaylistId", v);
+  };
+  const LIKED_VAULT_ID = -777777;
+  const setLikedTracks = (v: any[] | ((prev: any[]) => any[])) => {
+    if (typeof v === "function") sf("likedTracks", v(state.likedTracks));
+    else sf("likedTracks", v);
+  };
+  const setLikedAlbums = (v: any[] | ((prev: any[]) => any[])) => {
+    if (typeof v === "function") sf("likedAlbums", v(state.likedAlbums));
+    else sf("likedAlbums", v);
+  };
+  const setTelemetryOpen = (v: any) => sf("telemetryOpen", v);
+  const setTelemetryStats = (v: any) => sf("telemetryStats", v);
+  const setHoverPreviewId = (v: any) => sf("hoverPreviewId", v);
+  const hoverPreviewTimerRef = useRef<any>(null);
+  const setPinnedQueries = (v: string[] | ((prev: string[]) => string[])) => {
+    if (typeof v === "function") sf("pinnedQueries", v(state.pinnedQueries));
+    else sf("pinnedQueries", v);
+  };
+  const setPlayingPreview = (v: any) => sf("playingPreview", v);
+  const setCompareSelection = (v: string[] | ((prev: string[]) => string[])) => {
+    if (typeof v === "function") sf("compareSelection", v(state.compareSelection));
+    else sf("compareSelection", v);
+  };
+  const setSavingTrack = (v: any) => sf("savingTrack", v);
+  const setSavedTracks = (v: Set<string> | ((prev: Set<string>) => Set<string>)) => {
+    if (typeof v === "function") sf("savedTracks", v(state.savedTracks));
+    else sf("savedTracks", v);
+  };
+  const setCreatingPlaylist = (v: any) => sf("creatingPlaylist", v);
+  const setSaveToPlaylistOpen = (v: any) => sf("saveToPlaylistOpen", v);
+  const setSaveTracks = (v: any[] | ((prev: any[]) => any[])) => {
+    if (typeof v === "function") sf("saveTracks", v(state.saveTracks));
+    else sf("saveTracks", v);
+  };
+  const setSavePlaylistMode = (v: any) => sf("savePlaylistMode", v);
+  const setSavePlaylistName = (v: any) => sf("savePlaylistName", v);
+  const setSavePlaylistId = (v: any) => sf("savePlaylistId", v);
+  const setSaveSubmitting = (v: any) => sf("saveSubmitting", v);
+  const setSaveToast = (v: any) => sf("saveToast", v);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [currentTrack, setCurrentTrack] = useState<{ id: string; title: string; artist: string; artwork: string; previewUrl: string; duration: number } | null>(null);
-  const [playerProgress, setPlayerProgress] = useState(0);
-  const [playerVolume, setPlayerVolume] = useState(0.5);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
-  const [audioFeatures, setAudioFeatures] = useState<Record<string, any>>({});
-  const [previewFallbacks, setPreviewFallbacks] = useState<Record<string, { deezerPreview?: string; deezerLink?: string; soundcloudLink?: string }>>({});
-  const [lyrics, setLyrics] = useState<{ text: string; loading: boolean } | null>(null);
-  const [concerts, setConcerts] = useState<any[] | null>(null);
-  const [nearbyVenues, setNearbyVenues] = useState<any[] | null>(null);
-  const [resultPage, setResultPage] = useState(1);
-  const [dailyAlbums, setDailyAlbums] = useState<any[]>([]);
-  const [albumHistory, setAlbumHistory] = useState<string[]>([]);
-  const [shuffleMode, setShuffleMode] = useState(false);
-  const [albumTrackMenu, setAlbumTrackMenu] = useState<string | null>(null);
-  const [trackMenu, setTrackMenu] = useState<string | null>(null);
-  const [dailyArtists, setDailyArtists] = useState<any[]>([]);
-  const [trySomethingNew, setTrySomethingNew] = useState<any[]>([]);
-  const [youtubePreviews, setYoutubePreviews] = useState<any[]>([]);
-  const [youtubeNowPlaying, setYoutubeNowPlaying] = useState<any | null>(null);
-  const [libraryOpen, setLibraryOpen] = useState(true);
-  const [analyticsOpen, setAnalyticsOpen] = useState(true);
-  const [artistProfile, setArtistProfile] = useState<any>(null);
-  const [artistProfileLoading, setArtistProfileLoading] = useState(false);
-  const [isRecording, setIsRecording] = useState(false);
-  const [recordingStatus, setRecordingStatus] = useState("");
-  const [scanModalOpen, setScanModalOpen] = useState(false);
-  const [scanStage, setScanStage] = useState<"idle"|"listening"|"analyzing"|"matched"|"error">("idle");
+  const setCurrentTrack = (v: any) => sf("currentTrack", v);
+  const setPlayerProgress = (v: any) => sf("playerProgress", v);
+  const setPlayerVolume = (v: any) => sf("playerVolume", v);
+  const setIsPlaying = (v: any) => sf("isPlaying", v);
+  const setTheme = (v: ("dark" | "light") | ((prev: "dark" | "light") => "dark" | "light")) => {
+    if (typeof v === "function") sf("theme", v(state.theme));
+    else sf("theme", v);
+  };
+  const setAudioFeatures = (v: any) => sf("audioFeatures", v);
+  const setPreviewFallbacks = (v: Record<string, any> | ((prev: Record<string, any>) => Record<string, any>)) => {
+    if (typeof v === "function") sf("previewFallbacks", v(state.previewFallbacks));
+    else sf("previewFallbacks", v);
+  };
+  const setLyrics = (v: any) => sf("lyrics", v);
+  const setConcerts = (v: any) => sf("concerts", v);
+  const setNearbyVenues = (v: any) => sf("nearbyVenues", v);
+  const setResultPage = (v: number | ((prev: number) => number)) => {
+    if (typeof v === "function") sf("resultPage", v(state.resultPage));
+    else sf("resultPage", v);
+  };
+  const setDailyAlbums = (v: any) => sf("dailyAlbums", v);
+  const setAlbumHistory = (v: string[] | ((prev: string[]) => string[])) => {
+    if (typeof v === "function") sf("albumHistory", v(state.albumHistory));
+    else sf("albumHistory", v);
+  };
+  const setShuffleMode = (v: any) => sf("shuffleMode", v);
+  const setAlbumAnalysis = (v: any) => sf("albumAnalysis", v);
+  const setAlbumAnalysisLoading = (v: any) => sf("albumAnalysisLoading", v);
+  const setAlbumTrackMenu = (v: any) => sf("albumTrackMenu", v);
+  const setTrackMenu = (v: any) => sf("trackMenu", v);
+  const setDailyArtists = (v: any) => sf("dailyArtists", v);
+  const setTrySomethingNew = (v: any) => sf("trySomethingNew", v);
+  const setYoutubePreviews = (v: any) => sf("youtubePreviews", v);
+  const setYoutubeNowPlaying = (v: any) => sf("youtubeNowPlaying", v);
+  const setLibraryOpen = (v: any) => sf("libraryOpen", v);
+  const setAnalyticsOpen = (v: any) => sf("analyticsOpen", v);
+  const setArtistProfile = (v: any) => sf("artistProfile", v);
+  const setArtistProfileLoading = (v: any) => sf("artistProfileLoading", v);
+  const setIsRecording = (v: any) => sf("isRecording", v);
+  const setRecordingStatus = (v: any) => sf("recordingStatus", v);
+  const setScanModalOpen = (v: any) => sf("scanModalOpen", v);
+  const setScanStage = (v: any) => sf("scanStage", v);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const scanCancelledRef = useRef(false);
-  const [audioLevel, setAudioLevel] = useState(0);
+  const setAudioLevel = (v: any) => sf("audioLevel", v);
   const analyserRef = useRef<AnalyserNode | null>(null);
-  const albumRailRef = useRef<HTMLDivElement>(null);
-  const artistRailRef = useRef<HTMLDivElement>(null);
-  const tryNewRailRef = useRef<HTMLDivElement>(null);
+  const audioIdRef = useRef<HTMLInputElement>(null);
   const RESULTS_PER_PAGE = 20;
-  const [dailyRecs, setDailyRecs] = useState<any[]>([]);
-  const recRailRef = useRef<HTMLDivElement>(null);
-  const [suggestionIndex, setSuggestionIndex] = useState(0);
-  const [activeSuggestions, setActiveSuggestions] = useState<string[]>(SUGGESTION_POOL.slice(0, 6));
-  const [chipFade, setChipFade] = useState(true);
-  const [similarCarouselIndex, setSimilarCarouselIndex] = useState(0);
+  const setDailyRecs = (v: any) => sf("dailyRecs", v);
+  const setSuggestionIndex = (v: number | ((prev: number) => number)) => {
+    if (typeof v === "function") sf("suggestionIndex", v(state.suggestionIndex));
+    else sf("suggestionIndex", v);
+  };
+  const setSuggestionPool = (v: any) => sf("suggestionPool", v);
+  const setActiveSuggestions = (v: string[] | ((prev: string[]) => string[])) => {
+    if (typeof v === "function") sf("activeSuggestions", v(state.activeSuggestions));
+    else sf("activeSuggestions", v);
+  };
+  const setChipFade = (v: any) => sf("chipFade", v);
+  const setSimilarCarouselIndex = (v: number | ((prev: number) => number)) => {
+    if (typeof v === "function") sf("similarCarouselIndex", v(state.similarCarouselIndex));
+    else sf("similarCarouselIndex", v);
+  };
+  const setScanCountdown = (v: number | ((prev: number) => number)) => {
+    if (typeof v === "function") sf("scanCountdown", v(state.scanCountdown));
+    else sf("scanCountdown", v);
+  };
   const inputRef = useRef<HTMLInputElement>(null);
   const similarRailRef = useRef<HTMLDivElement>(null);
+  const analysisCacheRef = useRef<Map<string, any>>(new Map());
+  const typeaheadCacheRef = useRef<Map<string, { ts: number; data: TypeaheadItem[] }>>(new Map());
   const router = useRouter();
 
   const searchParams = useSearchParams();
 
+  // Cleanup audio element on unmount to prevent memory leaks / orphaned playback
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+    };
+  }, []);
+
   useEffect(() => {
     const q = query.trim();
-    if (!focused || q.length < 2) { setTypeahead([]); return; }
-    // instant local suggestions first
-    const local = [...(searchHistory || []), ...(dailyArtists || []).map((a: any) => a?.name).filter(Boolean)]
-      .filter((x: any) => String(x).toLowerCase().includes(q.toLowerCase()))
+    if (!focused || q.length < 1) { setTypeahead([]); return; }
+
+    const ql = q.toLowerCase();
+    const scoreText = (text: string) => {
+      const t = String(text || "").toLowerCase();
+      if (!t) return 0;
+      if (t === ql) return 100;
+      if (t.startsWith(ql)) return 90;
+      if (t.includes(` ${ql}`)) return 80;
+      if (t.includes(ql)) return 70;
+      return 0;
+    };
+
+    // keep immediate feedback: quick local track-like text while network results load
+    const localPool = [
+      ...(searchHistory || []),
+      ...(activeSuggestions || []),
+    ];
+    const localText = Array.from(new Set(localPool.map((x: any) => String(x))))
+      .map((label) => ({
+        kind: "track" as const,
+        label,
+        query: label,
+        score: scoreText(label),
+      }))
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score)
       .slice(0, 5);
-    if (local.length) setTypeahead(local as string[]);
+
+    if (localText.length) setTypeahead(localText as any);
+
+    // Check typeahead cache (60s TTL)
+    const cacheKey = `${searchMode}:${q.toLowerCase()}`;
+    const cached = typeaheadCacheRef.current.get(cacheKey);
+    if (cached && Date.now() - cached.ts < 60_000) {
+      setTypeahead(cached.data);
+      return;
+    }
 
     const t = setTimeout(async () => {
+      const lookupStartedAt = (typeof performance !== "undefined" ? performance.now() : Date.now());
       try {
-        const [tr, ar] = await Promise.all([
-          api.spotifySearch(q, "track", 4).catch(() => null),
-          api.spotifySearch(q, "artist", 3).catch(() => null),
+        const typeaheadMode = searchMode;
+        const needTracks = typeaheadMode !== "artists" && typeaheadMode !== "profiles" && typeaheadMode !== "playlists";
+        const needProfiles = typeaheadMode !== "tracks" && typeaheadMode !== "ask";
+        const needArtists = typeaheadMode === "artists" || typeaheadMode === "auto" || typeaheadMode === "discover" || typeaheadMode === "profiles";
+
+        const [tr, profiles, spotifyArtists] = await Promise.all([
+          needTracks ? api.spotifySearch(q, "track", 30).catch(() => null) : Promise.resolve(null),
+          needProfiles ? api.searchProfiles(q, false).catch(() => null) : Promise.resolve(null),
+          needArtists ? api.spotifySearch(q, "artist", 12).catch(() => null) : Promise.resolve(null),
         ]);
-        const sug: string[] = [];
-        ((tr?.tracks?.items || []) as any[]).forEach((t: any) => {
-          const a = t?.artists?.[0]?.name || "";
-          if (t?.name) sug.push(a ? `${t.name} by ${a}` : t.name);
-        });
-        ((ar?.artists?.items || []) as any[]).forEach((a: any) => {
-          if (a?.name) sug.push(a.name);
-        });
-        const out: string[] = [];
+
+        const tracks = ((tr?.tracks?.items || []) as any[]).map((t: any, i: number) => {
+          const artist = t?.artists?.[0]?.name || "";
+          const label = t?.name ? `${t.name}${artist ? ` — ${artist}` : ""}` : "";
+          const closeness = scoreText(t?.name || "") + Math.max(0, 25 - i);
+          return {
+            kind: "track" as const,
+            label,
+            sub: artist,
+            image: t?.album?.images?.[0]?.url,
+            query: artist ? `analyze ${t?.name} by ${artist}` : String(t?.name || ""),
+            score: closeness,
+            trackId: t?.id,
+            trackTitle: t?.name,
+            trackArtist: artist,
+            previewUrl: t?.preview_url,
+          };
+        }).filter((x: any) => x.label);
+
+        const pfRaw = (Array.isArray(profiles) ? profiles : (profiles?.results || profiles?.items || [])) as any[];
+        const appProfiles = pfRaw.map((p: any, i: number) => {
+          const name = p?.display_name || p?.username || p?.name || "";
+          const closeness = scoreText(name) + Math.max(0, 24 - i);
+          return {
+            kind: "profile" as const,
+            label: name,
+            sub: p?.is_artist ? "Artist profile" : "Profile",
+            image: p?.profile_picture_url || p?.image || p?.avatar,
+            query: name ? `profile ${name}` : q,
+            score: closeness,
+            profileId: p?.id ? String(p.id) : undefined,
+          };
+        }).filter((x: any) => x.label);
+
+        const spArtists = ((spotifyArtists?.artists?.items || []) as any[]).map((a: any, i: number) => {
+          const name = a?.name || "";
+          const closeness = scoreText(name) + Math.max(0, 22 - i);
+          return {
+            kind: "profile" as const,
+            label: name,
+            sub: "Artist profile",
+            image: a?.images?.[0]?.url,
+            query: name ? `artist profile ${name}` : q,
+            score: closeness,
+            profileId: a?.id ? String(a.id) : undefined,
+          };
+        }).filter((x: any) => x.label);
+
+        const localArtistProfiles = (dailyArtists || []).map((a: any, i: number) => {
+          const name = a?.name || "";
+          const closeness = scoreText(name) + Math.max(0, 12 - i);
+          return {
+            kind: "profile" as const,
+            label: name,
+            sub: "Artist profile",
+            image: a?.image,
+            query: name ? `artist profile ${name}` : q,
+            score: closeness,
+          };
+        }).filter((x: any) => x.label && x.score > 0);
+
+        const profileItems = (searchMode === "tracks" || searchMode === "ask")
+          ? []
+          : [...appProfiles, ...spArtists, ...localArtistProfiles];
+
+        const out: TypeaheadItem[] = [];
         const seen = new Set<string>();
-        for (const x of sug) { const k = x.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(x); } }
-        setTypeahead(out.slice(0, 7));
+        const pushUnique = (item?: TypeaheadItem | null) => {
+          if (!item) return;
+          const key = `${item.kind}:${item.label.toLowerCase()}`;
+          if (seen.has(key)) return;
+          seen.add(key);
+          out.push(item);
+        };
+
+        // Typeahead ranking policy:
+        // - Default: strongly prefer tracks first (Spotify-like song-first search feel)
+        // - Only promote profiles early when query explicitly looks artist/profile-oriented
+        const sortedTracks = [...tracks].sort((a, b) => b.score - a.score);
+        const sortedProfiles = [...profileItems].sort((a, b) => b.score - a.score);
+
+        const queryLooksArtistFocused = /\b(artist|artists|profile|who is|who's|similar artist|sounds like)\b/i.test(q);
+
+        const artistFirstMode = searchMode === "artists" || searchMode === "profiles";
+
+        if (artistFirstMode) {
+          sortedProfiles.slice(0, 10).forEach(pushUnique);
+          sortedTracks.slice(0, 4).forEach(pushUnique);
+        } else {
+          // Always front-load more tracks first
+          const firstTrackBlock = sortedTracks.slice(0, 10);
+          firstTrackBlock.forEach(pushUnique);
+
+          // Only insert profile cards early if query is artist-focused OR we found very few tracks
+          if (queryLooksArtistFocused || firstTrackBlock.length < 3) {
+            pushUnique(sortedProfiles[0] || null);
+            pushUnique(sortedProfiles[1] || null);
+          }
+        }
+
+        const remaining = [
+          ...sortedTracks.slice(artistFirstMode ? 4 : 10),
+          ...sortedProfiles.slice(artistFirstMode ? 10 : 0),
+          ...localText,
+        ].sort((a, b) => b.score - a.score);
+        remaining.forEach(pushUnique);
+
+        const finalItems = out.slice(0, 20);
+        setTypeahead(finalItems);
+        typeaheadCacheRef.current.set(cacheKey, { ts: Date.now(), data: finalItems });
+        if (typeof window !== "undefined") {
+          const dur = (typeof performance !== "undefined" ? performance.now() : Date.now()) - lookupStartedAt;
+          if (dur > 180) console.debug(`[typeahead] "${q}" ${Math.round(dur)}ms`);
+        }
       } catch {
-        setTypeahead([]);
+        setTypeahead(localText.slice(0, 5));
       }
-    }, 90);
+    }, 250);
+
     return () => clearTimeout(t);
-  }, [query, focused]);
+  }, [query, focused, searchHistory, dailyArtists, activeSuggestions, searchMode]);
 
   useEffect(() => {
     if (!api.getToken()) { router.push("/login?redirect=/search"); return; }
-    const q = searchParams.get("q");
-    if (q) {
-      runSearch(q);
+
+    const analyzeTitle = searchParams.get("analyzeTitle");
+    const analyzeArtist = searchParams.get("analyzeArtist");
+    const analyzeId = searchParams.get("analyzeId");
+
+    if (analyzeTitle) {
+      openTrackAnalysis({ id: analyzeId || undefined, title: analyzeTitle, artist: analyzeArtist || "" });
+      return;
     }
+
+    // Open album directly from URL params (e.g. from mini player title click)
+    const albumIdParam = searchParams.get("albumId");
+    const albumNameParam = searchParams.get("albumName");
+    const albumArtistParam = searchParams.get("albumArtist");
+    if (albumIdParam || albumNameParam) {
+      openAlbumTracks(albumNameParam || "", albumArtistParam || "", albumIdParam || undefined);
+      return;
+    }
+
+    const q = searchParams.get("q");
+    if (q) runSearch(q);
   }, []);
 
   useEffect(() => {
@@ -1088,6 +1453,7 @@ function SearchPageInner() {
       // Load new features in parallel
       loadMoodRecs();
       loadCrossTrending();
+      loadBreakouts();
       // Fetch YouTube trending independently so errors in main flow don't block it
       api.youtubeTrendingMusic("US", 25).then((ytTrending: any) => {
         const rawItems = ytTrending?.items || [];
@@ -1108,64 +1474,45 @@ function SearchPageInner() {
           api.topArtists("medium_term", 20).catch(() => ({ items: [] })),
         ]);
         setDiscoverySignals(data);
-        // Shuffle and pick 12 for variety on each load
-        const allTracks = topTracksData?.tracks || [];
-        const shuffled = [...allTracks].sort(() => Math.random() - 0.5);
-        setDailyRecs(shuffled.slice(0, 12));
 
-        // Extract unique albums from tracks
-        const albumMap = new Map<string, any>();
-        allTracks.forEach((t: any) => {
-          const key = t.album || t.title;
-          if (key && !albumMap.has(key)) {
-            albumMap.set(key, { name: key, artist: t.artist, artwork: t.artwork, spotify_id: t.spotify_id });
-          }
-        });
-        setDailyAlbums([...albumMap.values()].sort(() => Math.random() - 0.5).slice(0, 12));
+        // --- Personalized recommendations from backend (taste-aware) ---
+        const [forYouData, albumsData, exploreArtistsData, genreAdjacentData] = await Promise.all([
+          api.get("/discover/for-you").catch(() => ({ tracks: [] })),
+          api.get("/discover/albums").catch(() => ({ albums: [] })),
+          api.get("/discover/explore-artists").catch(() => ({ artists: [] })),
+          api.get("/discover/genre-adjacent").catch(() => ({ tracks: [] })),
+        ]);
 
-        // Set artists from top artists
-        const artists = topArtistsData?.items || topArtistsData?.artists || [];
-        const shuffledArtists = [...artists].sort(() => Math.random() - 0.5);
-        setDailyArtists(shuffledArtists.slice(0, 12));
+        // For You: fresh tracks (rotates every 24h)
+        const forYouTracks = (forYouData?.tracks || []).map((t: any) => ({
+          name: t.title, title: t.title, artist: t.artist,
+          artwork: t.artwork, spotify_id: t.spotify_id,
+          preview_url: t.preview_url, album: t.album, popularity: t.popularity,
+        }));
+        setDailyRecs(forYouTracks.slice(0, 12));
 
-        // Try Something New: pull tracks from genres outside user taste
-        const userGenres = new Set<string>();
-        artists.forEach((a: any) => (a.genres || []).forEach((g: string) => userGenres.add(String(g).toLowerCase())));
-        const genrePool = ["jazz", "classical", "ambient", "afrobeat", "k-pop", "house", "techno", "folk", "metal", "latin", "indie", "blues", "drum and bass", "bossa nova", "reggae", "phonk", "synthwave", "garage", "disco", "orchestral", "lofi", "hyperpop", "funk", "world"];
-        const uncommon = genrePool.filter(g => !Array.from(userGenres).some(ug => ug.includes(g) || g.includes(ug))).slice(0, 8);
-        const exploreSearches = await Promise.all(
-          uncommon.map((g) => api.spotifySearch(`genre:${g}`, "track", 20).catch(() => null))
-        );
-        const exploreTracksRaw: any[] = [];
-        exploreSearches.forEach((res: any, idx: number) => {
-          const items = (res?.tracks?.items || res?.items || []).slice(0, 12);
-          items.forEach((t: any) => exploreTracksRaw.push({
-            id: t.id,
-            title: t.name || t.title,
-            artist: (t.artists || []).map((a: any) => a.name).join(", ") || t.artist,
-            artwork: t.album?.images?.[0]?.url || t.artwork || t.artwork_url || t.image,
-            preview_url: t.preview_url,
-            genre_hint: uncommon[idx] || "new",
-          }));
-        });
-        const seenTrack = new Set<string>();
-        const seenArtist = new Set<string>();
-        const perGenre: Record<string, number> = {};
-        const exploreTracks = exploreTracksRaw.filter((t) => {
-          const title = String(t.title || "").toLowerCase();
-          const artist = String((t.artist || "").split(",")[0]).trim().toLowerCase();
-          const k = `${title}::${artist}`;
-          const g = String(t.genre_hint || "new").toLowerCase();
-          if (!t.artwork || String(t.artwork).length < 10) return false;
-          if (seenTrack.has(k)) return false;
-          if (seenArtist.has(artist)) return false; // keep variety across artists
-          if ((perGenre[g] || 0) >= 3) return false; // max 3 per genre
-          seenTrack.add(k);
-          seenArtist.add(artist);
-          perGenre[g] = (perGenre[g] || 0) + 1;
-          return true;
-        }).slice(0, 24);
-        setTrySomethingNew(exploreTracks);
+        // Albums: GPT-curated album recs (rotates every 16h)
+        const albums = (albumsData?.albums || []).map((a: any) => ({
+          name: a.name, artist: a.artist, artwork: a.artwork,
+          spotify_id: a.spotify_id, release_date: a.release_date,
+          total_tracks: a.total_tracks,
+        }));
+        setDailyAlbums(albums.slice(0, 12));
+
+        // Explore Artists: GPT-discovered artists (rotates every 8h)
+        const exploreArtists = (exploreArtistsData?.artists || []).map((a: any) => ({
+          name: a.name, id: a.spotify_id, genres: a.genres,
+          image: a.image, popularity: a.popularity,
+          followers: { total: a.followers }, discovered_via: a.discovered_via,
+        }));
+        setDailyArtists(exploreArtists.slice(0, 12));
+
+        // Genre-Adjacent: tracks from nearby genres (rotates every 12h)
+        const adjacentTracks = (genreAdjacentData?.tracks || []).map((t: any) => ({
+          id: t.spotify_id, title: t.title, artist: t.artist,
+          artwork: t.artwork, genre_hint: t.genre_hint, popularity: t.popularity,
+        }));
+        setTrySomethingNew(adjacentTracks.slice(0, 24));
 
         // YouTube trending is fetched independently above
 
@@ -1174,10 +1521,10 @@ function SearchPageInner() {
           localStorage.setItem("search_home_cache_v2", JSON.stringify({
             ts: Date.now(),
             discoverySignals: data,
-            dailyRecs: shuffled.slice(0, 12),
-            dailyAlbums: [...albumMap.values()].sort(() => Math.random() - 0.5).slice(0, 12),
-            dailyArtists: shuffledArtists.slice(0, 12),
-            trySomethingNew: exploreTracks,
+            dailyRecs: forYouTracks.slice(0, 12),
+            dailyAlbums: albums.slice(0, 12),
+            dailyArtists: exploreArtists.slice(0, 12),
+            trySomethingNew: adjacentTracks.slice(0, 24),
             youtubePreviews: [],
           }));
         } catch {}
@@ -1197,13 +1544,13 @@ function SearchPageInner() {
     const interval = setInterval(() => {
       setChipFade(false);
       setTimeout(() => {
-        setActiveSuggestions(prev => pickRandomSuggestions(SUGGESTION_POOL, 6, prev));
+        setActiveSuggestions(prev => pickRandomSuggestions(suggestionPool, 6, prev));
         setSuggestionIndex(i => i + 1);
         setChipFade(true);
       }, 300);
     }, 7000);
     return () => clearInterval(interval);
-  }, []);
+  }, [suggestionPool]);
 
 
   // Theme toggle
@@ -1288,21 +1635,104 @@ function SearchPageInner() {
   }, [results?.query_artist, results?.track?.artist]);
 
 
-  // Keyboard shortcuts: / to focus, Esc to clear
+  // Listen for nav-reset event (triggered when clicking Search while already on /search)
+  useEffect(() => {
+    const handleNavReset = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail?.href === "/search") {
+        setQuery("");
+        setResults(null);
+        setArtistProfile(null);
+        setSearchMode("auto");
+      }
+    };
+    window.addEventListener("nav-reset", handleNavReset);
+    return () => window.removeEventListener("nav-reset", handleNavReset);
+  }, []);
+
+  // Keyboard shortcuts: Ctrl+K or / to focus, Esc to clear, arrow keys in typeahead
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === "/" && document.activeElement !== inputRef.current) {
+      // Ctrl+K or Cmd+K — focus search from anywhere
+      if ((e.ctrlKey || e.metaKey) && e.key === "k") {
+        e.preventDefault();
+        inputRef.current?.focus();
+        return;
+      }
+      // / to focus (only if not typing in an input/textarea)
+      if (e.key === "/" && document.activeElement !== inputRef.current &&
+          !["INPUT", "TEXTAREA", "SELECT"].includes((document.activeElement as HTMLElement)?.tagName || "")) {
         e.preventDefault();
         inputRef.current?.focus();
       }
       if (e.key === "Escape" && document.activeElement === inputRef.current) {
-        setQuery("");
-        inputRef.current?.blur();
+        if (showTypeahead) {
+          setShowTypeahead(false);
+          setTypeaheadIndex(-1);
+        } else {
+          setQuery("");
+          inputRef.current?.blur();
+        }
+      }
+      // Arrow keys in typeahead dropdown
+      if (showTypeahead && typeahead.length > 0 && document.activeElement === inputRef.current) {
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          setTypeaheadIndex(prev => prev < typeahead.length - 1 ? prev + 1 : 0);
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          setTypeaheadIndex(prev => prev > 0 ? prev - 1 : typeahead.length - 1);
+        } else if (e.key === "Enter" && state.typeaheadIndex >= 0) {
+          e.preventDefault();
+          const selected = typeahead[state.typeaheadIndex];
+          if (selected) {
+            setShowTypeahead(false);
+            setTypeaheadIndex(-1);
+            if (selected.kind === "track") {
+              openTrackAnalysis({ id: selected.trackId, title: selected.trackTitle || selected.label, artist: selected.trackArtist || "", artwork: selected.image });
+            } else if (selected.kind === "profile") {
+              openArtistProfile(selected.profileId || "", selected.label);
+            } else {
+              runSearch(selected.query || selected.label || "");
+            }
+          }
+        }
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, []);
+  }, [showTypeahead, typeahead, state.typeaheadIndex]);
+
+  // Error resilience — listen for auth/API errors and surface them
+  useEffect(() => {
+    const handleAppError = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      const msg = detail?.message || "Something went wrong";
+      // Show error in search UI instead of failing silently
+      if (msg.includes("Session expired")) {
+        setSearchError("Session expired — redirecting to login...");
+        setTimeout(() => { router.push("/login?redirect=/search"); }, 2000);
+      } else if (msg.includes("authorization expired") || msg.includes("Reconnect")) {
+        // Don't show as a full error — just log it
+        console.warn("[search] provider auth:", msg);
+      } else {
+        // Only show errors that are actually relevant to the user's search
+        // Ignore generic/background API failures
+        const ignorable = ["Request failed", "Not Found", "Not authenticated", "Unauthorized", "Failed to fetch", "network", "abort"];
+        if (ignorable.some(s => msg.toLowerCase().includes(s.toLowerCase()))) {
+          console.warn("[search] suppressed background error:", msg);
+          return;
+        }
+        setSearchError(msg);
+      }
+      // Auto-clear non-critical errors after 8s
+      if (!msg.includes("expired")) {
+        setTimeout(() => setSearchError(prev => prev === msg ? null : prev), 8000);
+      }
+    };
+    window.addEventListener("app:error", handleAppError);
+    return () => window.removeEventListener("app:error", handleAppError);
+  }, [router]);
 
   // Pin/unpin queries
   const togglePin = (q: string) => {
@@ -1336,6 +1766,11 @@ function SearchPageInner() {
     try {
       const data: any = await api.artistProfile(artistId);
       setArtistProfile(data);
+      // Cache artist image for recent searches
+      const artistImg = data?.artist?.images?.[0]?.url;
+      if (artistName && artistImg) {
+        _saveSearchMeta(`artist profile ${artistName}`, { type: "profile", image: artistImg });
+      }
     } catch {}
     setArtistProfileLoading(false);
   };
@@ -1343,7 +1778,9 @@ function SearchPageInner() {
   useEffect(() => {
     (window as any).__openArtistProfile = openArtistProfile;
     (window as any).__openAlbumTracks = openAlbumTracks;
-    return () => { try { delete (window as any).__openArtistProfile; delete (window as any).__openAlbumTracks; } catch {} };
+    (window as any).__openPlaylistPickerForTrack = openPlaylistPickerForTrack;
+    (window as any).__openTrackAnalysis = openTrackAnalysis;
+    return () => { try { delete (window as any).__openArtistProfile; delete (window as any).__openAlbumTracks; delete (window as any).__openPlaylistPickerForTrack; delete (window as any).__openTrackAnalysis; } catch {} };
   }, [openArtistProfile]);
 
   const stopHoverPreview = () => {
@@ -1398,7 +1835,9 @@ function SearchPageInner() {
         if (first?.video_id) {
           if (audioRef.current) { audioRef.current.pause(); setIsPlaying(false); }
           setYoutubeNowPlaying(first);
-          playInMiniPlayer(first.video_id, title, artist, artwork || first.thumbnail);
+          const albumName = typeof track.album === "string" ? track.album : track.album?.name || "";
+          const albumId = typeof track.album === "object" ? track.album?.id : undefined;
+          playInMiniPlayer(first.video_id, title, artist, artwork || first.thumbnail, albumName, track.spotify_id || track.id, albumId);
           setPlayingPreview(id);
           setIsPlaying(true);
           return;
@@ -1493,14 +1932,40 @@ function SearchPageInner() {
     }
   };
 
-  // Save track to Spotify
-  const handleSaveTrack = async (trackId: string) => {
+  // Save track to Spotify + local likes
+  const handleSaveTrack = async (trackId: string, trackMeta?: { name?: string; artist?: string; artwork?: string }) => {
     setSavingTrack(trackId);
     try {
       await api.saveTrackToSpotify(trackId);
       setSavedTracks(prev => new Set(prev).add(trackId));
-    } catch (e) { console.error(e); }
+    } catch (e) { /* Spotify save may fail if not connected — local like still works */ }
+    // Also add to local likes (Pulse Crate)
+    if (trackMeta?.name) {
+      const payload = { id: trackId, spotify_id: trackId, title: trackMeta.name, name: trackMeta.name, artist: trackMeta.artist || "", artwork: trackMeta.artwork || "" };
+      if (!isLikedTrack(payload)) toggleLikeTrack(payload);
+    }
     setSavingTrack(null);
+  };
+
+  // Open playlist picker for a single track
+  const openPlaylistPickerForTrack = async (track: { id?: string; name?: string; artist?: string; artwork?: string; uri?: string }) => {
+    const normalized = {
+      spotify_id: track.id || "",
+      title: track.name || "",
+      artist: track.artist || "",
+      artwork: track.artwork || "",
+      uri: track.uri || (track.id ? `spotify:track:${track.id}` : ""),
+      _selected: true,
+    };
+    setSaveTracks([normalized]);
+    setSavePlaylistMode("existing");
+    setSavePlaylistName("");
+    setSavePlaylistId(null);
+    try {
+      const pls = await api.localPlaylists().catch(() => []);
+      setVaultPlaylists(Array.isArray(pls) ? pls : []);
+    } catch {}
+    setSaveToPlaylistOpen(true);
   };
 
   // Create playlist from results
@@ -1569,14 +2034,68 @@ function SearchPageInner() {
     return "none";
   };
 
-  const fetchPlaylistTracks = async (plId: string) => {
-    if (expandedPlaylistId === plId) { setExpandedPlaylistId(null); setExpandedPlaylistTracks([]); return; }
-    setExpandedPlaylistId(plId);
+  const fetchPlaylistTracks = async (plId: string | number) => {
+    if (expandedPlaylistId === String(plId)) { setExpandedPlaylistId(null); setExpandedPlaylistTracks([]); return; }
+    setExpandedPlaylistId(String(plId));
     setExpandedPlaylistTracks([]);
     try {
-      const res: any = await api.playlistTracks(plId);
-      setExpandedPlaylistTracks(Array.isArray(res) ? res : (res?.items || res?.tracks || []));
+      const res: any = await api.localPlaylistDetail(String(plId));
+      const items = res?.items || res?.tracks || [];
+      // Normalize local playlist items to match the { track: { ... } } format
+      const normalized = items.map((item: any) => ({
+        track: {
+          id: item.provider_id || item.track_id || item.id,
+          name: item.title || item.name,
+          artists: [{ name: item.artist || "" }],
+          album: { images: item.artwork_url ? [{ url: item.artwork_url }] : [] },
+          duration_ms: item.duration_ms,
+        },
+        _localItemId: item.id, // for deletion
+      }));
+      setExpandedPlaylistTracks(normalized);
     } catch { setExpandedPlaylistTracks([]); }
+  };
+
+  const getTrackKey = (t: any) => String(t?.id || t?.spotify_id || t?.track?.id || `${t?.title || t?.name || ""}::${t?.artist || t?.track?.artists?.[0]?.name || ""}`);
+  const getAlbumKey = (a: any) => String(a?.spotify_id || a?.id || `${a?.name || ""}::${a?.artist || ""}`);
+  const isLikedTrack = (t: any) => likedTracks.some((x: any) => getTrackKey(x) === getTrackKey(t));
+  const isLikedAlbum = (a: any) => likedAlbums.some((x: any) => getAlbumKey(x) === getAlbumKey(a));
+  const emitLikesUpdated = () => { try { window.dispatchEvent(new CustomEvent("vault-likes-updated")); } catch {} };
+  const toggleLikeTrack = (t: any) => {
+    const payload = {
+      id: t?.id || t?.spotify_id || t?.track?.id,
+      spotify_id: t?.spotify_id || t?.id || t?.track?.id,
+      title: t?.title || t?.name || t?.track?.name || "Unknown",
+      name: t?.name || t?.title || t?.track?.name || "Unknown",
+      artist: t?.artist || t?.track?.artists?.[0]?.name || "",
+      artwork: t?.artwork || t?.image || t?.track?.album?.images?.[0]?.url || t?.artwork_url || "",
+    };
+    const key = getTrackKey(payload);
+    setLikedTracks((prev) => {
+      const exists = prev.some((x: any) => getTrackKey(x) === key);
+      const next = exists ? prev.filter((x: any) => getTrackKey(x) !== key) : [payload, ...prev];
+      try { localStorage.setItem("vault_pulse_likes_v1", JSON.stringify(next.slice(0, 500))); } catch {}
+      emitLikesUpdated();
+      return next;
+    });
+  };
+
+  const toggleLikeAlbum = (a: any) => {
+    const payload = {
+      id: a?.id || a?.spotify_id,
+      spotify_id: a?.spotify_id || a?.id,
+      name: a?.name || a?.title || "Unknown album",
+      artist: a?.artist || "",
+      artwork: a?.artwork || a?.image || "",
+    };
+    const key = getAlbumKey(payload);
+    setLikedAlbums((prev) => {
+      const exists = prev.some((x: any) => getAlbumKey(x) === key);
+      const next = exists ? prev.filter((x: any) => getAlbumKey(x) !== key) : [payload, ...prev];
+      try { localStorage.setItem("vault_album_likes_v1", JSON.stringify(next.slice(0, 300))); } catch {}
+      emitLikesUpdated();
+      return next;
+    });
   };
 
   const loadVaultPlaylists = async () => {
@@ -1585,6 +2104,37 @@ function SearchPageInner() {
       setVaultPlaylists(Array.isArray(pls) ? pls : (pls?.playlists || []));
     } catch {}
   };
+
+  // Listen for playlist changes from MiniPlayer StashPanel or other sources
+  useEffect(() => {
+    const handlePlaylistUpdated = async (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      await loadVaultPlaylists();
+      // If the updated playlist is currently expanded, refresh its tracks too
+      const plId = detail?.playlistId;
+      if (plId && expandedPlaylistId === String(plId)) {
+        try {
+          const res: any = await api.localPlaylistDetail(String(plId)).catch(() => null);
+          if (res) {
+            const items = res?.items || res?.tracks || [];
+            const normalized = items.map((item: any) => ({
+              track: {
+                id: item.provider_id || item.track_id || item.id,
+                name: item.title || item.name,
+                artists: [{ name: item.artist || "" }],
+                album: { images: item.artwork_url ? [{ url: item.artwork_url }] : [] },
+                duration_ms: item.duration_ms,
+              },
+              _localItemId: item.id,
+            }));
+            setExpandedPlaylistTracks(normalized);
+          }
+        } catch {}
+      }
+    };
+    window.addEventListener("playlist-updated", handlePlaylistUpdated);
+    return () => window.removeEventListener("playlist-updated", handlePlaylistUpdated);
+  }, [expandedPlaylistId]);
 
   const createVaultPlaylist = async () => {
     if (!newPlaylistName.trim()) return;
@@ -1617,7 +2167,46 @@ function SearchPageInner() {
     }
   };
 
-  useEffect(() => { setActiveSuggestions(pickRandomSuggestions(SUGGESTION_POOL, 6)); }, []);
+  // Load GPT-generated quick actions (50 per call, accumulates to 300 in localStorage)
+  useEffect(() => {
+    const POOL_KEY = "quick_actions_pool";
+    const POOL_TS_KEY = "quick_actions_ts";
+    const MAX_POOL = 300;
+    const REFRESH_MS = 6 * 60 * 60 * 1000; // 6 hours
+
+    // Load existing pool from localStorage
+    let existingPool: string[] = [];
+    try { existingPool = JSON.parse(localStorage.getItem(POOL_KEY) || "[]"); } catch {}
+    const lastFetch = parseInt(localStorage.getItem(POOL_TS_KEY) || "0", 10);
+    const needsRefresh = Date.now() - lastFetch > REFRESH_MS || existingPool.length < 12;
+
+    if (existingPool.length >= 6 && !needsRefresh) {
+      // Use cached pool
+      setSuggestionPool(existingPool);
+      setActiveSuggestions(pickRandomSuggestions(existingPool, 6));
+    }
+
+    if (needsRefresh) {
+      api.get("/discover/quick-actions").then((data: any) => {
+        const fresh = data?.actions || [];
+        if (fresh.length) {
+          // Merge with existing, dedup, cap at MAX_POOL
+          const merged = [...new Set([...fresh, ...existingPool])].slice(0, MAX_POOL);
+          setSuggestionPool(merged);
+          setActiveSuggestions(pickRandomSuggestions(merged, 6));
+          try {
+            localStorage.setItem(POOL_KEY, JSON.stringify(merged));
+            localStorage.setItem(POOL_TS_KEY, String(Date.now()));
+          } catch {}
+        }
+      }).catch(() => {
+        if (existingPool.length >= 6) {
+          setSuggestionPool(existingPool);
+          setActiveSuggestions(pickRandomSuggestions(existingPool, 6));
+        }
+      });
+    }
+  }, []);
   
   // Fetch Taste DNA on mount
   useEffect(() => {
@@ -1736,7 +2325,29 @@ function SearchPageInner() {
     })();
   }, []);
 
-  useEffect(() => { loadVaultPlaylists(); try { const raw = localStorage.getItem("vault_playlist_pins_v1"); if (raw) setPlaylistPins(JSON.parse(raw)); } catch {} }, []);
+  useEffect(() => {
+    loadVaultPlaylists();
+    const reloadLikes = () => {
+      try {
+        const raw = localStorage.getItem("vault_playlist_pins_v1");
+        if (raw) setPlaylistPins(JSON.parse(raw));
+        const likesRaw = localStorage.getItem("vault_pulse_likes_v1");
+        setLikedTracks(likesRaw ? JSON.parse(likesRaw) : []);
+        const albumLikesRaw = localStorage.getItem("vault_album_likes_v1");
+        setLikedAlbums(albumLikesRaw ? JSON.parse(albumLikesRaw) : []);
+      } catch {}
+    };
+    reloadLikes();
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === "vault_pulse_likes_v1" || e.key === "vault_album_likes_v1") reloadLikes();
+    };
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("vault-likes-updated", reloadLikes as any);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("vault-likes-updated", reloadLikes as any);
+    };
+  }, []);
 
   
   const handleDjMode = async () => {
@@ -1763,21 +2374,32 @@ function SearchPageInner() {
     setDjBuilding(false);
   };
 
-  const openAlbumTracks = async (albumName: string, artist?: string) => {
+  const openAlbumTracks = async (albumName: string, artist?: string, albumId?: string) => {
     // Save current query for back navigation
     if (query.trim()) setAlbumHistory(prev => [...prev, query]);
+    // Close artist profile so album view is visible
+    setArtistProfile(null);
     try {
       setLoading(true);
       setSearchError(null);
-      const q = artist ? `${albumName} ${artist}` : albumName;
-      const sr: any = await api.spotifySearch(q, "album", 5);
-      const albums = sr?.albums?.items || [];
-      if (!albums.length) {
+      setAlbumAnalysis(null);
+      let pickedAlbumId = albumId;
+      if (!pickedAlbumId) {
+        const q = artist ? `${albumName} ${artist}` : albumName;
+        const sr: any = await api.spotifySearch(q, "album", 5);
+        const albums = sr?.albums?.items || [];
+        if (!albums.length) {
+          setSearchError(`Could not find album: ${albumName}`);
+          return;
+        }
+        const exact = albums.find((a: any) => (a.name || "").toLowerCase() === (albumName || "").toLowerCase()) || albums[0];
+        pickedAlbumId = exact.id;
+      }
+      if (!pickedAlbumId) {
         setSearchError(`Could not find album: ${albumName}`);
         return;
       }
-      const exact = albums.find((a: any) => (a.name || "").toLowerCase() === (albumName || "").toLowerCase()) || albums[0];
-      const data: any = await api.albumTracks(exact.id);
+      const data: any = await api.albumTracks(pickedAlbumId);
       const tracks = data?.tracks || [];
       setSpotifyResults(tracks);
       setResults({
@@ -1788,10 +2410,40 @@ function SearchPageInner() {
         album: data?.album,
       });
       setQuery(`album: ${data?.album?.name || albumName}`);
+      // Scroll to top so album view is visible
+      try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch {}
     } catch (e: any) {
       setSearchError(e?.message || "Failed to load album tracks");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const analyzeOpenAlbum = async () => {
+    const album = results?.album;
+    if (!album) return;
+    const artist = album?.artists?.[0]?.name || "";
+    const albumName = album?.name || "";
+    setAlbumAnalysisLoading(true);
+    try {
+      const ask: any = await api.askMusic(`analyze album ${albumName} by ${artist}`);
+      const tracks = (spotifyResults || []).slice(0, 5);
+      const avgPopularity = tracks.length ? Math.round(tracks.reduce((a:number,t:any)=>a + Number(t?.popularity || 0), 0) / tracks.length) : null;
+      const totalMins = Math.floor((spotifyResults || []).reduce((a:number,t:any)=>a + Number(t?.duration_ms || 0), 0) / 60000);
+      setAlbumAnalysis({
+        answer: ask?.ai_response || ask?.answer || `Analyzed ${albumName}.`,
+        confidence: ask?.confidence || 88,
+        avgPopularity,
+        totalMins,
+        topTracks: tracks.map((t:any) => ({ name: t?.name, popularity: t?.popularity, artist: t?.artists?.map((x:any)=>x.name).join(', ') || artist })),
+      });
+    } catch (e: any) {
+      setAlbumAnalysis({
+        answer: `Couldn't run full AI album analysis right now for ${albumName}. You can still analyze any track below for deep breakdowns.`,
+        confidence: 52,
+      });
+    } finally {
+      setAlbumAnalysisLoading(false);
     }
   };
 
@@ -1986,6 +2638,180 @@ function SearchPageInner() {
     }
   };
 
+const normalizeSavableTrack = (t: any) => {
+    const spotify_id = t?.spotify_id || t?.id || t?.provider_id || "";
+    const title = t?.title || t?.name || "Unknown";
+    const artist = t?.artist || t?.artists?.map((a: any) => a?.name).filter(Boolean).join(", ") || "Unknown";
+    const artwork = t?.artwork || t?.image || t?.artwork_url || t?.album?.images?.[0]?.url;
+    return {
+      spotify_id,
+      title,
+      artist,
+      artwork,
+      album: typeof t?.album === "string" ? t.album : t?.album?.name,
+      preview_url: t?.preview_url || t?.previewUrl,
+      popularity: t?.popularity,
+      provider: spotify_id ? "spotify" : undefined,
+      provider_id: spotify_id || undefined,
+      artwork_url: artwork,
+      _selected: true,
+    };
+  };
+
+  const getCurrentSavableTracks = () => {
+    const buckets = [
+      ...(results?.results || []),
+      ...(results?.recommended_tracks || []),
+      ...(results?.top_tracks || []),
+      ...(spotifyResults || []),
+    ];
+    const seen = new Set<string>();
+    const out: any[] = [];
+    for (const t of buckets) {
+      const nt = normalizeSavableTrack(t);
+      const key = `${nt.spotify_id || ""}|${nt.title.toLowerCase()}|${nt.artist.toLowerCase()}`;
+      if (!seen.has(key)) { seen.add(key); out.push(nt); }
+    }
+    return out;
+  };
+
+  const openSaveToPlaylist = async () => {
+    const tracks = getCurrentSavableTracks();
+    if (!tracks.length) {
+      setSaveToast("No tracks available to save.");
+      setTimeout(() => setSaveToast(null), 2200);
+      return;
+    }
+    setSaveTracks(tracks);
+    setSavePlaylistName(`Saved ${new Date().toLocaleDateString()}`);
+    try {
+      const pls = await api.localPlaylists().catch(() => []);
+      setVaultPlaylists(Array.isArray(pls) ? pls : []);
+    } catch {}
+    setSaveToPlaylistOpen(true);
+  };
+
+  const submitSaveToPlaylist = async () => {
+    const selected = saveTracks.filter((t: any) => t._selected !== false);
+    if (!selected.length) {
+      setSaveToast("Select at least one track.");
+      setTimeout(() => setSaveToast(null), 2000);
+      return;
+    }
+    setSaveSubmitting(true);
+    try {
+      const payload: any = { source: "search", tracks: selected, create_if_missing: true };
+      if (savePlaylistMode === "create") payload.playlist_name = (savePlaylistName || "New Playlist").trim();
+      else payload.playlist_id = savePlaylistId;
+      const res: any = await api.saveFromResults(payload);
+      setSaveToPlaylistOpen(false);
+      setSaveToast(`Added ${res?.added ?? selected.length} tracks to ${res?.playlist?.name || "playlist"}`);
+      setTimeout(() => setSaveToast(null), 2800);
+      // Refresh sidebar playlists + expanded tracks
+      const addedToId = savePlaylistMode === "create" ? res?.playlist?.id : savePlaylistId;
+      try { window.dispatchEvent(new CustomEvent("playlist-updated", { detail: { playlistId: addedToId } })); } catch {}
+    } catch (e: any) {
+      setSaveToast(`Save failed: ${e?.message || "Unknown error"}`);
+      setTimeout(() => setSaveToast(null), 3000);
+    } finally {
+      setSaveSubmitting(false);
+    }
+  };
+
+  const openTrackAnalysis = async (track: any) => {
+    const title = track?.title || track?.name || "";
+    const artist = track?.artist || track?.artists?.[0]?.name || "";
+    const trackId = track?.id || track?.spotify_id || "";
+    if (!title) return;
+
+    const cacheKey = String(trackId || `${title}::${artist}`).toLowerCase();
+    const cached = analysisCacheRef.current.get(cacheKey);
+    if (cached) {
+      setSearchError(null);
+      setArtistProfile(null);
+      setResults({ ...cached, mode: searchMode || "auto" });
+      if (cached?.spotify_results?.length) setSpotifyResults(cached.spotify_results);
+      try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch {}
+      return;
+    }
+
+    const aq = normalizeQuery(`analyze ${title}${artist ? ` by ${artist}` : ""}`);
+    setLoading(true);
+    setSearchError(null);
+    setArtistProfile(null);
+    setSpotifyResults([]); // prevent stale list bleed from prior search/album views
+    // Update URL for deep-linking
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("q");
+      url.searchParams.set("analyzeTitle", title);
+      if (artist) url.searchParams.set("analyzeArtist", artist);
+      if (trackId) url.searchParams.set("analyzeId", trackId);
+      window.history.replaceState({}, "", url.toString());
+    } catch {}
+
+    // Instant skeleton so UI responds immediately
+    setResults({
+      intent: "analysis_loading",
+      analysis_loading: true,
+      mode: searchMode || "auto",
+      track: {
+        id: trackId,
+        title,
+        artist,
+        artwork_url: track?.artwork || track?.image || track?.album?.images?.[0]?.url,
+        preview_url: track?.preview_url,
+      },
+      answer: `Analyzing ${title}${artist ? ` by ${artist}` : ""}...`,
+      confidence: 0,
+    });
+
+    try {
+      const askResult: any = await Promise.race([
+        api.askMusic(aq),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("Analysis timed out")), 12000)),
+      ]);
+
+      try {
+        if (askResult?.track && !askResult?.track?.preview_url) {
+          const t = askResult.track;
+          const dz: any = await api.deezerSearch(`${t.title || t.name || ""} ${t.artist || ""}`, "track", 1).catch(() => null);
+          const dzTrack = dz?.data?.[0];
+          if (dzTrack?.preview) {
+            askResult.track.preview_url = dzTrack.preview;
+            askResult.track.preview_provider = "deezer";
+          }
+        }
+      } catch {}
+
+      const finalResult = { ...askResult, mode: searchMode || "auto" };
+      setResults(finalResult);
+      if (askResult?.spotify_results?.length) {
+        const seen = new Set<string>();
+        const deduped = (askResult.spotify_results || []).filter((t: any) => {
+          const key = `${(t?.name || "").toLowerCase()}::${(t?.artists?.[0]?.name || "").toLowerCase()}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        setSpotifyResults(deduped);
+        finalResult.spotify_results = deduped;
+      }
+      analysisCacheRef.current.set(cacheKey, finalResult);
+      try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch {}
+    } catch (err: any) {
+      setResults((prev: any) => ({
+        ...(prev || {}),
+        analysis_loading: false,
+        answer: `Analysis is taking longer than expected for ${title}. Try again in a moment.`,
+        confidence: 35,
+      }));
+      setSearchError(err?.message || "Analysis failed");
+    } finally {
+      setLoading(false);
+    }
+  };
+
 const runSearch = async (q: string) => {
     q = normalizeQuery(q);
     if (!q.trim()) return;
@@ -2026,7 +2852,22 @@ const runSearch = async (q: string) => {
     setSpotifyResults([]);
     setSimilarCarouselIndex(0);
     setSearchError(null);
-    setSearchHistory(prev => [q, ...prev.filter(h => h !== q)].slice(0, 8));
+    setSearchHistory(prev => {
+      const next = [q, ...prev.filter(h => h !== q)].slice(0, 20);
+      try { localStorage.setItem("searchHistory", JSON.stringify(next)); } catch {}
+      return next;
+    });
+    // Save search metadata for recent searches display (image, type)
+    _saveSearchMeta(q, {});
+    // Update URL for shareability
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set("q", q);
+      url.searchParams.delete("analyzeTitle");
+      url.searchParams.delete("analyzeArtist");
+      url.searchParams.delete("analyzeId");
+      window.history.replaceState({}, "", url.toString());
+    } catch {}
     setShowTypeahead(false);
     const qq = q.trim();
     if (/\?$/.test(qq) || /\b(what|why|how|who|when|where)\b/i.test(qq)) {
@@ -2078,7 +2919,7 @@ const runSearch = async (q: string) => {
         setProfileResults(p?.results || []);
         setPlaylistResults([]);
         setSpotifyResults([]);
-        setResults({ intent: "profiles", results: p?.results || [] });
+        setResults({ intent: "profiles", mode: "profiles", results: p?.results || [] });
         return;
       }
 
@@ -2087,7 +2928,7 @@ const runSearch = async (q: string) => {
         setPlaylistResults(pl?.results || []);
         setProfileResults([]);
         setSpotifyResults([]);
-        setResults({ intent: "playlists", results: pl?.results || [] });
+        setResults({ intent: "playlists", mode: "playlists", results: pl?.results || [] });
         return;
       }
 
@@ -2104,7 +2945,7 @@ const runSearch = async (q: string) => {
           }
         }
       } catch {}
-      setResults(askResult);
+      setResults({ ...askResult, mode: searchMode || "auto" });
 
       const intent = (askResult?.intent || "").toLowerCase();
       if (intent === "similar_artists" || artistLikeQuestion) {
@@ -2245,17 +3086,93 @@ const runSearch = async (q: string) => {
         askResult?.spotify_results?.length
       );
 
-      const forceTrackSearch = searchMode === "tracks" || searchMode === "discover";
-      const forceArtistSearch = searchMode === "artists";
-      const askOnly = searchMode === "ask";
+      // --- Strict mode routing map ---
+      if (searchMode === "ask") {
+        // Ask mode = conversational AI only, no forced list fallback.
+        return;
+      }
 
+      if (searchMode === "tracks") {
+        const spotify = await api.spotifySearch(q, "track", 25).catch(() => null);
+        const tracks = dedupeTracks(spotify?.tracks?.items || []);
+        setSpotifyResults(tracks);
+        // Cache first result's image for recent searches display
+        if (tracks[0]) {
+          const img = tracks[0]?.album?.images?.[0]?.url;
+          const art = tracks[0]?.artists?.[0]?.name;
+          _saveSearchMeta(q, { type: "track", image: img, artist: art });
+        }
+        setResults((prev: any) => ({
+          ...(prev || askResult || {}),
+          intent: "tracks_mode",
+          answer: tracks.length ? `Found ${tracks.length} track matches.` : `No track matches found for '${q}'.`,
+          mode: "tracks",
+          sort_options: ["relevance", "popularity", "newest"],
+          filter_options: ["explicit", "release_year", "duration", "popularity"],
+        }));
+        return;
+      }
+
+      if (searchMode === "artists") {
+        const spotify = await api.spotifySearch(q, "artist", 20).catch(() => null);
+        const mapped = (spotify?.artists?.items || []).map((a: any) => ({
+          _entityType: "artist",
+          id: a.id,
+          name: a.name,
+          genres: a.genres || [],
+          followers_total: a.followers?.total || 0,
+          popularity: a.popularity,
+          image: a.images?.[0]?.url,
+          spotify_url: a.external_urls?.spotify,
+        }));
+        setSpotifyResults(mapped);
+        setResults((prev: any) => ({
+          ...(prev || askResult || {}),
+          intent: "artists_mode",
+          answer: mapped.length ? `Found ${mapped.length} artists.` : `No artist matches found for '${q}'.`,
+          mode: "artists",
+          cta: "open_artist_profile",
+        }));
+        return;
+      }
+
+      if (searchMode === "discover") {
+        const [forYouData, exploreArtistsData, genreAdjacentData, breakoutData] = await Promise.all([
+          api.get("/discover/for-you").catch(() => ({ tracks: [] })),
+          api.get("/discover/explore-artists").catch(() => ({ artists: [] })),
+          api.get("/discover/genre-adjacent").catch(() => ({ tracks: [] })),
+          api.get("/signals/breakout").catch(() => ({ tracks: [], artists: [] })),
+        ]);
+
+        const discoverTracks = dedupeTracks([
+          ...(forYouData?.tracks || []),
+          ...(genreAdjacentData?.tracks || []),
+          ...(breakoutData?.tracks || []),
+        ]).slice(0, 30);
+
+        setSpotifyResults(discoverTracks);
+        setResults({
+          intent: "discover_mode",
+          mode: "discover",
+          answer: "Discovery mode blends breakout signals, underground finds, and genre-adjacent recommendations.",
+          discovery_sources: {
+            for_you: forYouData,
+            explore_artists: exploreArtistsData,
+            genre_adjacent: genreAdjacentData,
+            breakout: breakoutData,
+          },
+          tracks: discoverTracks,
+          confidence: 90,
+        });
+        return;
+      }
+
+      // Auto mode smart router fallback
+      const forceTrackSearch = false;
+      const forceArtistSearch = false;
       const intentNeedsTrackList = ["underground", "top_tracks", "recommendations", "discover"].some(k => intent.includes(k));
       const intentIsAnalytics = ["taste_profile", "top_artists", "deep_analysis", "compare_genres", "compare_artists"].some(k => intent.includes(k));
-
-      // Fallback policy: no irrelevant track spam for analytics / conversational questions
-      const shouldFallback = !askOnly && !artistLikeQuestion && intent !== "similar_artists" && (
-        forceTrackSearch ||
-        forceArtistSearch ||
+      const shouldFallback = !artistLikeQuestion && intent !== "similar_artists" && (
         (!hasRichResult && !isQuestion) ||
         (intentNeedsTrackList && !intentIsAnalytics)
       );
@@ -2286,7 +3203,6 @@ const runSearch = async (q: string) => {
     }
   };
 
-  const [scanCountdown, setScanCountdown] = useState(0);
   const startRecording = async () => {
     if (isRecording) {
       mediaRecorderRef.current?.stop();
@@ -2430,19 +3346,44 @@ const runSearch = async (q: string) => {
 
   async function loadBreakouts() {
     setBreakoutLoading(true);
-    try { setBreakoutArtists(await api.get("/breakout/detect")); } catch (e) { console.error(e); }
+    try {
+      // First try stored snapshots
+      const stored = await api.breakoutArtists();
+      if (stored?.has_data && stored.artists?.length > 0) {
+        setBreakoutArtists({ breakout_artists: stored.artists, source: "stored" });
+      } else {
+        // No stored data — run a live scan
+        const scan = await api.breakoutScan();
+        if (scan?.artists?.length > 0) {
+          setBreakoutArtists({ breakout_artists: scan.artists, source: "live_scan" });
+        } else {
+          // Fallback to old endpoint
+          setBreakoutArtists(await api.get("/breakout/detect"));
+        }
+      }
+    } catch (e) { console.error(e); }
     setBreakoutLoading(false);
   }
 
   async function loadMoodRecs() {
     setMoodLoading(true);
-    try { setMoodRecs(await api.get("/recommendations/mood")); } catch (e) { console.error(e); }
+    try {
+      setMoodRecs(await api.get("/recommendations/mood"));
+    } catch (e: any) {
+      if (String(e?.message || "") !== "Unauthorized") console.error(e);
+      setMoodRecs(null);
+    }
     setMoodLoading(false);
   }
 
   async function loadCrossTrending() {
     setCrossTrendingLoading(true);
-    try { setCrossTrending(await api.get("/trending/unified")); } catch (e) { console.error(e); }
+    try {
+      setCrossTrending(await api.get("/trending/unified"));
+    } catch (e: any) {
+      if (String(e?.message || "") !== "Unauthorized") console.error(e);
+      setCrossTrending(null);
+    }
     setCrossTrendingLoading(false);
   }
 
@@ -2467,7 +3408,7 @@ return (
 
 
           {/* Two-panel shell — ALWAYS visible */}
-          <div className="grid gap-4" style={{ gridTemplateColumns: `${libraryOpen ? "280px" : "44px"} 1fr ${analyticsOpen ? "340px" : "44px"}`, transition: "grid-template-columns 0.3s ease", height: "calc(100vh - 100px)" }}>
+          <div className="grid gap-4" style={{ gridTemplateColumns: `${libraryOpen ? "280px" : "44px"} 1fr ${analyticsOpen ? "280px" : "44px"}`, transition: "grid-template-columns 0.3s ease", height: "calc(100vh - 100px)" }}>
 
             {/* ===== LEFT RAIL: Music Lab Library ===== */}
             <aside className="rounded-2xl flex flex-col overflow-hidden transition-all duration-300"
@@ -2484,7 +3425,7 @@ return (
                     style={{ background: "linear-gradient(135deg, rgba(168,85,247,0.3), rgba(124,58,237,0.2))", border: "1px solid rgba(168,85,247,0.25)" }}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(168,85,247,0.9)" strokeWidth="2.5"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
                   </div>
-                  {libraryOpen && <span className="tracking-wide">MY VAULT</span>}
+                  {libraryOpen && <span className="tracking-wide text-[16px]">MY VAULT</span>}
                   {libraryOpen && <span className="ml-auto text-[10px] tracking-widest" style={{ color: "rgba(168,85,247,0.6)" }}>LAB</span>}
                 </button>
               </div>
@@ -2502,88 +3443,14 @@ return (
                           {currentTrack.artwork && <img src={currentTrack.artwork} alt="" className="w-full h-full object-cover" loading="lazy" />}
                         </div>
                         <div className="min-w-0">
-                          <div className="text-xs font-bold truncate">{currentTrack.title}</div>
-                          <div className="text-xs truncate" style={{ color: "rgba(168,85,247,0.7)" }}>{currentTrack.artist}</div>
+                          <div className="text-[15px] font-bold truncate">{currentTrack.title}</div>
+                          <div className="text-[13px] truncate" style={{ color: "rgba(168,85,247,0.82)" }}>{currentTrack.artist}</div>
                         </div>
                         <div className="w-2 h-2 rounded-full ml-auto animate-pulse" style={{ background: "#a855f7" }} />
                       </div>
                     </div>
                   )}
 
-                  
-                  {/* Where Your Music Lives */}
-                  {artistOrigins.length > 0 && (
-                    <div className="w-full mt-8 pt-6" style={{ borderTop: "1px solid rgba(255,255,255,0.08)" }}>
-                      <div className="flex items-center justify-between mb-4 px-2">
-                        <h3 className="text-lg font-bold flex items-center gap-2" style={{ color: "rgba(255,255,255,0.7)" }}>
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a855f7" strokeWidth="1.5"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-                          Where Your Music Lives
-                        </h3>
-                        <span className="text-xs" style={{ color: "rgba(255,255,255,0.35)" }}>Based on your top artists</span>
-                      </div>
-
-                      {/* World Map */}
-                      <div className="relative w-full rounded-2xl overflow-hidden mb-4" style={{ height: "220px", background: "rgba(12,10,24,0.7)", border: "1px solid rgba(168,85,247,0.08)" }}>
-                        {/* Simplified world map SVG */}
-                        <svg viewBox="0 0 100 60" className="absolute inset-0 w-full h-full" style={{ opacity: 0.12 }}>
-                          {/* North America */}
-                          <path d="M5,15 Q10,10 20,12 L25,15 Q28,18 27,22 L25,28 Q22,32 18,35 L15,38 Q12,36 10,32 L8,28 Q5,22 5,15Z" fill="#a855f7"/>
-                          {/* South America */}
-                          <path d="M22,38 Q25,36 27,38 L30,42 Q32,48 28,54 L25,56 Q22,54 20,50 L18,44 Q20,40 22,38Z" fill="#a855f7"/>
-                          {/* Europe */}
-                          <path d="M42,12 Q46,10 50,12 L54,14 Q56,16 54,20 L50,22 Q46,24 44,20 L42,16 Q40,14 42,12Z" fill="#a855f7"/>
-                          {/* Africa */}
-                          <path d="M44,24 Q48,22 52,24 L56,28 Q58,34 56,40 L54,46 Q50,50 48,48 L44,42 Q42,36 42,30 L44,24Z" fill="#a855f7"/>
-                          {/* Asia */}
-                          <path d="M56,10 Q62,8 70,10 L78,12 Q84,14 88,18 L90,22 Q88,28 82,30 L76,28 Q70,26 64,24 L58,20 Q54,16 56,10Z" fill="#a855f7"/>
-                          {/* Australia */}
-                          <path d="M78,40 Q82,38 88,40 L92,44 Q90,48 86,50 L82,48 Q78,46 78,40Z" fill="#a855f7"/>
-                        </svg>
-
-                        {/* Glowing dots for each location */}
-                        {artistOrigins.map((loc: any, i: number) => (
-                          <button key={`origin-${i}`}
-                            onClick={() => runSearch(`${loc.city} artists`)}
-                            className="absolute group cursor-pointer"
-                            style={{ left: `${loc.x}%`, top: `${loc.y}%`, transform: "translate(-50%, -50%)", zIndex: 2 }}>
-                            {/* Pulse ring */}
-                            <span className="absolute inset-0 rounded-full" style={{ width: "20px", height: "20px", left: "-4px", top: "-4px", background: "rgba(168,85,247,0.15)", animation: "socialPulse 3s infinite", animationDelay: `${i * 0.5}s` }} />
-                            {/* Dot */}
-                            <span className="block w-3 h-3 rounded-full" style={{ background: i === 0 ? "#a855f7" : i === 1 ? "#22c55e" : i === 2 ? "#3b82f6" : "#f59e0b", boxShadow: `0 0 12px ${i === 0 ? "#a855f7" : i === 1 ? "#22c55e" : i === 2 ? "#3b82f6" : "#f59e0b"}60` }} />
-                            {/* Tooltip on hover */}
-                            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 rounded-lg text-[10px] font-bold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
-                              style={{ background: "rgba(12,10,24,0.95)", border: "1px solid rgba(168,85,247,0.3)", color: "white" }}>
-                              {loc.city}, {loc.country}
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-
-                      {/* Location cards */}
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                        {artistOrigins.map((loc: any, i: number) => {
-                          const colors = ["#a855f7","#22c55e","#3b82f6","#f59e0b","#ef4444","#06b6d4"];
-                          const color = colors[i % colors.length];
-                          return (
-                            <button key={`loc-card-${i}`} onClick={() => runSearch(`${loc.city} artists`)}
-                              className="p-3 rounded-xl text-left transition-all hover:scale-[1.02] hover:brightness-110"
-                              style={{ background: `${color}08`, border: `1px solid ${color}15` }}>
-                              <div className="flex items-center gap-2 mb-1.5">
-                                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: color, boxShadow: `0 0 8px ${color}40` }} />
-                                <span className="text-sm font-bold" style={{ color }}>{loc.city}</span>
-                              </div>
-                              <p className="text-[10px] mb-1.5" style={{ color: "rgba(255,255,255,0.4)" }}>{loc.country}</p>
-                              <div className="flex flex-wrap gap-1">
-                                {loc.artists.map((name: string) => (
-                                  <span key={name} className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full" style={{ background: `${color}12`, color: `${color}cc` }}>{name}</span>
-                                ))}
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
 
                   {/* AI DJ */}
                   <div className="px-3 pt-3">
@@ -2628,9 +3495,9 @@ return (
                       <div className="relative p-3.5" style={{ zIndex: 1 }}>
                         <div className="flex items-center gap-2">
                           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="5"/></svg>
-                          <span className="text-sm font-bold">AI DJ</span>
+                          <span className="text-[18px] font-bold">AI DJ</span>
                         </div>
-                        <p className="text-[11px] mt-1" style={{ color: "rgba(255,255,255,0.4)" }}>Describe a vibe, get a mix</p>
+                        <p className="text-[14px] mt-1.5" style={{ color: "rgba(255,255,255,0.62)" }}>Describe a vibe, get a mix</p>
                       </div>
                     </button>
                   </div>
@@ -2643,12 +3510,13 @@ return (
                         { label: "Events", count: "Live", href: "/playlists?tab=events", grad: "linear-gradient(135deg, rgba(239,68,68,0.15), rgba(239,68,68,0.04))", accent: "rgba(239,68,68,0.7)" },
                         { label: "Artists", count: String(dailyArtists.length), href: "/artists", grad: "linear-gradient(135deg, rgba(59,130,246,0.15), rgba(59,130,246,0.04))", accent: "rgba(59,130,246,0.7)" },
                         { label: "Albums", count: String(dailyAlbums.length), href: "/playlists?tab=albums", grad: "linear-gradient(135deg, rgba(16,185,129,0.15), rgba(16,185,129,0.04))", accent: "rgba(16,185,129,0.7)" },
+                        { label: "Likes", count: String(likedTracks.length), href: "/playlists?tab=likes", grad: "linear-gradient(135deg, rgba(244,114,182,0.16), rgba(244,114,182,0.04))", accent: "rgba(244,114,182,0.82)" },
                       ].map((tile) => (
                         <a key={tile.label} href={tile.href}
                           className="rounded-xl px-3 py-2.5 transition-all hover:scale-[1.03] hover:brightness-125"
                           style={{ background: tile.grad, border: "1px solid rgba(255,255,255,0.06)" }}>
-                          <div className="text-xs font-bold" style={{ color: tile.accent }}>{tile.count}</div>
-                          <div className="text-sm font-semibold mt-0.5" style={{ color: "rgba(255,255,255,0.75)" }}>{tile.label}</div>
+                          <div className="text-[15px] font-bold" style={{ color: tile.accent }}>{tile.count}</div>
+                          <div className="text-[16px] font-semibold mt-0.5" style={{ color: "rgba(255,255,255,0.86)" }}>{tile.label}</div>
                         </a>
                       ))}
                     </div>
@@ -2656,7 +3524,7 @@ return (
                     {/* Vault Playlists */}
                     <div className="mt-4 p-4 rounded-xl flex-1 flex flex-col" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}>
                       <div className="flex items-center justify-between mb-2 px-1">
-                        <div className="text-sm font-bold tracking-widest" style={{ color: "rgba(168,85,247,0.7)" }}>PLAYLISTS</div>
+                        <div className="text-[18px] font-bold tracking-wide" style={{ color: "rgba(168,85,247,0.85)" }}>PLAYLISTS</div>
                         <button onClick={() => setCreatePlaylistOpen(true)} className="w-7 h-7 rounded-md text-sm font-bold" style={{ background: "rgba(168,85,247,0.15)", color: "var(--accent)", border: "1px solid rgba(168,85,247,0.25)" }}>+</button>
                       </div>
 
@@ -2673,33 +3541,67 @@ return (
 
                       <div className="space-y-1 overflow-y-auto pr-1" style={{ scrollbarWidth: "thin", minHeight: "320px" }}>
                         {(() => {
-                          const list = [...vaultPlaylists]
+                          const pulseFolder = { id: LIKED_VAULT_ID, name: "Pulse Crate", track_count: likedTracks.length, tracks: likedTracks };
+                          const list = [pulseFolder, ...vaultPlaylists]
                             .filter((pl:any)=> String(pl?.name||"").toLowerCase().includes(playlistSearch.toLowerCase()));
                           if (playlistSort === "az") list.sort((a:any,b:any)=> String(a?.name||"").localeCompare(String(b?.name||"")));
                           if (playlistSort === "tracks") list.sort((a:any,b:any)=> Number(b?.track_count||b?.tracks?.length||0)-Number(a?.track_count||a?.tracks?.length||0));
-                          list.sort((a:any,b:any)=> (playlistPins.includes(b.id)?1:0)-(playlistPins.includes(a.id)?1:0));
+                          list.sort((a:any,b:any)=> {
+                            if (a.id === LIKED_VAULT_ID) return -1;
+                            if (b.id === LIKED_VAULT_ID) return 1;
+                            return (playlistPins.includes(b.id)?1:0)-(playlistPins.includes(a.id)?1:0);
+                          });
                           return list.length ? list.map((pl: any) => (
                             <div key={pl.id}>
                               <div
                                 onDragOver={(e)=>{e.preventDefault(); setDragOverPlaylistId(pl.id);}}
                                 onDragLeave={()=>setDragOverPlaylistId((cur)=>cur===pl.id?null:cur)}
                                 onDrop={(e)=>{ e.preventDefault(); setDragOverPlaylistId(null); try { const payload=JSON.parse(e.dataTransfer.getData("application/json")||"{}"); handleDropToPlaylist(pl.id, payload); } catch {} }}
-                                onClick={() => fetchPlaylistTracks(pl.id)}
-                                className="px-3 py-3 rounded-lg text-sm flex items-center gap-2 cursor-pointer transition-all hover:brightness-110"
-                                style={{ background: expandedPlaylistId===pl.id ? "rgba(168,85,247,0.12)" : dragOverPlaylistId===pl.id ? "rgba(168,85,247,0.14)" : "rgba(255,255,255,0.03)", border: dragOverPlaylistId===pl.id ? "1px solid rgba(168,85,247,0.35)" : expandedPlaylistId===pl.id ? "1px solid rgba(168,85,247,0.25)" : "1px solid rgba(255,255,255,0.08)" }}>
-                                <button onClick={(e) => { e.stopPropagation(); togglePinPlaylist(pl.id); }} className="text-sm" style={{ color: playlistPins.includes(pl.id)?"#facc15":"rgba(255,255,255,0.5)" }}>{playlistPins.includes(pl.id)?"*":"*"}</button>
+                                onClick={() => {
+                                  if (pl.id === LIKED_VAULT_ID) {
+                                    // Toggle — close if already open
+                                    if (expandedPlaylistId === String(LIKED_VAULT_ID)) {
+                                      setExpandedPlaylistId(null);
+                                      setExpandedPlaylistTracks([]);
+                                      return;
+                                    }
+                                    setExpandedPlaylistId(String(LIKED_VAULT_ID));
+                                    setExpandedPlaylistTracks(likedTracks.map((lt:any) => ({ track: { id: lt.id, name: lt.title || lt.name, artists: [{ name: lt.artist }], album: { images: [{ url: lt.artwork }] } } })));
+                                    return;
+                                  }
+                                  fetchPlaylistTracks(pl.id);
+                                }}
+                                className="px-3 py-3 rounded-lg text-[15px] flex items-center gap-2 cursor-pointer transition-all hover:brightness-110"
+                                style={{ background: expandedPlaylistId===String(pl.id) ? "rgba(168,85,247,0.12)" : dragOverPlaylistId===pl.id ? "rgba(168,85,247,0.14)" : "rgba(255,255,255,0.03)", border: dragOverPlaylistId===pl.id ? "1px solid rgba(168,85,247,0.35)" : expandedPlaylistId===String(pl.id) ? "1px solid rgba(168,85,247,0.25)" : "1px solid rgba(255,255,255,0.08)" }}>
+                                <button onClick={(e) => { e.stopPropagation(); if (pl.id !== LIKED_VAULT_ID) togglePinPlaylist(pl.id); }} className="text-sm" style={{ color: pl.id === LIKED_VAULT_ID ? "#f472b6" : playlistPins.includes(pl.id)?"#facc15":"rgba(255,255,255,0.5)" }}>{pl.id === LIKED_VAULT_ID ? "♥" : (playlistPins.includes(pl.id)?"★":"☆")}</button>
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ color: "rgba(168,85,247,0.6)", flexShrink: 0 }}><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
                                 <span className="truncate flex-1 font-semibold">{pl.name}</span>
-                                <span className="text-xs font-bold px-1.5 py-0.5 rounded-md" style={{ background: "rgba(168,85,247,0.1)", color: "rgba(168,85,247,0.7)" }}>{pl.track_count || pl.tracks?.length || 0}</span>
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ color: "rgba(255,255,255,0.4)", transform: expandedPlaylistId===pl.id?"rotate(180deg)":"rotate(0deg)", transition: "transform 0.2s" }}><polyline points="6 9 12 15 18 9"/></svg>
+                                <span className="text-[13px] font-bold px-1.5 py-0.5 rounded-md" style={{ background: "rgba(168,85,247,0.14)", color: "rgba(168,85,247,0.9)" }}>{pl.track_count || pl.tracks?.length || 0}</span>
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ color: "rgba(255,255,255,0.4)", transform: expandedPlaylistId===String(pl.id)?"rotate(180deg)":"rotate(0deg)", transition: "transform 0.2s" }}><polyline points="6 9 12 15 18 9"/></svg>
                               </div>
-                              {expandedPlaylistId === pl.id && (
-                                <div className="ml-4 mt-1 mb-2 space-y-0.5 animate-fade-up">
-                                  {expandedPlaylistTracks.length === 0 ? (
-                                    <div className="text-xs py-2 pl-2" style={{ color: "rgba(255,255,255,0.4)" }}>Loading tracks...</div>
-                                  ) : expandedPlaylistTracks.map((t: any, ti: number) => (
+                              {expandedPlaylistId === String(pl.id) && (
+                                <div className="ml-4 mt-1 mb-2 space-y-0.5 animate-fade-up overflow-y-auto pretty-scroll" style={{ maxHeight: "280px" }}>
+                                  {((pl.id === LIKED_VAULT_ID
+                                    ? likedTracks.map((lt:any) => ({ track: { id: lt.id, name: lt.title || lt.name, artists: [{ name: lt.artist }], album: { images: [{ url: lt.artwork }] } } }))
+                                    : expandedPlaylistTracks
+                                  ).length === 0) ? (
+                                    <div className="text-xs py-2 pl-2" style={{ color: "rgba(255,255,255,0.4)" }}>{pl.id === LIKED_VAULT_ID ? "No liked tracks yet." : "Loading tracks..."}</div>
+                                  ) : (pl.id === LIKED_VAULT_ID
+                                    ? likedTracks.map((lt:any) => ({ track: { id: lt.id, name: lt.title || lt.name, artists: [{ name: lt.artist }], album: { images: [{ url: lt.artwork }] } } }))
+                                    : expandedPlaylistTracks
+                                  ).map((t: any, ti: number) => (
                                     <div key={t.track?.id || ti} className="flex items-center gap-2 px-2 py-1.5 rounded-md text-xs transition-all hover:brightness-110 cursor-pointer"
-                                      onClick={() => runSearch(`analyze ${t.track?.name || t.name} by ${t.track?.artists?.[0]?.name || t.artist || ""}`)}
+                                      onClick={() => {
+                                        const title = t.track?.name || t.name;
+                                        const artist = t.track?.artists?.[0]?.name || t.artist || "";
+                                        const id = t.track?.id || t.id;
+                                        const art = t.track?.album?.images?.[0]?.url || t.artwork;
+                                        if (pl.id === LIKED_VAULT_ID) {
+                                          playTrack({ id, title, artist, artwork: art });
+                                        } else {
+                                          openTrackAnalysis({ id, title, artist, artwork: art });
+                                        }
+                                      }}
                                       draggable
                                       onDragStart={(e) => { e.dataTransfer.setData("application/json", JSON.stringify({ id: t.track?.id || t.id, title: t.track?.name || t.name, artist: t.track?.artists?.[0]?.name || t.artist || "", uri: t.track?.uri || t.uri || "" })); }}
                                       style={{ background: ti%2===0?"rgba(255,255,255,0.02)":"transparent" }}>
@@ -2709,6 +3611,12 @@ return (
                                         <div className="truncate font-semibold">{t.track?.name || t.name}</div>
                                         <div className="truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{t.track?.artists?.[0]?.name || t.artist || ""}</div>
                                       </div>
+                                      <button onClick={(e)=>{e.stopPropagation(); const title=t.track?.name||t.name; const artist=t.track?.artists?.[0]?.name||t.artist||""; const id=t.track?.id||t.id; const art=t.track?.album?.images?.[0]?.url||t.artwork; playTrack({ id, title, artist, artwork: art }); openTrackAnalysis({ id, title, artist, artwork: art });}} className="px-1 text-[13px]" title="Play + analyze">
+                                        🧠
+                                      </button>
+                                      <button onClick={(e)=>{e.stopPropagation(); toggleLikeTrack({ id: t.track?.id || t.id, title: t.track?.name || t.name, artist: t.track?.artists?.[0]?.name || t.artist || "", artwork: t.track?.album?.images?.[0]?.url || t.artwork });}} className="px-1 text-[14px]" title="Like track">
+                                        {isLikedTrack({ id: t.track?.id || t.id, title: t.track?.name || t.name, artist: t.track?.artists?.[0]?.name || t.artist || "" }) ? "♥" : "♡"}
+                                      </button>
                                     </div>
                                   ))}
                                 </div>
@@ -2737,7 +3645,7 @@ return (
                   {/* Divider with label */}
                   <div className="flex items-center gap-2 px-4 pt-3 pb-1.5">
                     <div className="flex-1 h-px" style={{ background: "rgba(168,85,247,0.12)" }} />
-                    <span className="text-xs font-bold tracking-widest" style={{ color: "rgba(168,85,247,0.4)" }}>RECENT</span>
+                    <span className="text-[14px] font-bold tracking-wide" style={{ color: "rgba(168,85,247,0.62)" }}>RECENT</span>
                     <div className="flex-1 h-px" style={{ background: "rgba(168,85,247,0.12)" }} />
                   </div>
 
@@ -2746,7 +3654,7 @@ return (
                     <div className="flex -space-x-2">
                       {dailyArtists.slice(0, 6).map((a: any, i: number) => (
                         <div key={`orb-${i}`}
-                          onClick={() => runSearch(a.name)}
+                          onClick={() => a.id ? openArtistProfile(a.id, a.name) : runSearch(a.name)}
                           className="w-10 h-10 rounded-full overflow-hidden shrink-0 cursor-pointer transition-all hover:scale-110 hover:z-10 ring-2"
                           style={{ zIndex: 6 - i, boxShadow: "0 0 0 2px rgba(12,10,24,0.9)" }}
                           title={a.name}>
@@ -2767,94 +3675,65 @@ return (
                   <div className="px-2 space-y-0.5">
                     {dailyAlbums.slice(0, 8).map((al: any, i: number) => (
                       <div key={`vault-al-${i}`}
-                        onClick={() => runSearch(`analyze album ${al.name} by ${al.artist}`)}
+                        onClick={() => openAlbumTracks(al.name, al.artist, al.spotify_id)}
                         className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg transition-all hover:bg-white/5 cursor-pointer group">
                         <div className="w-10 h-10 rounded-lg shrink-0 overflow-hidden" style={{ background: "rgba(255,255,255,0.05)" }}>
                           {al.artwork && <img src={al.artwork} alt="" className="w-full h-full object-cover" loading="lazy" />}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="text-sm font-semibold truncate group-hover:text-purple-300 transition-colors">{al.name}</div>
-                          <div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{al.artist}</div>
+                          <div className="text-[15px] font-semibold truncate group-hover:text-purple-300 transition-colors">{al.name}</div>
+                          <div className="text-[13px] truncate" style={{ color: "rgba(255,255,255,0.6)" }}>{al.artist}</div>
                         </div>
+                        <button onClick={(e)=>{e.stopPropagation(); toggleLikeAlbum(al);}} className="px-1 text-[15px]" title="Like album" style={{ color: isLikedAlbum(al) ? "#f472b6" : "rgba(255,255,255,0.6)" }}>
+                          {isLikedAlbum(al) ? "♥" : "♡"}
+                        </button>
                       </div>
                     ))}
                   </div>
 
-                  {/* Quick tools — unique glass buttons */}
-                  <div className="px-3 pt-3 pb-4">
-                    <div className="flex items-center gap-2 mb-2 px-1">
-                      <div className="flex-1 h-px" style={{ background: "rgba(168,85,247,0.12)" }} />
-                      <span className="text-xs font-bold tracking-widest" style={{ color: "rgba(168,85,247,0.4)" }}>EXPLORE</span>
-                      <div className="flex-1 h-px" style={{ background: "rgba(168,85,247,0.12)" }} />
-                    </div>
-                    {[
-                      { label: "Underground Lab", sub: "Hidden gems & rising artists", href: "/underground" },
-                      { label: "Artist Arena", sub: "Head-to-head comparisons", href: "/compare" },
-                      { label: "Sync Hub", sub: "Connect your platforms", href: "/sync" },
-                    ].map((tool) => (
-                      <a key={tool.label} href={tool.href}
-                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl mt-1.5 transition-all hover:brightness-125 group"
-                        style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)" }}>
-                        <div className="w-1 h-6 rounded-full" style={{ background: "linear-gradient(180deg, rgba(168,85,247,0.6), rgba(168,85,247,0.1))" }} />
-                        <div className="min-w-0">
-                          <div className="text-xs font-medium group-hover:text-purple-300 transition-colors">{tool.label}</div>
-                          <div className="text-[10px]" style={{ color: "rgba(255,255,255,0.35)" }}>{tool.sub}</div>
-                        </div>
-                      </a>
-                    ))}
+                  {/* Labs shortcut */}
+                  <div className="px-3 pt-3 pb-2">
+                    <a href="/labs"
+                      className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition-all hover:brightness-125 group"
+                      style={{ background: "rgba(168,85,247,0.06)", border: "1px solid rgba(168,85,247,0.12)" }}>
+                      <span className="text-lg">🧪</span>
+                      <div className="min-w-0">
+                        <div className="text-[15px] font-semibold group-hover:text-purple-300 transition-colors">Labs</div>
+                        <div className="text-[12px]" style={{ color: "rgba(255,255,255,0.45)" }}>Experimental tools</div>
+                      </div>
+                    </a>
                   </div>
 
                   {/* Now Playing / Mood Shortcuts */}
                   <div className="px-3 pb-2">
                     <div className="flex items-center gap-2 mb-2 px-1">
                       <div className="flex-1 h-px" style={{ background: "rgba(168,85,247,0.12)" }} />
-                      <span className="text-xs font-bold tracking-widest" style={{ color: "rgba(168,85,247,0.4)" }}>QUICK MOODS</span>
+                      <span className="text-[14px] font-bold tracking-wide" style={{ color: "rgba(168,85,247,0.62)" }}>QUICK MOODS</span>
                       <div className="flex-1 h-px" style={{ background: "rgba(168,85,247,0.12)" }} />
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
                       {[
-                        { mood: "Chill", color: "59,130,246", q: "give me a chill playlist" },
-                        { mood: "Hype", color: "239,68,68", q: "give me a hype playlist" },
-                        { mood: "Focus", color: "16,185,129", q: "give me a focus playlist" },
-                        { mood: "Sad", color: "168,85,247", q: "give me a sad playlist" },
-                        { mood: "Party", color: "245,158,11", q: "give me a party playlist" },
-                        { mood: "Rage", color: "220,38,38", q: "give me a rage playlist" },
+                        { mood: "Chill", color: "59,130,246", q: "give me a chill playlist", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></svg> },
+                        { mood: "Hype", color: "239,68,68", q: "give me a hype playlist", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> },
+                        { mood: "Focus", color: "16,185,129", q: "give me a focus playlist", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg> },
+                        { mood: "Sad", color: "168,85,247", q: "give me a sad playlist", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 16s-1.5-2-4-2-4 2-4 2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg> },
+                        { mood: "Party", color: "245,158,11", q: "give me a party playlist", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5.8 11.3L2 22l10.7-3.79"/><path d="M4 3h.01"/><path d="M22 8h.01"/><path d="M15 2h.01"/><path d="M22 20h.01"/></svg> },
+                        { mood: "Rage", color: "220,38,38", q: "give me a rage playlist", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg> },
                       ].map((m) => (
                         <button key={m.mood} onClick={() => handleQuickMood(m.mood)}
-                          className="px-4 py-3.5 rounded-xl text-base font-bold transition-all hover:scale-[1.03] hover:brightness-125 text-left"
+                          className="flex items-center gap-2 px-4 py-3.5 rounded-xl text-base font-bold transition-all hover:scale-[1.03] hover:brightness-125 text-left"
                           style={{ background: `rgba(${m.color},0.08)`, border: `1px solid rgba(${m.color},0.15)`, color: `rgba(${m.color},0.85)` }}>
-                          <div>{m.mood}</div>
-                          <div className="text-[10px] font-semibold mt-0.5" style={{ color: "rgba(255,255,255,0.55)" }}>Generate tracks</div>
+                          <span style={{ opacity: 0.7 }}>{m.icon}</span>
+                          <div>
+                            <div>{m.mood}</div>
+                            <div className="text-[12px] font-semibold mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }}>Generate tracks</div>
+                          </div>
                         </button>
                       ))}
                     </div>
                   </div>
 
-                  {/* New Features */}
-                  <div className="px-3 pb-2">
-                    <div className="flex items-center gap-2 mb-2 px-1">
-                      <div className="flex-1 h-px" style={{ background: "rgba(168,85,247,0.12)" }} />
-                      <span className="text-xs font-bold tracking-widest" style={{ color: "rgba(168,85,247,0.4)" }}>TRY</span>
-                      <div className="flex-1 h-px" style={{ background: "rgba(168,85,247,0.12)" }} />
-                    </div>
-                    {[
-                      { label: "Roast My Taste", sub: "AI judges your music", q: "roast my music taste" },
-                      { label: "What Dropped?", sub: "New releases this week", q: "what dropped this week" },
-                      { label: "Music Quiz", sub: "Test your knowledge", q: "quiz me on hip hop" },
-                      { label: "My Timeline", sub: "Listening phases", q: "show my listening timeline" },
-                      { label: "Sample Finder", sub: "What was sampled?", q: "what samples Sicko Mode" },
-                    ].map((feat) => (
-                      <button key={feat.label} onClick={() => runSearch(feat.q)}
-                        className="flex items-center gap-2.5 w-full px-3 py-2 rounded-xl mt-1 transition-all hover:brightness-125 group text-left"
-                        style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)" }}>
-                        <div className="w-1 h-5 rounded-full shrink-0" style={{ background: "linear-gradient(180deg, rgba(168,85,247,0.5), rgba(168,85,247,0.1))" }} />
-                        <div className="min-w-0">
-                          <div className="text-xs font-medium group-hover:text-purple-300 transition-colors">{feat.label}</div>
-                          <div className="text-[10px]" style={{ color: "rgba(255,255,255,0.3)" }}>{feat.sub}</div>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
+
 
                   {/* Stats teaser */}
                   <div className="px-3 pb-4">
@@ -2862,11 +3741,11 @@ return (
                       style={{ background: "linear-gradient(135deg, rgba(168,85,247,0.08), rgba(59,130,246,0.05))", border: "1px solid rgba(168,85,247,0.12)" }}>
                       <div className="absolute inset-0 opacity-20" style={{ background: "radial-gradient(circle at 80% 20%, rgba(168,85,247,0.3), transparent 60%)" }} />
                       <div className="relative">
-                        <div className="text-xs font-bold tracking-widest mb-2" style={{ color: "rgba(168,85,247,0.5)" }}>YOUR VIBE</div>
+                        <div className="text-[14px] font-bold tracking-wide mb-2" style={{ color: "rgba(168,85,247,0.72)" }}>YOUR VIBE</div>
                         <div className="flex items-center justify-between">
                           <div>
-                            <div className="text-lg font-bold">{dailyArtists.length}</div>
-                            <div className="text-xs" style={{ color: "rgba(255,255,255,0.45)" }}>Artists</div>
+                            <div className="text-[24px] font-bold">{dailyArtists.length}</div>
+                            <div className="text-[13px]" style={{ color: "rgba(255,255,255,0.65)" }}>Artists</div>
                           </div>
                           <div>
                             <div className="text-lg font-bold">{dailyAlbums.length}</div>
@@ -2877,8 +3756,8 @@ return (
                             <div className="text-xs" style={{ color: "rgba(255,255,255,0.45)" }}>Tracks</div>
                           </div>
                         </div>
-                        <a href="/stats" className="block mt-2 text-[10px] font-bold text-center py-1.5 rounded-lg transition-all hover:brightness-125"
-                          style={{ background: "rgba(168,85,247,0.1)", color: "rgba(168,85,247,0.7)" }}>View Full Stats</a>
+                        <a href="/stats" className="block mt-2 text-[13px] font-bold text-center py-2 rounded-lg transition-all hover:brightness-125"
+                          style={{ background: "rgba(168,85,247,0.14)", color: "rgba(168,85,247,0.88)" }}>View Full Stats</a>
                       </div>
                     </div>
                   </div>
@@ -2896,786 +3775,95 @@ return (
                   <TypingHero />
                 </div>
               )}
-              {/* Pinned search bar */}
-              <div className="px-5 pt-3 pb-3 sticky top-0 z-10" style={{ background: "rgba(12,10,24,0.95)", backdropFilter: "blur(12px)", borderBottom: "1px solid rgba(255,255,255,0.06)",  }}>
-                <form onSubmit={handleSearch}>
-                  <div className="flex items-center gap-3 px-4 py-3 rounded-xl transition-all"
-                    style={{ background: "rgba(255,255,255,0.07)", border: focused ? "1px solid rgba(168,85,247,0.45)" : "1px solid rgba(255,255,255,0.12)", borderRadius: "14px", boxShadow: focused ? "0 0 30px rgba(168,85,247,0.2), inset 0 1px 0 rgba(255,255,255,0.05)" : "inset 0 1px 0 rgba(255,255,255,0.03)" }}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
-                    </svg>
-                    <input
-                      ref={inputRef}
-                      type="text"
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      onFocus={() => setFocused(true)}
-                      onBlur={() => setFocused(false)}
-                      placeholder="Ask Music anything... (press / to focus)"
-                      className="flex-1 py-3 bg-transparent focus:outline-none text-xl"
-                      style={{ color: "var(--fg)" }}
-                      autoFocus
-                    />
-                    <button type="button" onClick={() => {
-                        if (!("webkitSpeechRecognition" in window || "SpeechRecognition" in window)) return;
-                        const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-                        const rec = new SR();
-                        rec.lang = "en-US"; rec.continuous = false; rec.interimResults = false;
-                        rec.onresult = (e: any) => { const t = e.results[0][0].transcript; setQuery(t); runSearch(t); };
-                        rec.start();
-                      }}
-                      className="px-2 py-2 rounded-lg text-sm transition-all hover:brightness-110"
-                      style={{ background: "rgba(255,255,255,0.05)" }}
-                      title="Voice search">🎤</button>
-                    <input ref={audioIdRef} type="file" accept="audio/*" className="hidden" onChange={(e) => { setAudioIdFile(e.target.files?.[0] || null); }} />
-                    <button type="button" onClick={() => audioIdRef.current?.click()}
-                      className="px-2 py-2 rounded-lg text-sm transition-all hover:brightness-110"
-                      style={{ background: audioIdFile ? "rgba(168,85,247,0.2)" : "rgba(255,255,255,0.05)" }}
-                      title="Audio ID - identify a song">🎵</button>
-                    <button type="button" onClick={() => setTheme(t => t === "dark" ? "light" : "dark")}
-                      className="px-2 py-2 rounded-lg text-sm transition-all hover:brightness-110"
-                      style={{ background: "rgba(255,255,255,0.05)" }}
-                      title="Toggle theme">{theme === "dark" ? "☀️" : "🌙"}</button>
-                    <button type="submit" disabled={loading || !query.trim()}
-                      className="px-8 py-3.5 text-lg font-bold rounded-xl transition-all"
-                      style={{ background: query.trim() ? "linear-gradient(135deg, #a855f7, #7c3aed)" : "rgba(255,255,255,0.06)", color: "white", opacity: query.trim() ? 1 : 0.35, boxShadow: query.trim() ? "0 0 15px rgba(168,85,247,0.3)" : "none" }}>
-                      {loading ? "..." : "Ask"}
-                    </button>
-                  </div>
-                </form>
-
-                {/* Typeahead suggestions */}
-                {focused && typeahead.length > 0 && (
-                  <div className="mt-2 rounded-xl overflow-hidden animate-fade-up" style={{ background: "rgba(16,14,28,0.96)", border: "1px solid rgba(168,85,247,0.2)" }}>
-                    {typeahead.map((sug, i) => (
-                      <button key={`${sug}-${i}`} type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => { setQuery(sug); setShowTypeahead(false); runSearch(sug); }}
-                        className="w-full text-left px-4 py-2.5 text-sm transition-all hover:bg-white/5"
-                        style={{ color: "rgba(255,255,255,0.82)", borderTop: i ? "1px solid rgba(255,255,255,0.05)" : "none" }}>
-                        {sug}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {/* Audio ID result */}
-                {audioIdFile && (
-                  <div className="mt-2 px-2 flex items-center gap-2">
-                    <span className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>🎵 {audioIdFile.name}</span>
-                    <button onClick={identifyAudio} disabled={audioIdLoading}
-                      className="px-3 py-1 rounded-lg text-xs font-bold"
-                      style={{ background: "rgba(168,85,247,0.2)", color: "#a855f7", border: "1px solid rgba(168,85,247,0.3)" }}>
-                      {audioIdLoading ? "Identifying..." : "Identify Song"}</button>
-                    <button onClick={() => { setAudioIdFile(null); setAudioIdResult(null); }}
-                      className="text-xs px-2 py-1 rounded-lg" style={{ background: "rgba(255,255,255,0.05)" }}>✕</button>
-                  </div>
-                )}
-                {audioIdResult?.identified && (
-                  <div className="mt-2 mx-2 p-3 rounded-xl flex items-center gap-3" style={{ background: "rgba(168,85,247,0.08)", border: "1px solid rgba(168,85,247,0.2)" }}>
-                    {audioIdResult.artwork_url && <img src={audioIdResult.artwork_url} alt="" className="w-12 h-12 rounded-lg" loading="lazy" />}
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-bold">{audioIdResult.title}</p>
-                      <p className="text-xs" style={{ color: "rgba(255,255,255,0.5)" }}>{audioIdResult.artist}</p>
-                    </div>
-                    <button onClick={() => runSearch(`analyze ${audioIdResult.title} by ${audioIdResult.artist}`)}
-                      className="px-3 py-1.5 rounded-lg text-xs font-bold" style={{ background: "rgba(168,85,247,0.2)", color: "#a855f7" }}>Analyze</button>
-                  </div>
-                )}
-
-                {/* SoundScan ? song recognition */}
-                <div className="mt-3 px-1">
-                  <button type="button" disabled
-                    className={"suggestion-pill w-full flex items-center justify-center gap-3 px-6 py-4 rounded-2xl text-lg font-bold transition-all opacity-50 cursor-not-allowed"}
-                    style={{
-                      background: isRecording ? "linear-gradient(135deg, rgba(239,68,68,0.12), rgba(168,85,247,0.08))" : "rgba(255,255,255,0.02)",
-                      color: isRecording ? "#ef4444" : "rgba(168,85,247,0.9)",
-                    }}>
-                    {isRecording ? (
-                      <>
-                        <div className="flex items-center gap-1">
-                          {[0,1,2,3,4,5,6].map(i => (
-                            <div key={i} className="w-1 rounded-full animate-pulse" style={{ height: `${10 + Math.random() * 18}px`, background: "rgba(239,68,68,0.7)", animationDelay: `${i * 0.12}s` }} />
-                          ))}
-                        </div>
-                        <span>Scanning...</span>
-                        <span className="text-sm font-mono" style={{ color: "rgba(239,68,68,0.7)" }}>{scanCountdown}s</span>
-                      </>
-                    ) : (
-                      <>
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                          <circle cx="12" cy="12" r="3"/>
-                          <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
-                        </svg>
-                        <span>SoundScan</span><span className="text-xs px-2 py-0.5 rounded-full ml-1" style={{ background: "rgba(250,204,21,0.15)", color: "#facc15", border: "1px solid rgba(250,204,21,0.3)" }}>Coming Soon</span>
-                        <span className="text-sm" style={{ color: "rgba(255,255,255,0.3)" }}>Identify any song playing nearby</span>
-                      </>
-                    )}
-                  </button>
-                  {recordingStatus && !isRecording && (
-                    <div className="text-center mt-3 py-2 px-4 rounded-xl text-sm font-bold animate-fade-up" style={{
-                      background: recordingStatus.includes("Could not") || recordingStatus.includes("denied") || recordingStatus.includes("failed") ? "rgba(239,68,68,0.08)" : "rgba(34,197,94,0.08)",
-                      border: recordingStatus.includes("Could not") || recordingStatus.includes("denied") || recordingStatus.includes("failed") ? "1px solid rgba(239,68,68,0.15)" : "1px solid rgba(34,197,94,0.15)",
-                      color: recordingStatus.includes("Could not") || recordingStatus.includes("denied") || recordingStatus.includes("failed") ? "rgba(239,68,68,0.8)" : "rgba(34,197,94,0.8)"
-                    }}>
-                      {recordingStatus.includes("Could not") || recordingStatus.includes("denied") || recordingStatus.includes("failed") ? recordingStatus : "Found: " + recordingStatus}
-                    </div>
-                  )}
-                </div>
-
-                {scanModalOpen && (
-                  <div className="fixed inset-0 z-[999]" onClick={() => { scanCancelledRef.current = true; try { const mr: any = mediaRecorderRef.current as any; if (mr && mr.state === "recording") mr.stop(); } catch {}; setRecordingStatus(""); setScanCountdown(0); setScanModalOpen(false); setIsRecording(false); setScanStage("idle"); }} style={{ position: "fixed", inset: 0, width: "100vw", height: "100vh", background: "radial-gradient(ellipse at 50% 35%, rgba(30,40,80,0.5), rgba(4,4,12,0.98) 70%)", backdropFilter: "blur(12px)" }}>
-                    {/* scattered stars */}
-                    <div className="absolute inset-0" style={{ backgroundImage: "radial-gradient(1.5px 1.5px at 15% 25%, rgba(255,255,255,.7), transparent), radial-gradient(1px 1px at 55% 12%, rgba(255,255,255,.5), transparent), radial-gradient(2px 2px at 82% 65%, rgba(255,255,255,.6), transparent), radial-gradient(1px 1px at 40% 78%, rgba(255,255,255,.4), transparent), radial-gradient(1.5px 1.5px at 70% 45%, rgba(255,255,255,.55), transparent), radial-gradient(1px 1px at 25% 60%, rgba(255,255,255,.45), transparent), radial-gradient(2px 2px at 90% 20%, rgba(255,255,255,.5), transparent), radial-gradient(1px 1px at 8% 85%, rgba(255,255,255,.35), transparent)" }} />
-
-                    {/* centered lyre + close button container */}
-                    <div className="absolute inset-0 flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
-                      <div className="relative" style={{ width: "min(420px, 60vw)", height: "min(520px, 70vh)" }}>
-                        {/* lyre SVG */}
-                        <svg viewBox="0 0 500 700" className="w-full h-full" style={{ filter: "drop-shadow(0 0 24px rgba(180,220,255,0.45))" }}>
-                          <defs>
-                            <linearGradient id="lyreGlow" x1="0" y1="0" x2="0.5" y2="1">
-                              <stop offset="0%" stopColor="rgba(220,240,255,0.95)"/>
-                              <stop offset="100%" stopColor="rgba(140,190,255,0.8)"/>
-                            </linearGradient>
-                          </defs>
-                          {/* frame */}
-                          <path d="M140 125 C80 165,65 290,105 400 C130 475,175 530,250 555 C325 530,370 475,395 400 C435 290,420 165,360 125" fill="none" stroke="url(#lyreGlow)" strokeWidth="5" strokeLinecap="round"/>
-                          {/* left scroll */}
-                          <path d="M130 125 C105 108,112 80,140 80 C162 80,170 100,158 118 C148 132,130 138,115 128" fill="none" stroke="url(#lyreGlow)" strokeWidth="4" strokeLinecap="round"/>
-                          {/* right scroll */}
-                          <path d="M370 125 C395 108,388 80,360 80 C338 80,330 100,342 118 C352 132,370 138,385 128" fill="none" stroke="url(#lyreGlow)" strokeWidth="4" strokeLinecap="round"/>
-                          {/* crossbar */}
-                          <path d="M150 155 L350 155" stroke="url(#lyreGlow)" strokeWidth="5" strokeLinecap="round"/>
-                          {/* base */}
-                          <path d="M200 560 Q250 580,300 560" stroke="url(#lyreGlow)" strokeWidth="4" fill="none" strokeLinecap="round"/>
-                          {/* 7 strings */}
-                          {Array.from({length: 7}).map((_,i) => {
-                            const x1 = 190 + i * 20;
-                            const x2 = 210 + i * 12;
-                            return <line key={i} x1={x1} y1={160} x2={x2} y2={552} stroke="rgba(200,230,255,0.6)" strokeWidth={i === 3 ? 2.2 : 1.2}/>;
-                          })}
-                          {/* glow nodes */}
-                          {[[140,125],[360,125],[250,555],[105,400],[395,400],[150,155],[350,155]].map((pt, i) => (
-                            <circle key={i} cx={pt[0]} cy={pt[1]} r={i === 2 ? 6 : 4} fill="rgba(230,245,255,0.9)"/>
-                          ))}
-                        </svg>
-
-                        {/* strum beam across strings */}
-                        <div className={"absolute left-[36%] right-[26%] h-[3px] " + (scanStage !== "idle" ? "lyra-strum" : "")} style={{ top: "24%", background: "linear-gradient(90deg, transparent, rgba(220,240,255,0.95), transparent)", boxShadow: "0 0 14px rgba(200,230,255,0.7)" }} />
-
-                        {/* close button floating top-right of lyre */}
-                        <button type="button" onClick={() => { scanCancelledRef.current = true; try { const mr: any = mediaRecorderRef.current as any; if (mr && mr.state === "recording") mr.stop(); } catch {}; setRecordingStatus(""); setScanCountdown(0); setScanModalOpen(false); setIsRecording(false); setScanStage("idle"); }} className="absolute -top-4 -right-16 w-12 h-12 rounded-full flex items-center justify-center text-xl font-black transition-all hover:scale-110" style={{ background: "rgba(239,68,68,0.35)", border: "2px solid rgba(239,68,68,0.7)", color: "#ffe4e6", boxShadow: "0 0 20px rgba(239,68,68,0.3)" }}>X</button>
-                      </div>
-                    </div>
-
-                    {/* status text at bottom */}
-                    <div className="absolute left-0 right-0 bottom-12 text-center pointer-events-none">
-                      <div className="text-xs tracking-[0.3em] font-bold" style={{ color: "rgba(180,220,255,0.7)" }}>LYRA SOUNDSCAN</div>
-                      <div className="text-2xl font-black mt-2">{scanStage === "listening" ? "Listening..." : scanStage === "analyzing" ? "Analyzing audio..." : scanStage === "matched" ? "Match Found" : scanStage === "error" ? "No Match" : "Ready"}</div>
-                      <div className="text-base mt-1" style={{ color: "rgba(255,255,255,0.6)" }}>{recordingStatus || (scanStage === "listening" ? `${scanCountdown}s remaining` : "Tap anywhere to cancel")}</div>
-                      {scanStage === "listening" && (
-                        <div className="mt-3 flex items-center justify-center gap-2">
-                          <span className="text-xs" style={{ color: "rgba(180,220,255,0.5)" }}>MIC</span>
-                          <div className="w-40 h-2 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.1)" }}>
-                            <div className="h-full rounded-full transition-all" style={{ width: `${audioLevel}%`, background: audioLevel > 50 ? "rgba(34,197,94,0.8)" : audioLevel > 20 ? "rgba(250,204,21,0.7)" : "rgba(239,68,68,0.6)" }} />
-                          </div>
-                          <span className="text-xs font-mono w-8" style={{ color: "rgba(255,255,255,0.4)" }}>{audioLevel}</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {hasResults && searchError && (
-                  <div className="px-3 py-2 rounded-lg text-sm font-bold mt-2" style={{ background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.25)", color: "rgba(239,68,68,0.95)" }}>
-                    {searchError}
-                  </div>
-                )}
-
-                {/* Search history + pinned */}
-                {!hasResults && !loading && (searchHistory.length > 0 || pinnedQueries.length > 0) && (
-                  <div className="flex gap-2 mt-2 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
-                    {pinnedQueries.map((h) => (
-                      <button key={`pin-${h}`} onClick={() => { setQuery(h); runSearch(h); }}
-                        className="shrink-0 px-3 py-1 rounded-full text-xs transition-all"
-                        style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.25)", color: "rgba(255,255,255,0.7)" }}>
-                        📌 {h}
-                      </button>
-                    ))}
-                    {searchHistory.filter(h => !pinnedQueries.includes(h)).slice(0, 4).map((h) => (
-                      <button key={h} onClick={() => { setQuery(h); runSearch(h); }}
-                        className="shrink-0 px-3 py-1 rounded-full text-xs transition-all"
-                        style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)", color: "rgba(255,255,255,0.5)" }}>
-                        {h}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <SearchBarSection
+                query={query}
+                focused={focused}
+                loading={loading}
+                showTypeahead={showTypeahead}
+                typeahead={typeahead}
+                typeaheadIndex={state.typeaheadIndex}
+                searchMode={searchMode}
+                theme={theme}
+                hasResults={hasResults}
+                searchError={searchError}
+                searchHistory={searchHistory}
+                pinnedQueries={pinnedQueries}
+                audioIdFile={audioIdFile}
+                audioIdResult={audioIdResult}
+                audioIdLoading={audioIdLoading}
+                isRecording={isRecording}
+                scanCountdown={scanCountdown}
+                scanStage={scanStage}
+                audioLevel={audioLevel}
+                recordingStatus={recordingStatus}
+                scanModalOpen={scanModalOpen}
+                inputRef={inputRef}
+                audioIdRef={audioIdRef}
+                scanCancelledRef={scanCancelledRef}
+                mediaRecorderRef={mediaRecorderRef}
+                onSetQuery={setQuery}
+                onSetFocused={setFocused}
+                onSetShowTypeahead={setShowTypeahead}
+                onSetTheme={setTheme}
+                onSetAudioIdFile={setAudioIdFile}
+                onSetAudioIdResult={setAudioIdResult}
+                onSetRecordingStatus={setRecordingStatus}
+                onSetScanCountdown={setScanCountdown}
+                onSetScanModalOpen={setScanModalOpen}
+                onSetIsRecording={setIsRecording}
+                onSetScanStage={setScanStage}
+                onHandleSearch={handleSearch}
+                onRunSearch={runSearch}
+                onIdentifyAudio={identifyAudio}
+                onPlayTrack={playTrack}
+                onOpenTrackAnalysis={openTrackAnalysis}
+                onOpenArtistProfile={openArtistProfile}
+                routerPush={(url) => router.push(url)}
+                isLikedTrack={isLikedTrack}
+                onToggleLikeTrack={toggleLikeTrack}
+                onAddToQueue={(t: any) => addToQueue(t)}
+                onOpenPlaylistPickerForTrack={openPlaylistPickerForTrack}
+              />
 
               {/* === IDLE STATE: welcome + chips === */}
               {!hasResults && !loading && !searchError && (
-                <div className="flex-1 h-full flex flex-col items-center justify-start px-12 py-10 text-center animate-fade-up">
-                  <p className="text-sm mb-3" style={{ color: "rgba(255,255,255,0.4)" }}>Quick actions</p>
-                  <div className="w-full max-w-3xl mb-3">
-                    <div className={"flex flex-col items-center gap-2 transition-opacity duration-300 " + (chipFade ? "opacity-100" : "opacity-0")}>
-                      {/* Row 1: 1 pill (smallest) */}
-                      <div className="flex justify-center gap-2">
-                        {activeSuggestions.slice(0, 1).map((chip) => (
-                          <button key={chip} onClick={() => handleChip(chip)}
-                            className="suggestion-pill px-4 py-1.5 rounded-full text-xs font-semibold transition-all hover:scale-[1.06] hover:brightness-125"
-                            style={{ background: "rgba(168,85,247,0.08)", border: "1px solid rgba(168,85,247,0.25)", color: "rgba(255,255,255,0.8)" }}>
-                            {chip}
-                          </button>
-                        ))}
-                      </div>
-                      {/* Row 2: 2 pills (medium) */}
-                      <div className="flex justify-center gap-2">
-                        {activeSuggestions.slice(1, 3).map((chip) => (
-                          <button key={chip} onClick={() => handleChip(chip)}
-                            className="suggestion-pill px-5 py-2 rounded-full text-sm font-semibold transition-all hover:scale-[1.06] hover:brightness-125"
-                            style={{ background: "rgba(168,85,247,0.10)", border: "1px solid rgba(168,85,247,0.3)", color: "rgba(255,255,255,0.85)" }}>
-                            {chip}
-                          </button>
-                        ))}
-                      </div>
-                      {/* Row 3: 3 pills (largest) */}
-                      <div className="flex justify-center gap-2 flex-wrap">
-                        {activeSuggestions.slice(3, 6).map((chip) => (
-                          <button key={chip} onClick={() => handleChip(chip)}
-                            className="suggestion-pill px-5 py-2.5 rounded-full text-base font-semibold transition-all hover:scale-[1.06] hover:brightness-125"
-                            style={{ background: "rgba(168,85,247,0.12)", border: "1px solid rgba(168,85,247,0.35)", color: "rgba(255,255,255,0.9)" }}>
-                            {chip}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-
-
-                  {showMusicMap && tasteDNA && (
-                    <div className="mb-6 rounded-2xl p-5 relative overflow-hidden animate-in fade-in duration-500" style={{ background: "rgba(12,10,24,0.95)", border: "1px solid rgba(168,85,247,0.15)", minHeight: "320px" }}>
-                      <div className="flex justify-between items-center mb-4">
-                        <h3 className="text-lg font-bold">Your Music Constellation</h3>
-                        <button onClick={() => setShowMusicMap(false)} className="text-xs px-3 py-1 rounded-full" style={{ background: "rgba(255,255,255,0.05)" }}>Close</button>
-                      </div>
-                      <div className="relative w-full" style={{ height: "280px" }}>
-                        {tasteDNA.topGenres?.slice(0, 5).map((genre: string, gi: number) => {
-                          const colors = ["#a855f7","#22c55e","#3b82f6","#f59e0b","#ef4444"];
-                          const angle = (gi / 5) * Math.PI * 2 - Math.PI / 2;
-                          const cx = 50 + Math.cos(angle) * 35;
-                          const cy = 50 + Math.sin(angle) * 35;
-                          return (
-                            <div key={genre}>
-                              <svg className="absolute inset-0 w-full h-full pointer-events-none" style={{ zIndex: 0 }}>
-                                <line x1="50%" y1="50%" x2={`${cx}%`} y2={`${cy}%`} stroke={colors[gi]} strokeWidth="1" opacity="0.2" />
-                              </svg>
-                              <button onClick={() => runSearch(`${genre} artists`)}
-                                className="absolute map-node-pulse flex items-center justify-center rounded-full cursor-pointer transition-all hover:scale-125 hover:z-10"
-                                style={{ left: `${cx}%`, top: `${cy}%`, transform: "translate(-50%, -50%)", width: "70px", height: "70px", background: `${colors[gi]}20`, border: `2px solid ${colors[gi]}50`, animationDelay: `${gi * 0.5}s`, zIndex: 1 }}>
-                                <span className="text-[10px] font-bold text-center leading-tight px-1" style={{ color: colors[gi] }}>{genre}</span>
-                              </button>
-                            </div>
-                          );
-                        })}
-                        <div className="absolute rounded-full flex items-center justify-center"
-                          style={{ left: "50%", top: "50%", transform: "translate(-50%, -50%)", width: "50px", height: "50px", background: "rgba(168,85,247,0.3)", border: "2px solid rgba(168,85,247,0.6)", zIndex: 2 }}>
-                          <span className="text-xs font-black" style={{ color: "#a855f7" }}>YOU</span>
-                        </div>
-                        {Array.from({ length: 15 }, (_, si) => (
-                          <div key={`star-${si}`} className="absolute rounded-full" style={{ width: "2px", height: "2px", background: "rgba(255,255,255,0.2)", left: `${10 + Math.random() * 80}%`, top: `${10 + Math.random() * 80}%` }} />
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* AI DJ slide-up panel */}
-                  <div className="fixed left-0 right-0 bottom-0 transition-all duration-700 ease-out"
-                    style={{
-                      transform: djMode ? "translateY(0)" : "translateY(100%)",
-                      opacity: djMode ? 1 : 0,
-                      zIndex: 9999,
-                      pointerEvents: djMode ? "auto" : "none",
-                    }}>
-                    <div className="max-w-3xl mx-auto px-6 pb-8">
-                      <div className="rounded-2xl p-6 dj-gradient" style={{ border: "1px solid rgba(34,197,94,0.2)", boxShadow: "0 -10px 60px rgba(0,0,0,0.5), 0 0 40px rgba(34,197,94,0.1)", backdropFilter: "blur(20px)" }}>
-                        <div className="flex justify-between items-center mb-4">
-                          <h3 className="text-lg font-bold flex items-center gap-2">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
-                            AI DJ Mode
-                          </h3>
-                          <button onClick={() => setDjMode(false)} className="text-xs px-3 py-1.5 rounded-full transition-all hover:scale-105" style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)" }}>Close</button>
-                        </div>
-                        <p className="text-sm mb-4" style={{ color: "rgba(255,255,255,0.5)" }}>Describe a vibe and I'll build you a mix</p>
-                        <div className="flex gap-2 mb-4"
-                          style={{
-                            background: "rgba(20,20,25,0.98)",
-                            border: "1px solid rgba(34,197,94,0.25)",
-                            borderRadius: "18px",
-                            padding: "6px",
-                          }}>
-                          <input value={djVibe} onChange={(e) => setDjVibe(e.target.value)}
-                            onKeyDown={(e) => e.key === "Enter" && handleDjMode()}
-                            placeholder="Sunday morning cooking breakfast..."
-                            className="flex-1 px-5 py-4 bg-transparent focus:outline-none"
-                            style={{ color: "var(--fg)", fontSize: "16px" }}
-                            autoFocus={djMode} />
-                          <button onClick={handleDjMode} disabled={djBuilding}
-                            className="px-6 py-3.5 text-sm font-bold rounded-xl transition-all hover:scale-105"
-                            style={{ background: "rgba(34,197,94,0.2)", border: "1px solid rgba(34,197,94,0.3)", color: "#22c55e" }}>
-                            {djBuilding ? "Mixing..." : "Mix"}
-                          </button>
-                        </div>
-                        <div className="flex gap-2 flex-wrap">
-                          {["Late night drive", "Coffee shop vibes", "Gym energy", "Rainy day chill", "House party", "Focus mode"].map(v => (
-                            <button key={v} onClick={() => setDjVibe(v)}
-                              className="px-3 py-1.5 rounded-full text-xs font-bold transition-all hover:scale-105"
-                              style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>{v}</button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  
-
-                  {/* Mood-Aware Recommendations */}
-                  {moodRecs?.tracks?.length > 0 && (
-                    <div className="w-full mb-6 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.08)" }}>
-                      <div className="flex items-center justify-between mb-3 px-2">
-                        <h3 className="text-lg font-bold flex items-center gap-2" style={{ color: "rgba(255,255,255,0.7)" }}>
-                          <span style={{ color: "#3b82f6" }}>☀️</span> {moodRecs.mood?.context || "For You Right Now"}
-                        </h3>
-                        <span className="text-xs" style={{ color: "rgba(255,255,255,0.35)" }}>{moodRecs.mood?.description}</span>
-                      </div>
-                      <div className="flex gap-3 overflow-x-auto pb-2 pretty-horizontal-scroll" style={{ scrollbarWidth: "thin" }}>
-                        {moodRecs.tracks.slice(0, 12).map((t: any, i: number) => (
-                          <div key={`mood-${i}`} className="shrink-0 w-[160px] rounded-xl p-3 cursor-pointer transition-all hover:brightness-110"
-                            style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}
-                            onClick={() => runSearch(`analyze ${t.title} by ${t.artist}`)}>
-                            {t.artwork && <img src={t.artwork} alt="" className="w-full aspect-square rounded-lg mb-2" loading="lazy" />}
-                            <p className="text-xs font-bold truncate">{t.title}</p>
-                            <p className="text-[10px] truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{t.artist}</p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Recommended Songs carousel */}
-                  {dailyRecs.length > 0 && (
-                    <div className="w-full mt-auto pt-8" style={{ borderTop: "1px solid rgba(255,255,255,0.10)" }}>
-                      <div className="flex items-center justify-between mb-3 px-2">
-                        <h3 className="text-lg font-bold" style={{ color: "rgba(255,255,255,0.7)" }}>Recommended Today</h3>
-                        <div className="flex gap-1.5">
-                          <button onClick={() => recRailRef.current?.scrollBy({ left: -260, behavior: "smooth" })}
-                            className="w-6 h-6 rounded-full text-xs flex items-center justify-center"
-                            style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)" }}>‹</button>
-                          <button onClick={() => recRailRef.current?.scrollBy({ left: 260, behavior: "smooth" })}
-                            className="w-6 h-6 rounded-full text-xs flex items-center justify-center"
-                            style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)" }}>›</button>
-                        </div>
-                      </div>
-                      <div ref={recRailRef} className="flex gap-4 overflow-x-auto pb-3 pretty-horizontal-scroll" style={{ scrollbarWidth: "thin" }}>
-                        {dailyRecs.map((t: any, i: number) => (
-                          <div key={`${t.id || t.title}-${i}`} className="shrink-0 w-[248px] rounded-xl p-3.5 transition-all hover:brightness-110 cursor-pointer"
-                            style={{ background: playingPreview === (t.spotify_id || t.id) ? "rgba(168,85,247,0.12)" : "rgba(255,255,255,0.03)", border: playingPreview === (t.spotify_id || t.id) ? "1px solid rgba(168,85,247,0.3)" : "1px solid rgba(255,255,255,0.08)" }}
-                            onClick={() => runSearch(`analyze ${t.title || t.name} by ${t.artist}`)}>
-                            <div className="flex items-center gap-2.5 mb-2">
-                              <div className="relative group/play shrink-0">
-                                <img src={t.artwork || t.image || t.album?.images?.[0]?.url || t.artwork_url || ""} onError={(e) => { (e.target as HTMLImageElement).style.display="none"; }} alt=""
-                                  className="w-12 h-12 rounded-lg object-cover" />
-                                <div className="absolute inset-0 rounded-lg flex items-center justify-center opacity-0 group-hover/play:opacity-100 transition-all" style={{ background: "rgba(0,0,0,0.4)" }}>
-                                  <svg width="16" height="16" viewBox="0 0 24 24" fill="white"><polygon points="8,5 19,12 8,19"/></svg>
-                                </div>
-                              </div>
-                              <div className="min-w-0">
-                                <div className="text-sm font-bold truncate">{t.title || t.name}</div>
-                                <div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{t.artist}</div>
-                              </div>
-                              <button onClick={(e) => { e.stopPropagation(); playTrack({ id: t.spotify_id || t.id, title: t.title || t.name, artist: t.artist, artwork: t.artwork, preview_url: t.preview_url }); }}
-                                className="ml-auto px-2 py-1 rounded-md text-xs font-bold"
-                                style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)" }}>
-                                Play
-                              </button>
-                            </div>
-                            <div className="flex gap-1.5">
-                              <button onClick={() => runSearch(`analyze ${(t.title || t.name)} by ${t.artist}`)}
-                                className="text-[10px] px-2 py-1 rounded-md flex-1"
-                                style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.25)", color: "var(--accent)" }}>Analyze</button>
-                              <button onClick={(e) => { e.stopPropagation(); addToQueue({ title: t.title || t.name, artist: t.artist, artwork: t.artwork || t.image || t.album?.images?.[0]?.url, source: "user" }); }}
-                                className="text-[10px] px-2 py-1 rounded-md flex-1"
-                                style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)" }}>+ Queue</button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Recommended Albums */}
-                  {dailyAlbums.length > 0 && (
-                    <div className="w-full mt-6 pt-5" style={{ borderTop: "1px solid rgba(255,255,255,0.08)" }}>
-                      <div className="flex items-center justify-between mb-3 px-2">
-                        <h3 className="text-lg font-bold" style={{ color: "rgba(255,255,255,0.7)" }}>Recommended Albums Today</h3>
-                        <div className="flex gap-1.5">
-                          <button onClick={() => albumRailRef.current?.scrollBy({ left: -260, behavior: "smooth" })}
-                            className="w-7 h-7 rounded-full text-xs flex items-center justify-center"
-                            style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)" }}>?</button>
-                          <button onClick={() => albumRailRef.current?.scrollBy({ left: 260, behavior: "smooth" })}
-                            className="w-7 h-7 rounded-full text-xs flex items-center justify-center"
-                            style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)" }}>?</button>
-                        </div>
-                      </div>
-                      <div ref={albumRailRef} className="flex gap-4 overflow-x-auto pb-3 pretty-horizontal-scroll" style={{ scrollbarWidth: "thin" }}>
-                        {dailyAlbums.map((a: any, i: number) => (
-                          <div key={`album-${a.name}-${i}`} className="shrink-0 w-[248px] rounded-xl p-3.5 transition-all hover:brightness-110 cursor-pointer"
-                            style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}
-                            onClick={() => openAlbumTracks(a.name, a.artist)}>
-                            <div className="relative group/album">
-                              {a.artwork && <img src={a.artwork} alt="" className="w-full h-[140px] rounded-lg object-cover mb-2" onError={(e) => { (e.target as HTMLImageElement).style.display="none"; }} />}
-                              <button onClick={(e) => { e.stopPropagation(); openAlbumTracks(a.name, a.artist); }}
-                                className="absolute bottom-4 right-2 w-12 h-12 rounded-full flex items-center justify-center opacity-0 group-hover/album:opacity-100 translate-y-2 group-hover/album:translate-y-0 transition-all duration-200 shadow-xl hover:scale-105"
-                                style={{ background: "linear-gradient(135deg, #a855f7, #7c3aed)", boxShadow: "0 4px 15px rgba(168,85,247,0.4)" }}>
-                                <svg width="20" height="20" viewBox="0 0 24 24" fill="white"><polygon points="8,5 19,12 8,19"/></svg>
-                              </button>
-                            </div>
-                            <div className="text-sm font-bold truncate">{a.name}</div>
-                            <div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{a.artist}</div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Recommended Artists */}
-                  {dailyArtists.length > 0 && (
-                    <div className="w-full mt-6 pt-5" style={{ borderTop: "1px solid rgba(255,255,255,0.08)" }}>
-                      <div className="flex items-center justify-between mb-3 px-2">
-                        <h3 className="text-lg font-bold" style={{ color: "rgba(255,255,255,0.7)" }}>Recommended Artists Today</h3>
-                        <div className="flex gap-1.5">
-                          <button onClick={() => artistRailRef.current?.scrollBy({ left: -260, behavior: "smooth" })}
-                            className="w-7 h-7 rounded-full text-xs flex items-center justify-center"
-                            style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)" }}>?</button>
-                          <button onClick={() => artistRailRef.current?.scrollBy({ left: 260, behavior: "smooth" })}
-                            className="w-7 h-7 rounded-full text-xs flex items-center justify-center"
-                            style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)" }}>?</button>
-                        </div>
-                      </div>
-                      <div ref={artistRailRef} className="flex gap-4 overflow-x-auto pb-3 pretty-horizontal-scroll" style={{ scrollbarWidth: "thin" }}>
-                        {dailyArtists.map((a: any, i: number) => (
-                          <div key={`artist-${a.name || a.id}-${i}`} className="shrink-0 w-[248px] rounded-xl p-3.5 text-center transition-all hover:brightness-110 cursor-pointer"
-                            style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}
-                            onClick={() => openArtistProfile(a.id, a.name)}>
-                            {(a.images?.[0]?.url || a.image) && <img src={a.images?.[0]?.url || a.image} alt="" className="w-24 h-24 rounded-full mx-auto mb-2.5 object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display="none"; }} />}
-                            <div className="text-sm font-bold truncate">{a.name}</div>
-                            <div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{(a.genres || []).slice(0, 2).join(", ") || "Artist"}</div>
-                            <div className="mt-2 flex gap-1 justify-center">
-                              <button onClick={(e) => { e.stopPropagation(); openArtistProfile(a.id, a.name); }}
-                                className="px-2 py-1 rounded-md text-xs"
-                                style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.25)", color: "var(--accent)" }}>Explore</button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Music Map Constellation - inline */}
-                  {tasteDNA && tasteDNA.topGenres?.length > 0 && (
-                    <div className="w-full mt-6 pt-5 mb-2" style={{ borderTop: "1px solid rgba(255,255,255,0.08)" }}>
-                      <h3 className="text-lg font-bold mb-4 px-2 flex items-center gap-2" style={{ color: "rgba(255,255,255,0.7)" }}>
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a855f7" strokeWidth="1.5"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="5" r="1.5"/><circle cx="19" cy="5" r="1.5"/><circle cx="5" cy="19" r="1.5"/><circle cx="19" cy="19" r="1.5"/><line x1="12" y1="9" x2="5" y2="6.5" opacity="0.4"/><line x1="15" y1="12" x2="19" y2="5" opacity="0.4"/><line x1="12" y1="15" x2="5" y2="19" opacity="0.4"/><line x1="15" y1="14" x2="19" y2="19" opacity="0.4"/></svg>
-                        Your Music Constellation
-                      </h3>
-                      <div className="relative w-full rounded-2xl overflow-hidden" style={{ height: "400px", background: "radial-gradient(ellipse at center, rgba(168,85,247,0.06) 0%, rgba(8,6,18,0.98) 60%)", border: "1px solid rgba(168,85,247,0.12)" }}>
-
-
-
-                        
-
-                        {/* Stellated Polyhedron Wireframe */}
-                        <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 200 200" style={{ zIndex: 0 }}>
-                          <defs>
-                            <radialGradient id="polyGlow" cx="50%" cy="50%" r="50%">
-                              <stop offset="0%" stopColor="#a855f7" stopOpacity="0.15"/>
-                              <stop offset="100%" stopColor="#a855f7" stopOpacity="0"/>
-                            </radialGradient>
-                            <filter id="wireGlow"><feGaussianBlur stdDeviation="1.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-                          </defs>
-
-                          {/* Background glow */}
-                          <circle cx="100" cy="100" r="80" fill="url(#polyGlow)"/>
-
-                          {/* OUTER SHELL - icosahedron vertices projected to 2D */}
-                          {(() => {
-                            const outer = [
-                              [100,18],[145,35],[160,82],[145,130],[118,158],
-                              [82,158],[55,130],[40,82],[55,35],[100,65],
-                              [130,75],[130,110],[100,135],[70,110],[70,75],
-                              [100,48],[120,55],[135,95],[110,140],[90,140],
-                              [65,95],[80,55],[100,100]
-                            ];
-                            const edges: [number,number][] = [
-                              // Outer shell
-                              [0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7],[7,8],[8,0],
-                              [0,9],[1,10],[2,11],[3,12],[4,13],[5,13],[6,14],[7,14],[8,9],
-                              // Inner shell connections
-                              [9,10],[10,11],[11,12],[12,13],[13,14],[14,9],
-                              // Cross braces
-                              [0,15],[1,16],[2,17],[3,18],[4,19],[5,20],[6,20],[7,21],[8,15],
-                              [15,16],[16,17],[17,18],[18,19],[19,20],[20,21],[21,15],
-                              // Spokes to center
-                              [9,22],[10,22],[11,22],[12,22],[13,22],[14,22],
-                              [15,22],[16,22],[17,22],[18,22],[19,22],[20,22],[21,22],
-                              // Extra depth lines
-                              [0,12],[1,13],[2,14],[3,9],[4,10],[5,11],[6,9],[7,10],[8,11],
-                              [0,16],[1,17],[2,18],[3,19],[4,20],[5,21],[6,15],[7,16],[8,17],
-                              [15,10],[16,11],[17,12],[18,13],[19,14],[20,9],[21,10],
-                              [0,22],[1,22],[2,22],[3,22],[4,22],[5,22],[6,22],[7,22],[8,22],
-                            ];
-                            const colors = ["rgba(168,85,247,","rgba(120,100,200,","rgba(80,70,160,","rgba(59,130,246,"];
-                            return (
-                              <g>
-                                {/* Animated wireframe lines */}
-                                {edges.map(([a,b], i) => {
-                                  const depth = (a >= 15 || b >= 15) ? (a >= 22 || b >= 22 ? 3 : 2) : (a >= 9 || b >= 9) ? 1 : 0;
-                                  const opBase = [0.55, 0.4, 0.3, 0.2][depth];
-                                  const w = [2.5, 1.8, 1.2, 0.8][depth];
-                                  const c = colors[depth];
-                                  const dur = 4 + (i % 7) * 0.8;
-                                  const dashDur = 6 + (i % 5) * 1.2;
-                                  return (
-                                    <line key={`e${i}`} x1={outer[a][0]} y1={outer[a][1]} x2={outer[b][0]} y2={outer[b][1]}
-                                      stroke={`${c}${opBase})`} strokeWidth={w}
-                                      filter={depth === 0 ? "url(#wireGlow)" : undefined}>
-                                      <animate attributeName="opacity" values={`${opBase};${opBase*2.5};${opBase};${opBase*0.4};${opBase}`} dur={`${dur}s`} repeatCount="indefinite"/>
-                                      <animate attributeName="stroke-dasharray" values={`0,300;${40+i%30},${10+i%15};0,300`} dur={`${dashDur}s`} repeatCount="indefinite"/>
-                                    </line>
-                                  );
-                                })}
-                                {/* Glowing vertex nodes */}
-                                {outer.map(([x,y], i) => {
-                                  const isOuter = i < 9;
-                                  const isCenter = i === 22;
-                                  const r = isCenter ? 0 : isOuter ? 3 : i < 15 ? 2.5 : 1.8;
-                                  const c = isOuter ? "#a855f7" : i < 15 ? "#7c6bc4" : "#5046a0";
-                                  if (isCenter) return null;
-                                  return (
-                                    <g key={`n${i}`}>
-                                      <circle cx={x} cy={y} r={r * 2.5} fill={`${c}15`}>
-                                        <animate attributeName="r" values={`${r*2};${r*3.5};${r*2}`} dur={`${2.5 + i%4 * 0.5}s`} repeatCount="indefinite"/>
-                                      </circle>
-                                      <circle cx={x} cy={y} r={r} fill={c} opacity={isOuter ? 0.9 : 0.5}>
-                                        <animate attributeName="opacity" values={`${isOuter?0.9:0.5};${isOuter?1:0.8};${isOuter?0.9:0.5}`} dur={`${3 + i%3}s`} repeatCount="indefinite"/>
-                                      </circle>
-                                    </g>
-                                  );
-                                })}
-                              </g>
-                            );
-                          })()}
-                        </svg>
-
-                        {/* Genre nodes */}
-                        {tasteDNA.topGenres.slice(0, 5).map((genre: string, gi: number) => {
-                          const colors = ["#a855f7","#22c55e","#3b82f6","#f59e0b","#ef4444"];
-                          const n = Math.min(5, tasteDNA.topGenres.length);
-                          const angle = (gi / n) * Math.PI * 2 - Math.PI / 2;
-                          const cx = 50 + Math.cos(angle) * 33;
-                          const cy = 50 + Math.sin(angle) * 33;
-                          const color = colors[gi];
-                          return (
-                            <button key={`node-${genre}`} onClick={() => runSearch(`${genre} artists`)}
-                              className="absolute constellation-node flex flex-col items-center justify-center rounded-full cursor-pointer transition-all hover:scale-130 hover:z-20"
-                              style={{ "--node-color": color, left: `${cx}%`, top: `${cy}%`, transform: "translate(-50%, -50%)", width: "85px", height: "85px", background: `radial-gradient(circle, ${color}20 0%, ${color}08 70%, transparent 100%)`, border: `1.5px solid ${color}40`, animationDelay: `${gi * 0.7}s`, zIndex: 1 } as any}>
-                              <span className="text-xs font-bold text-center leading-tight" style={{ color, textShadow: `0 0 10px ${color}60` }}>{genre}</span>
-                              <span className="text-[9px] mt-0.5 font-semibold" style={{ color: `${color}80` }}>explore</span>
-                            </button>
-                          );
-                        })}
-
-                        {/* Lines connecting genre nodes + center */}
-                        <svg className="absolute inset-0 w-full h-full pointer-events-none" style={{ zIndex: 2 }}>
-                          {tasteDNA.topGenres.slice(0, 5).map((_g: string, gi: number) => {
-                            const colors = ["#a855f7","#22c55e","#3b82f6","#f59e0b","#ef4444"];
-                            const n = Math.min(5, tasteDNA.topGenres.length);
-                            const a1 = (gi / n) * Math.PI * 2 - Math.PI / 2;
-                            const x1 = 50 + Math.cos(a1) * 33;
-                            const y1 = 50 + Math.sin(a1) * 33;
-                            return (
-                              <g key={`nlines-${gi}`}>
-                                {/* Line to center (YOU) */}
-                                <line x1={`${x1}%`} y1={`${y1}%`} x2="50%" y2="50%"
-                                  stroke={colors[gi]} strokeWidth="2.5" filter="url(#wireGlow)">
-                                  <animate attributeName="opacity" values="0.7;0.35;0.7;0.9;0.7" dur={`${3 + gi * 0.5}s`} repeatCount="indefinite"/>
-                                  <animate attributeName="stroke-dasharray" values="0,500;80,20;0,500" dur={`${5 + gi * 0.7}s`} repeatCount="indefinite"/>
-                                </line>
-                                {/* Traveling pulse to center */}
-                                <circle r="3.5" fill={colors[gi]}>
-                                  <animate attributeName="cx" values={`${x1}%;50%;${x1}%`} dur={`${2.5 + gi * 0.4}s`} repeatCount="indefinite"/>
-                                  <animate attributeName="cy" values={`${y1}%;50%;${y1}%`} dur={`${2.5 + gi * 0.4}s`} repeatCount="indefinite"/>
-                                  <animate attributeName="opacity" values="1;0.3;1" dur={`${2.5 + gi * 0.4}s`} repeatCount="indefinite"/>
-                                </circle>
-                                {/* Lines to other genre nodes */}
-                                {tasteDNA.topGenres.slice(0, 5).map((_g2: string, gj: number) => {
-                                  if (gj <= gi) return null;
-                                  const a2 = (gj / n) * Math.PI * 2 - Math.PI / 2;
-                                  const x2 = 50 + Math.cos(a2) * 33;
-                                  const y2 = 50 + Math.sin(a2) * 33;
-                                  const mid = gi + gj;
-                                  return (
-                                    <g key={`nl-${gi}-${gj}`}>
-                                      <line x1={`${x1}%`} y1={`${y1}%`} x2={`${x2}%`} y2={`${y2}%`}
-                                        stroke={colors[gi]} strokeWidth="2">
-                                        <animate attributeName="opacity" values="0.5;0.85;0.5;0.3;0.5" dur={`${4 + mid * 0.3}s`} repeatCount="indefinite"/>
-                                        <animate attributeName="stroke-dasharray" values="0,300;50,15,50,185;0,300" dur={`${6 + mid * 0.4}s`} repeatCount="indefinite"/>
-                                      </line>
-                                      {/* Ghost line counter-phase */}
-                                      <line x1={`${x1}%`} y1={`${y1}%`} x2={`${x2}%`} y2={`${y2}%`}
-                                        stroke={colors[gj]} strokeWidth="1">
-                                        <animate attributeName="opacity" values="0.25;0.6;0.25" dur={`${3.5 + mid * 0.2}s`} repeatCount="indefinite"/>
-                                      </line>
-                                    </g>
-                                  );
-                                })}
-                              </g>
-                            );
-                          })}
-                        </svg>
-
-                        {/* Center node: YOU */}
-                        <div className="absolute constellation-center rounded-full flex flex-col items-center justify-center"
-                          style={{ left: "50%", top: "50%", transform: "translate(-50%, -50%)", width: "64px", height: "64px", background: "radial-gradient(circle, rgba(168,85,247,0.25) 0%, rgba(168,85,247,0.05) 100%)", border: "2px solid rgba(168,85,247,0.5)", zIndex: 3, boxShadow: "0 0 40px rgba(168,85,247,0.15), inset 0 0 20px rgba(168,85,247,0.1)" }}>
-                          <span className="text-sm font-black" style={{ color: "#a855f7", textShadow: "0 0 12px rgba(168,85,247,0.5)" }}>YOU</span>
-                        </div>
-
-
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Try Something New */}
-                  {trySomethingNew.length > 0 && (
-                    <div className="w-full mt-6 pt-5" style={{ borderTop: "1px solid rgba(255,255,255,0.08)" }}>
-                      <div className="flex items-center justify-between mb-3 px-2">
-                        <h3 className="text-lg font-bold" style={{ color: "rgba(255,255,255,0.75)" }}>Try Something New</h3>
-                        <div className="text-xs" style={{ color: "rgba(255,255,255,0.45)" }}>Genres outside your usual taste \u00b7 24 fresh picks</div>
-                      </div>
-                      <div ref={tryNewRailRef} className="flex gap-4 overflow-x-auto pb-3 pretty-horizontal-scroll" style={{ scrollbarWidth: "thin" }}>
-                        {trySomethingNew.map((t: any, i: number) => (
-                          <div key={`new-${t.id || i}`} className="shrink-0 w-[248px] rounded-xl p-3.5 transition-all hover:brightness-110 cursor-pointer"
-                            style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}
-                            onClick={() => runSearch(`analyze ${t.title} by ${t.artist}`)}>
-                            <div className="relative group/tryplay">
-                              {t.artwork && <img src={t.artwork} alt="" className="w-full h-[130px] rounded-lg object-cover mb-2" loading="lazy" />}
-                              <button onClick={(e) => { e.stopPropagation(); playTrack({ id: t.id, title: t.title, artist: t.artist, artwork: t.artwork, preview_url: t.preview_url }); }}
-                                className="absolute bottom-4 right-2 w-10 h-10 rounded-full flex items-center justify-center opacity-0 group-hover/tryplay:opacity-100 translate-y-2 group-hover/tryplay:translate-y-0 transition-all duration-200 shadow-xl hover:scale-105"
-                                style={{ background: "linear-gradient(135deg, #a855f7, #7c3aed)", boxShadow: "0 4px 15px rgba(168,85,247,0.4)" }}>
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="white"><polygon points="8,5 19,12 8,19"/></svg>
-                              </button>
-                            </div>
-                            <div className="text-sm font-bold truncate">{t.title}</div>
-                            <div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.55)" }}>{t.artist}</div>
-                            <div className="text-[11px] mt-1" style={{ color: "var(--accent)" }}>{t.genre_hint}</div>
-                            <div className="mt-2 flex gap-2">
-                              <button onClick={(e) => { e.stopPropagation(); playTrack({ id: t.id, title: t.title, artist: t.artist, artwork: t.artwork, preview_url: t.preview_url }); }}
-                                className="px-2.5 py-1 rounded-md text-[11px] font-bold"
-                                style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)" }}>Play</button>
-                              <button onClick={(e) => { e.stopPropagation(); runSearch(`analyze ${t.title} by ${t.artist}`); }}
-                                className="px-2.5 py-1 rounded-md text-[11px] font-bold"
-                                style={{ background: "rgba(168,85,247,0.12)", color: "var(--accent)", border: "1px solid rgba(168,85,247,0.22)" }}>Analyze</button>
-                              <button onClick={(e) => { e.stopPropagation(); addToQueue({ title: t.title, artist: t.artist, artwork: t.artwork, source: "user" }); }}
-                                className="px-2.5 py-1 rounded-md text-[11px] font-bold"
-                                style={{ background: "rgba(59,130,246,0.12)", color: "#60a5fa", border: "1px solid rgba(59,130,246,0.22)" }}>+ Queue</button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Cross-Platform Trending */}
-                  {crossTrending?.tracks?.length > 0 && (
-                    <div className="w-full mt-6 pt-5" style={{ borderTop: "1px solid rgba(255,255,255,0.08)" }}>
-                      <div className="flex items-center justify-between mb-3 px-2">
-                        <h3 className="text-lg font-bold flex items-center gap-2" style={{ color: "rgba(255,255,255,0.7)" }}>
-                          <span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping" style={{ background: "#22c55e" }}></span><span className="relative inline-flex rounded-full h-2.5 w-2.5" style={{ background: "#22c55e" }}></span></span>
-                          Trending Across Platforms
-                        </h3>
-                        <span className="text-[10px]" style={{ color: "rgba(255,255,255,0.3)" }}>Spotify · Apple Music · YouTube</span>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {crossTrending.tracks.slice(0, 10).map((t: any, i: number) => (
-                          <div key={`ct-${i}`} className="flex items-center gap-2.5 p-2.5 rounded-xl cursor-pointer transition-all hover:brightness-110"
-                            style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)" }}
-                            onClick={() => runSearch(`analyze ${t.title} by ${t.artist}`)}>
-                            {t.artwork && <img src={t.artwork} alt="" className="w-10 h-10 rounded-lg" loading="lazy" />}
-                            <div className="flex-1 min-w-0">
-                              <p className="text-sm font-bold truncate">{t.title}</p>
-                              <p className="text-[10px] truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{t.artist}</p>
-                            </div>
-                            <div className="text-right shrink-0">
-                              <span className="text-xs font-bold" style={{ color: t.platform_count >= 3 ? "#22c55e" : t.platform_count >= 2 ? "#f59e0b" : "rgba(255,255,255,0.5)" }}>{t.heat_score}</span>
-                              <p className="text-[8px]" style={{ color: "rgba(255,255,255,0.25)" }}>{t.platform_count}x platform</p>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Trending Music Videos */}
-                  {youtubePreviews.length > 0 && (
-                    <div className="w-full mt-10 pt-7" style={{ borderTop: "1px solid rgba(255,255,255,0.10)" }}>
-                      <div className="flex items-center justify-between mb-4 px-2">
-                        <h3 className="text-xl font-bold" style={{ color: "rgba(255,255,255,0.82)" }}>Trending Music Videos</h3>
-                        <div className="text-sm" style={{ color: "rgba(255,255,255,0.5)" }}>Explore what's hot on YouTube right now</div>
-                      </div>
-
-                      <div className="flex gap-3 overflow-x-auto pb-2 pretty-horizontal-scroll" style={{ scrollbarWidth: "thin" }}>
-                        {youtubePreviews.map((v:any, i:number) => (
-                          <div key={`yt-${v.video_id}-${i}`}
-                            className="shrink-0 w-[260px] rounded-xl p-3"
-                            style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.10)" }}
-                            onClick={() => setYoutubeNowPlaying((cur:any) => cur?.video_id === v.video_id ? null : v)}>
-                            <div className="mb-2 flex items-center justify-between">
-                              <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ background: "rgba(255,0,0,0.15)", color: "#ff7b7b", border: "1px solid rgba(255,0,0,0.35)" }}>#{i+1} Trending</span>
-                              {typeof v.views === "number" && <span className="text-[11px]" style={{ color: "rgba(255,255,255,0.55)" }}>{Math.round(v.views/1000)}K views</span>}
-                            </div>
-                            <div className="w-full rounded-lg overflow-hidden mb-2 relative" style={{ background: "rgba(0,0,0,0.25)", aspectRatio: "9/14" }}>
-                              {youtubeNowPlaying?.video_id === v.video_id ? (
-                                <iframe
-                                  src={v.embed_url || `https://www.youtube.com/embed/${v.video_id}?autoplay=1&mute=1&rel=0&playsinline=1`}
-                                  allow="autoplay; encrypted-media"
-                                  allowFullScreen
-                                  className="absolute inset-0 w-full h-full"
-                                  style={{ border: "none" }}
-                                />
-                              ) : v.thumbnail ? (
-                                <img src={v.thumbnail} alt="" className="w-full h-full object-cover" loading="lazy" />
-                              ) : (
-                                <div className="w-full h-full" />
-                              )}
-                            </div>
-                            <div className="text-sm font-bold line-clamp-2 mb-1">{v.title || v.seed_query}</div>
-                            <div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.6)" }}>{v.channel || "YouTube"}</div>
-                            <div className="mt-3 flex gap-2">
-                              <button onClick={() => { setYoutubeNowPlaying(v); playInMiniPlayer(v.video_id, v.title || "", v.channel || "", v.thumbnail || ""); }}
-                                className="px-2.5 py-1 rounded-md text-xs font-bold"
-                                style={{ background: "rgba(255,0,0,0.16)", border: "1px solid rgba(255,0,0,0.35)", color: "#ff6b6b" }}>Play Video</button>
-                              <a href={v.url} target="_blank" rel="noopener noreferrer"
-                                className="px-2.5 py-1 rounded-md text-xs font-bold"
-                                style={{ background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.14)" }}>YouTube \u2197</a>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <DiscoverFeed
+                  chipFade={chipFade}
+                  activeSuggestions={activeSuggestions}
+                  showMusicMap={showMusicMap}
+                  tasteDNA={tasteDNA}
+                  djMode={djMode}
+                  djVibe={djVibe}
+                  djBuilding={djBuilding}
+                  moodRecs={moodRecs}
+                  dailyRecs={dailyRecs}
+                  dailyAlbums={dailyAlbums}
+                  dailyArtists={dailyArtists}
+                  trySomethingNew={trySomethingNew}
+                  crossTrending={crossTrending}
+                  trendingPlatformFilter={trendingPlatformFilter}
+                  youtubePreviews={youtubePreviews}
+                  youtubeNowPlaying={youtubeNowPlaying}
+                  playingPreview={playingPreview}
+                  isLikedTrack={isLikedTrack}
+                  isLikedAlbum={isLikedAlbum}
+                  onChip={handleChip}
+                  onSearch={runSearch}
+                  onPlayTrack={playTrack}
+                  onOpenTrackAnalysis={openTrackAnalysis}
+                  onToggleLikeTrack={toggleLikeTrack}
+                  onToggleLikeAlbum={toggleLikeAlbum}
+                  onAddToQueue={addToQueue}
+                  onOpenAlbumTracks={openAlbumTracks}
+                  onOpenArtistProfile={openArtistProfile}
+                  onSetShowMusicMap={setShowMusicMap}
+                  onSetDjMode={setDjMode}
+                  onSetDjVibe={setDjVibe}
+                  onHandleDjMode={handleDjMode}
+                  onSetTrendingPlatformFilter={setTrendingPlatformFilter}
+                  onSetYoutubeNowPlaying={setYoutubeNowPlaying}
+                  onPlayInMiniPlayer={playInMiniPlayer}
+                />
               )}
 
               {/* === LOADING STATE: inside canvas === */}
@@ -3697,7 +3885,7 @@ return (
               {/* === ERROR STATE === */}
               {searchError && !loading && (
                 <div className="flex-1 flex flex-col items-center justify-center py-16 animate-fade-up">
-                  <div className="text-4xl mb-3 opacity-40">⚠️</div>
+                  <div className="text-4xl mb-3 opacity-40">😵</div>
                   <p className="text-base font-bold mb-1">Something went wrong</p>
                   <p className="text-sm mb-4" style={{ color: "rgba(255,255,255,0.5)" }}>{searchError}</p>
                   <button onClick={() => { setSearchError(null); runSearch(query); }}
@@ -3713,7 +3901,7 @@ return (
                 <div className="px-5 pb-6 animate-fade-up">
                   {/* Back button - hidden for album (has its own) */}
                   {results?.intent !== "album_tracks" && (
-                    <button onClick={() => { setResults(null); setSpotifyResults([]); setQuery(""); inputRef.current?.focus(); }}
+                    <button onClick={() => { setResults(null); setSpotifyResults([]); setQuery(""); inputRef.current?.focus(); try { window.history.replaceState({}, "", "/search"); } catch {} }}
                       className="flex items-center gap-2 mb-4 text-base font-bold transition-all hover:opacity-80" style={{ color: "rgba(255,255,255,0.6)" }}>
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M19 12H5"/><polyline points="12 19 5 12 12 5"/>
@@ -3722,15 +3910,23 @@ return (
                     </button>
                   )}
 
-                  {/* Mode chips - hidden for album view */}
-                  <div className="mb-4 flex flex-wrap gap-1.5" style={{ display: results?.intent === "album_tracks" ? "none" : undefined }}>
+                  {/* Mode chips - hidden for album + analysis views */}
+                  <div className="mb-4 flex flex-wrap gap-1.5" style={{ display: (results?.intent === "album_tracks" || !!results?.sections || !!results?.analysis_loading) ? "none" : undefined }}>
                     {[
                       { id: "auto", label: "Auto" }, { id: "ask", label: "Ask" }, { id: "tracks", label: "Tracks" },
                       { id: "artists", label: "Artists" }, { id: "discover", label: "Discover" },
                       { id: "profiles", label: "Profiles" }, { id: "playlists", label: "Playlists" },
                     ].map((m) => (
                       <button key={`post-${m.id}`} type="button"
-                        onClick={() => { setSearchMode(m.id as any); runSearch(query); }}
+                        onClick={() => {
+                          const nextMode = m.id as any;
+                          setSearchMode(nextMode);
+                          setResults(null);
+                          setSpotifyResults([]);
+                          setArtistProfile(null);
+                          setTypeahead([]);
+                          if (query.trim()) runSearch(query);
+                        }}
                         className="px-3.5 py-1.5 rounded-full text-sm font-bold transition-all"
                         style={{
                           background: searchMode === m.id ? "rgba(168,85,247,0.2)" : "rgba(255,255,255,0.03)",
@@ -3742,7 +3938,7 @@ return (
                     ))}
                   </div>
 
-                  {relatedQueries.length > 0 && results?.intent !== "album_tracks" && (
+                  {relatedQueries.length > 0 && results?.intent !== "album_tracks" && !results?.sections && !results?.analysis_loading && (
                     <div className="mb-4 rounded-xl p-3" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)" }}>
                       <div className="text-xs font-bold mb-2" style={{ color: "rgba(255,255,255,0.5)" }}>People also searched for</div>
                       <div className="flex flex-wrap gap-2">
@@ -3775,12 +3971,12 @@ return (
                     </div>
                   )}
                   {artistProfile && !artistProfile._loading && (
-                    <div className="flex-1"><ArtistProfileView profile={artistProfile} onPlay={playTrack} onAnalyze={runSearch} onExploreArtist={(id: string) => openArtistProfile(id)} /></div>
+                    <div className="flex-1"><ArtistProfileView profile={artistProfile} onPlay={playTrack} onAnalyze={runSearch} onAnalyzeTrack={openTrackAnalysis} onExploreArtist={(id: string) => openArtistProfile(id)} onOpenAlbum={(name: string, artist?: string, albumId?: string) => openAlbumTracks(name, artist, albumId)} onToggleLike={toggleLikeTrack} isLikedTrack={isLikedTrack} /></div>
                   )}
 
                   {/* Deep Analysis View */}
                   {!artistProfile && results?.sections && !["lyrics_search","mood_playlist","release_radar","music_roast","song_bridge","concert_predict","sample_detection","listening_timeline","music_quiz","taste_match","bpm_match","playlist_surgery"].includes(results?.intent) && (<>
-                    <div className="flex-1"><AnalysisView results={results} onPlay={playTrack} /></div>
+                    <div className="flex-1"><AnalysisView results={results} onPlay={playTrack} onToggleLike={toggleLikeTrack} isLiked={isLikedTrack({ id: results?.track?.spotify_id || results?.track?.id, title: results?.track?.title, artist: results?.track?.artist })} /></div>
 
                     {/* Lyrics Analysis + Sample Detection */}
                     {results?.track?.title && results?.track?.artist && (
@@ -3832,7 +4028,7 @@ return (
                             <p className="text-[10px] font-bold mb-1" style={{ color: "#f59e0b" }}>Contains samples of:</p>
                             {samplesResult.summary.samples_used.map((s: any, i: number) => (
                               <p key={i} className="text-xs ml-2 cursor-pointer hover:underline" style={{ color: "rgba(255,255,255,0.6)" }}
-                                onClick={() => runSearch(`analyze ${s.title} by ${s.artist}`)}>• {s.title} — {s.artist}</p>
+                                onClick={() => openTrackAnalysis({ title: s.title, artist: s.artist })}>• {s.title} — {s.artist}</p>
                             ))}
                           </div>
                         )}
@@ -3841,7 +4037,7 @@ return (
                             <p className="text-[10px] font-bold mb-1" style={{ color: "#22c55e" }}>Was sampled in:</p>
                             {samplesResult.summary.sampled_by.map((s: any, i: number) => (
                               <p key={i} className="text-xs ml-2 cursor-pointer hover:underline" style={{ color: "rgba(255,255,255,0.6)" }}
-                                onClick={() => runSearch(`analyze ${s.title} by ${s.artist}`)}>• {s.title} — {s.artist}</p>
+                                onClick={() => openTrackAnalysis({ title: s.title, artist: s.artist })}>• {s.title} — {s.artist}</p>
                             ))}
                           </div>
                         )}
@@ -3934,7 +4130,7 @@ return (
                         {/* Time-of-day behavior */}
                         {results.time_of_day && (
                           <div className="mt-4 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
-                            <h4 className="text-base font-bold mb-2">🕒 Listening Time Behavior</h4>
+                            <h4 className="text-base font-bold mb-2">⏱️ Listening Time Behavior</h4>
                             <div className="grid grid-cols-2 gap-2 mb-3">
                               <div className="p-3 rounded-lg" style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.2)" }}>
                                 <p className="text-xs" style={{ color: "rgba(255,255,255,0.6)" }}>Late-night share</p>
@@ -3971,10 +4167,10 @@ return (
                           return (
                             <div className="mt-4 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
                               <div className="flex items-center justify-between mb-3">
-                                <h4 className="text-base font-bold">🎤 Similar Artists</h4>
+                                <h4 className="text-base font-bold">🎵 Similar Artists</h4>
                                 <div className="flex gap-1">
-                                  <button onClick={() => moveSimilarCarousel(-1)} className="px-2 py-0.5 rounded text-xs" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>←</button>
-                                  <button onClick={() => moveSimilarCarousel(1)} className="px-2 py-0.5 rounded text-xs" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>→</button>
+                                  <button onClick={() => moveSimilarCarousel(-1)} className="px-2 py-0.5 rounded text-xs" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>&#8249;</button>
+                                  <button onClick={() => moveSimilarCarousel(1)} className="px-2 py-0.5 rounded text-xs" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>&#8250;</button>
                                 </div>
                               </div>
                               <div ref={similarRailRef} className="flex gap-2 overflow-x-auto pb-1 scroll-smooth snap-x" style={{ scrollbarWidth: "none" }}>
@@ -4039,14 +4235,14 @@ return (
                                   draggable
                                   onDragStart={(e) => { e.dataTransfer.setData("application/json", JSON.stringify({ id: t.spotify_id || t.id || "", title: t.name || t.title || "", artist: t.artist || "" })); }}
                                   style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.06)" }}
-                                  onClick={() => runSearch(`analyze ${t.name} by ${t.artist}`)}>
+                                  onClick={() => openTrackAnalysis({ title: t.name, artist: t.artist, id: t.spotify_id || t.id, artwork: t.image || t.artwork, preview_url: t.preview_url })}>
                                   <span className="text-sm font-mono w-8 text-right font-bold" style={{ color: "rgba(255,255,255,0.4)" }}>{String(i + 4).padStart(2, "0")}</span>
                                   {t.image && <img src={t.image} alt="" className="w-10 h-10 rounded-lg object-cover" loading="lazy" />}
                                   <div className="flex-1 min-w-0">
                                     <p className="text-sm font-bold truncate">{t.name}</p>
                                     <p className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{t.artist}</p>
                                   </div>
-                                  <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ background: "rgba(168,85,247,0.1)", color: "var(--accent)" }}>Analyze →</span>
+                                  <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ background: "rgba(168,85,247,0.1)", color: "var(--accent)" }}>Analyze ?</span>
                                 </div>
                               ))}
                             </div>
@@ -4056,23 +4252,101 @@ return (
                         {/* Recommended Tracks */}
                         {results.recommended_tracks && results.recommended_tracks.length > 0 && (
                           <div className="mt-4 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
-                            <h4 className="text-base font-bold mb-3">✨ Recommended For You</h4>
+                            <h4 className="text-base font-bold mb-3">? Recommended For You</h4>
                             <div className="space-y-1.5">
                               {results.recommended_tracks.map((t: any, i: number) => (
                                 <div key={t.spotify_id + i} className="flex items-center gap-3 p-3 rounded-lg transition-all cursor-pointer"
                                   draggable
                                   onDragStart={(e) => { e.dataTransfer.setData("application/json", JSON.stringify({ id: t.spotify_id || t.id || "", title: t.name || t.title || "", artist: t.artist || "" })); }}
                                   style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.06)" }}
-                                  onClick={() => runSearch(`analyze ${t.name} by ${t.artist}`)}>
+                                  onClick={() => openTrackAnalysis({ title: t.name, artist: t.artist, id: t.spotify_id || t.id, artwork: t.image || t.artwork, preview_url: t.preview_url })}>
                                   <span className="text-sm font-mono w-8 text-right font-bold" style={{ color: "rgba(255,255,255,0.4)" }}>{String(i + 4).padStart(2, "0")}</span>
                                   {t.image && <img src={t.image} alt="" className="w-10 h-10 rounded-lg object-cover" loading="lazy" />}
                                   <div className="flex-1 min-w-0">
                                     <p className="text-sm font-bold truncate">{t.name}</p>
                                     <p className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{t.artist}</p>
                                   </div>
-                                  <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ background: "rgba(34,197,94,0.1)", color: "#22c55e" }}>Discover →</span>
+                                  <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ background: "rgba(34,197,94,0.1)", color: "#22c55e" }}>Discover ?</span>
                                 </div>
                               ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Save to Playlist CTA */}
+                        {((results.results && results.results.length > 0) || spotifyResults.length > 0 || (results.recommended_tracks && results.recommended_tracks.length > 0)) && (
+                          <div className="mt-4 flex items-center justify-between p-3 rounded-xl" style={{ background: "rgba(168,85,247,0.08)", border: "1px solid rgba(168,85,247,0.22)" }}>
+                            <div>
+                              <p className="text-sm font-bold" style={{ color: "rgba(255,255,255,0.9)" }}>Save these results</p>
+                              <p className="text-xs" style={{ color: "rgba(255,255,255,0.55)" }}>Create a new playlist or add to an existing one</p>
+                            </div>
+                            <button onClick={openSaveToPlaylist}
+                              className="px-4 py-2 rounded-lg text-sm font-bold transition-all hover:scale-[1.02]"
+                              style={{ background: "linear-gradient(135deg,#a855f7,#7c3aed)", color: "white" }}>
+                              Save to Playlist
+                            </button>
+                          </div>
+                        )}
+
+                        {saveToast && (
+                          <div className="fixed top-4 right-4 z-[10040] px-4 py-2 rounded-lg text-sm font-bold"
+                            style={{ background: "rgba(20,16,32,0.96)", border: "1px solid rgba(168,85,247,0.35)", color: "white" }}>
+                            {saveToast}
+                          </div>
+                        )}
+
+                        {/* Save modal */}
+                        {saveToPlaylistOpen && (
+                          <div className="fixed inset-0 z-[10030] flex items-end sm:items-center justify-center" onClick={() => setSaveToPlaylistOpen(false)}>
+                            <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)" }} />
+                            <div className="relative w-full sm:max-w-2xl max-h-[85vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl p-4 sm:p-6"
+                              onClick={(e) => e.stopPropagation()}
+                              style={{ background: "rgba(14,12,20,0.98)", border: "1px solid rgba(255,255,255,0.08)" }}>
+                              <div className="flex items-center justify-between mb-4">
+                                <h3 className="text-lg font-bold">Save to Playlist</h3>
+                                <button onClick={() => setSaveToPlaylistOpen(false)} className="text-xs px-2 py-1 rounded" style={{ background: "rgba(255,255,255,0.06)" }}>Close</button>
+                              </div>
+                              <div className="flex gap-2 mb-4">
+                                <button onClick={() => setSavePlaylistMode("create")} className="px-3 py-1.5 rounded-lg text-sm font-bold" style={{ background: savePlaylistMode === "create" ? "rgba(168,85,247,0.22)" : "rgba(255,255,255,0.06)" }}>Create New</button>
+                                <button onClick={() => setSavePlaylistMode("existing")} className="px-3 py-1.5 rounded-lg text-sm font-bold" style={{ background: savePlaylistMode === "existing" ? "rgba(168,85,247,0.22)" : "rgba(255,255,255,0.06)" }}>Add to Existing</button>
+                              </div>
+
+                              {savePlaylistMode === "create" ? (
+                                <input value={savePlaylistName} onChange={(e) => setSavePlaylistName(e.target.value)} placeholder="Playlist name"
+                                  className="w-full mb-4 rounded-lg px-3 py-2 text-sm"
+                                  style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.08)" }} />
+                              ) : (
+                                <select value={savePlaylistId || ""} onChange={(e) => setSavePlaylistId(e.target.value ? Number(e.target.value) : null)}
+                                  className="w-full mb-4 rounded-lg px-3 py-2 text-sm"
+                                  style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.08)" }}>
+                                  <option value="">Select playlist</option>
+                                  {(vaultPlaylists || []).map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                                </select>
+                              )}
+
+                              <div className="text-xs font-bold mb-2" style={{ color: "rgba(255,255,255,0.55)" }}>Tracks ({saveTracks.filter((t:any)=>t._selected!==false).length}/{saveTracks.length})</div>
+                              <div className="space-y-1.5 max-h-[45vh] overflow-y-auto pr-1 mb-4">
+                                {saveTracks.map((t: any, i: number) => (
+                                  <label key={`${t.spotify_id || t.title}-${i}`} className="flex items-center gap-3 p-2 rounded-lg" style={{ background: "rgba(255,255,255,0.03)" }}>
+                                    <input type="checkbox" checked={t._selected !== false}
+                                      onChange={(e) => setSaveTracks(prev => prev.map((x, ix) => ix === i ? { ...x, _selected: e.target.checked } : x))} />
+                                    {t.artwork && <img src={t.artwork} alt="" className="w-9 h-9 rounded object-cover" />}
+                                    <div className="min-w-0 flex-1">
+                                      <p className="text-sm font-bold truncate">{t.title}</p>
+                                      <p className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{t.artist}</p>
+                                    </div>
+                                  </label>
+                                ))}
+                              </div>
+
+                              <div className="flex items-center justify-end gap-2">
+                                <button onClick={() => setSaveToPlaylistOpen(false)} className="px-3 py-2 rounded-lg text-sm" style={{ background: "rgba(255,255,255,0.06)" }}>Cancel</button>
+                                <button disabled={saveSubmitting || (savePlaylistMode === "existing" && !savePlaylistId)} onClick={submitSaveToPlaylist}
+                                  className="px-4 py-2 rounded-lg text-sm font-bold disabled:opacity-50"
+                                  style={{ background: "linear-gradient(135deg,#a855f7,#7c3aed)", color: "white" }}>
+                                  {saveSubmitting ? "Saving..." : "Save"}
+                                </button>
+                              </div>
                             </div>
                           </div>
                         )}
@@ -4082,7 +4356,7 @@ return (
                           <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-4 animate-in slide-in-from-bottom-4 duration-500">
                             {results.results.slice(0, 3).map((t: any, i: number) => (
                               <button key={`hero-${t.spotify_id || i}`}
-                                onClick={() => t.spotify_id ? runSearch(`analyze ${t.title || t.name} by ${t.artist}`) : null}
+                                onClick={() => t.spotify_id ? openTrackAnalysis({ id: t.spotify_id || t.id, title: t.title || t.name, artist: t.artist, artwork: t.image || t.artwork, preview_url: t.preview_url }) : null}
                                 className="group relative rounded-xl overflow-hidden aspect-square transition-all hover:scale-[1.03] hover:shadow-2xl"
                                 style={{ border: "1px solid rgba(255,255,255,0.1)" }}>
                                 {t.image ? (
@@ -4110,11 +4384,11 @@ return (
                         {results.results && results.results.length > 3 && (
                           <div className="mt-3 space-y-1.5">
                             {results.results.slice(3).map((t: any, i: number) => (
-                              <div key={t.spotify_id || t.name + i} className="group flex items-center gap-3 p-3 rounded-lg transition-all cursor-pointer hover:brightness-110"
+                              <div key={t.spotify_id || t.id || `${t.name || t.title || "track"}-${i}`} className="group flex items-center gap-3 p-3 rounded-lg transition-all cursor-pointer hover:brightness-110"
                                 draggable
                                   onDragStart={(e) => { e.dataTransfer.setData("application/json", JSON.stringify({ id: t.spotify_id || t.id || "", title: t.name || t.title || "", artist: t.artist || "" })); }}
                                   style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.06)" }}
-                                onClick={() => t.spotify_id ? runSearch(`analyze ${t.title || t.name} by ${t.artist}`) : null}>
+                                onClick={() => t.spotify_id ? openTrackAnalysis({ id: t.spotify_id || t.id, title: t.title || t.name, artist: t.artist, artwork: t.image || t.artwork, preview_url: t.preview_url }) : null}>
                                 <span className="text-sm font-mono w-8 text-right font-bold" style={{ color: "rgba(255,255,255,0.4)" }}>{String(i + 4).padStart(2, "0")}</span>
                                 {t.image && <img src={t.image} alt="" className="w-10 h-10 rounded-lg object-cover" loading="lazy" />}
                                 <div className="flex-1 min-w-0">
@@ -4182,7 +4456,7 @@ return (
                         {/* Concert alerts */}
                         {concerts && concerts.length > 0 && (
                           <div className="mt-4 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
-                            <h4 className="text-sm font-bold mb-2">🎪 Upcoming Shows</h4>
+                            <h4 className="text-sm font-bold mb-2">🎫 Upcoming Shows</h4>
                             <div className="space-y-1.5">
                               {concerts.slice(0, 5).map((ev: any, i: number) => (
                                 <a key={i} href={ev.url} target="_blank" rel="noopener noreferrer"
@@ -4205,365 +4479,45 @@ return (
                     </div>
                   )}
 
-                  {/* Spotify track/artist list results */}
-                  {spotifyResults.length > 0 && (
-                    <div>
-                      {(() => {
-                        const isArtistList = spotifyResults[0]?._entityType === "artist" || searchMode === "artists";
-                        return (
-                          <>
-                            {/* Non-album header */}
-                            {results?.intent !== "album_tracks" && (
-                              <div className="flex items-center justify-between mb-3">
-                                <h2 className="text-xl font-bold">{isArtistList ? "Artists" : "Tracks"}</h2>
-                                <span className="text-xs" style={{ color: "rgba(255,255,255,0.5)" }}>{applySmartFilters(spotifyResults).length} results</span>
-                              </div>
-                            )}
-
-                            {/* ===== SPOTIFY-STYLE ALBUM PAGE ===== */}
-                            {results?.intent === "album_tracks" && results?.album && (
-                              <div className="mb-4">
-                                {/* Back button */}
-                                {albumHistory.length > 0 && (
-                                  <button onClick={() => { const prev = albumHistory[albumHistory.length - 1]; setAlbumHistory(h => h.slice(0, -1)); runSearch(prev); }}
-                                    className="flex items-center gap-1.5 mb-4 text-sm font-bold transition-all hover:underline"
-                                    style={{ color: "rgba(255,255,255,0.5)" }}>
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><polyline points="15,18 9,12 15,6"/></svg>
-                                    Back
-                                  </button>
-                                )}
-
-                                {/* Hero: Album art + info with gradient bg */}
-                                <div className="relative rounded-2xl overflow-hidden mb-5" style={{ background: "linear-gradient(135deg, rgba(168,85,247,0.15) 0%, rgba(12,10,24,0.95) 60%)" }}>
-                                  <div className="flex items-end gap-6 p-6">
-                                    {(results.album.images?.[0] || spotifyResults?.[0]?.album?.images?.[0]) ? (
-                                      <img src={results.album.images?.[0]?.url || spotifyResults[0]?.album?.images?.[0]?.url} alt="" className="w-[200px] h-[200px] rounded-xl shadow-2xl shrink-0" style={{ boxShadow: "0 8px 40px rgba(0,0,0,0.5)" }} loading="lazy" />
-                                    ) : (
-                                      <div className="w-[200px] h-[200px] rounded-xl flex items-center justify-center text-5xl shrink-0" style={{ background: "rgba(168,85,247,0.1)" }}>&#127925;</div>
-                                    )}
-                                    <div className="flex-1 min-w-0 pb-1">
-                                      <p className="text-[11px] font-bold tracking-widest mb-1" style={{ color: "rgba(168,85,247,0.7)" }}>ALBUM</p>
-                                      <h1 className="text-4xl font-black leading-tight mb-2 truncate" style={{ letterSpacing: "-0.02em" }}>{results.album.name}</h1>
-                                      <div className="flex items-center gap-2 flex-wrap">
-                                        <button onClick={() => openArtistProfile(results.album.artists?.[0]?.id, results.album.artists?.[0]?.name)}
-                                          className="text-sm font-bold hover:underline" style={{ color: "rgba(255,255,255,0.9)" }}>
-                                          {results.album.artists?.map((a:any)=>a.name).join(", ")}
-                                        </button>
-                                        {results.album.release_date && (
-                                          <span className="text-sm" style={{ color: "rgba(255,255,255,0.4)" }}>&middot; {results.album.release_date.slice(0,4)}</span>
-                                        )}
-                                        <span className="text-sm" style={{ color: "rgba(255,255,255,0.4)" }}>&middot; {spotifyResults.length} songs</span>
-                                        <span className="text-sm" style={{ color: "rgba(255,255,255,0.4)" }}>&middot; {Math.floor(spotifyResults.reduce((a:number,t:any) => a + (t.duration_ms || 0), 0) / 60000)} min</span>
-                                      </div>
-                                    </div>
-                                  </div>
-                                </div>
-
-                                {/* Action buttons row */}
-                                <div className="flex items-center gap-3 mb-5">
-                                  {/* Play All - big purple circle */}
-                                  <button onClick={() => { const tracks = shuffleMode ? [...spotifyResults].sort(() => Math.random() - 0.5) : spotifyResults; if (tracks[0]) playTrack({ id: tracks[0].id, title: tracks[0].name, artist: tracks[0].artists?.map((a:any)=>a.name).join(", "), artwork: tracks[0].album?.images?.[0]?.url, preview_url: tracks[0].preview_url }); }}
-                                    className="w-14 h-14 rounded-full flex items-center justify-center transition-all hover:scale-105 active:scale-95"
-                                    style={{ background: "linear-gradient(135deg, #a855f7, #7c3aed)", boxShadow: "0 4px 20px rgba(168,85,247,0.3)" }}>
-                                    <svg width="24" height="24" viewBox="0 0 24 24" fill="white"><polygon points="8,5 19,12 8,19"/></svg>
-                                  </button>
-                                  {/* Shuffle */}
-                                  <button onClick={() => setShuffleMode(!shuffleMode)}
-                                    className="w-10 h-10 rounded-full flex items-center justify-center transition-all hover:scale-105 active:scale-95"
-                                    style={{ background: shuffleMode ? "rgba(168,85,247,0.2)" : "transparent", color: shuffleMode ? "#a855f7" : "rgba(255,255,255,0.5)" }}>
-                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><polyline points="16,3 21,3 21,8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21,16 21,21 16,21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
-                                  </button>
-                                  {/* Save */}
-                                  <button className="w-10 h-10 rounded-full flex items-center justify-center transition-all hover:scale-105 active:scale-95"
-                                    style={{ color: "rgba(255,255,255,0.5)" }}>
-                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-                                  </button>
-                                  {/* Analyze Album */}
-                                  <button onClick={() => runSearch(`analyze album ${results.album.name} by ${results.album.artists?.[0]?.name || ""}`)}
-                                    className="w-10 h-10 rounded-full flex items-center justify-center transition-all hover:scale-105 active:scale-95"
-                                    style={{ color: "rgba(255,255,255,0.5)" }} title="AI Analyze Album">
-                                    <span style={{ fontSize: "18px" }}>&#129504;</span>
-                                  </button>
-                                </div>
-
-                                {/* Column headers */}
-                                <div className="flex items-center gap-4 px-4 pb-2 mb-1" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
-                                  <span className="w-8 text-right text-xs font-bold" style={{ color: "rgba(255,255,255,0.35)" }}>#</span>
-                                  <span className="flex-1 text-xs font-bold ml-14" style={{ color: "rgba(255,255,255,0.35)" }}>Title</span>
-                                  <span className="w-[200px] text-xs font-bold hidden sm:block" style={{ color: "rgba(255,255,255,0.35)" }}>Artist</span>
-                                  <span className="w-8 flex items-center justify-center" style={{ color: "rgba(255,255,255,0.35)" }}>
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>
-                                  </span>
-                                </div>
-
-                                {/* Track list */}
-                                <div className="space-y-0" onClick={() => albumTrackMenu && setAlbumTrackMenu(null)}>
-                                  {(shuffleMode ? [...spotifyResults].sort(() => Math.random() - 0.5) : spotifyResults).map((track: any, i: number) => (
-                                    <div key={track.id || i}
-                                      className="flex items-center gap-4 px-4 py-3 rounded-lg group cursor-pointer transition-all hover:bg-white/[0.04]"
-                                      onClick={() => playTrack({ id: track.id, spotify_id: track.id, title: track.name, name: track.name, artist: track.artists?.map((a:any)=>a.name).join(", ") || "", artwork: track.album?.images?.[0]?.url, preview_url: track.preview_url })}>
-                                      {/* Number / Play icon */}
-                                      <div className="w-8 text-right shrink-0">
-                                        <span className="text-base font-mono font-bold group-hover:hidden" style={{ color: "rgba(255,255,255,0.4)" }}>{i + 1}</span>
-                                        <svg className="hidden group-hover:block ml-auto" width="18" height="18" viewBox="0 0 24 24" fill="#a855f7"><polygon points="6,3 20,12 6,21"/></svg>
-                                      </div>
-                                      {/* Track artwork */}
-                                      {(track.album?.images?.[0]?.url || results.album?.images?.[0]?.url || spotifyResults?.[0]?.album?.images?.[0]?.url) && (
-                                        <img src={track.album?.images?.[0]?.url || results.album?.images?.[0]?.url || spotifyResults[0]?.album?.images?.[0]?.url} alt="" className="w-11 h-11 rounded-lg shrink-0" loading="lazy" />
-                                      )}
-                                      {/* Title + explicit badge */}
-                                      <div className="flex-1 min-w-0">
-                                        <p className="text-base font-bold truncate leading-tight">{track.name}</p>
-                                        <div className="flex items-center gap-1.5 mt-0.5">
-                                          {track.explicit && <span className="inline-block px-1 py-0 rounded text-[8px] font-black" style={{ background: "rgba(255,255,255,0.15)", color: "rgba(255,255,255,0.6)", lineHeight: "14px" }}>E</span>}
-                                          <p className="text-sm truncate sm:hidden" style={{ color: "rgba(255,255,255,0.4)" }}>{track.artists?.map((a:any)=>a.name).join(", ")}</p>
-                                        </div>
-                                      </div>
-                                      {/* Artist (hidden on small screens) */}
-                                      <div className="w-[200px] hidden sm:block min-w-0">
-                                        <p className="text-sm truncate" style={{ color: "rgba(255,255,255,0.45)" }}>
-                                          {track.artists?.map((a:any)=>a.name).join(", ")}
-                                        </p>
-                                      </div>
-                                      {/* Heart on hover */}
-                                      <button onClick={(e) => { e.stopPropagation(); handleSaveTrack(track.id); }}
-                                        className="w-8 h-8 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all hover:scale-110"
-                                        style={{ color: savedTracks.has(track.id) ? "#a855f7" : "rgba(255,255,255,0.4)" }}>
-                                        {savedTracks.has(track.id) ? "♥" : "♡"}
-                                      </button>
-                                      {/* Duration */}
-                                      <span className="w-14 text-right text-sm font-mono shrink-0" style={{ color: "rgba(255,255,255,0.4)" }}>
-                                        {track.duration_ms ? `${Math.floor(track.duration_ms / 60000)}:${String(Math.floor((track.duration_ms % 60000) / 1000)).padStart(2, "0")}` : "--"}
-                                      </span>
-                                      {/* ⋯ More menu */}
-                                      <div className="relative opacity-0 group-hover:opacity-100 transition-all shrink-0">
-                                        <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(albumTrackMenu === track.id ? null : track.id); }}
-                                          className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition-all"
-                                          style={{ color: "rgba(255,255,255,0.5)" }}>
-                                          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
-                                        </button>
-                                        {albumTrackMenu === track.id && (
-                                          <div className="absolute right-0 top-10 z-50 w-56 rounded-xl py-1.5 shadow-2xl"
-                                            style={{ background: "rgba(22,20,30,0.98)", border: "1px solid rgba(255,255,255,0.08)", backdropFilter: "blur(24px)", boxShadow: "0 8px 40px rgba(0,0,0,0.6)" }}>
-                                            <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); addToQueue({ title: track.name, artist: track.artists?.map((a:any)=>a.name).join(", ") || "", artwork: track.album?.images?.[0]?.url, source: "user" }); }}
-                                              className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
-                                              style={{ color: "rgba(255,255,255,0.85)" }}>
-                                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                                              Queue It Up
-                                            </button>
-                                            <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); handleSaveTrack(track.id); }}
-                                              className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
-                                              style={{ color: "rgba(255,255,255,0.85)" }}>
-                                              <svg width="15" height="15" viewBox="0 0 24 24" fill={savedTracks.has(track.id) ? "#a855f7" : "none"} stroke="currentColor" strokeWidth="2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-                                              {savedTracks.has(track.id) ? "Liked" : "Drop a Like"}
-                                            </button>
-                                            <div className="my-1" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }} />
-                                            <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); runSearch(`analyze ${track.name} by ${track.artists?.map((a:any)=>a.name).join(", ") || ""}`); }}
-                                              className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
-                                              style={{ color: "rgba(255,255,255,0.85)" }}>
-                                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
-                                              Deep Dive
-                                            </button>
-                                            <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); runSearch(`songs like ${track.name} by ${track.artists?.map((a:any)=>a.name).join(", ") || ""}`); }}
-                                              className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
-                                              style={{ color: "rgba(255,255,255,0.85)" }}>
-                                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                                              Find Similar Vibes
-                                            </button>
-                                            <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); /* TODO: add to playlist */ }}
-                                              className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
-                                              style={{ color: "rgba(255,255,255,0.85)" }}>
-                                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
-                                              Stash in Playlist
-                                            </button>
-                                            <div className="my-1" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }} />
-                                            <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); openArtistProfile(track.artists?.[0]?.id, track.artists?.[0]?.name); }}
-                                              className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
-                                              style={{ color: "rgba(255,255,255,0.85)" }}>
-                                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                                              Meet the Artist
-                                            </button>
-                                            <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); runSearch(`what songs sample ${track.name} by ${track.artists?.map((a:any)=>a.name).join(", ") || ""}`); }}
-                                              className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
-                                              style={{ color: "rgba(255,255,255,0.85)" }}>
-                                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-                                              Sample Origins
-                                            </button>
-                                            <button onClick={(e) => { e.stopPropagation(); setAlbumTrackMenu(null); navigator.clipboard?.writeText(`${track.name} by ${track.artists?.map((a:any)=>a.name).join(", ") || ""}`); }}
-                                              className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
-                                              style={{ color: "rgba(255,255,255,0.85)" }}>
-                                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16,6 12,2 8,6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
-                                              Share
-                                            </button>
-                                          </div>
-                                        )}
-                                      </div>
-                                    </div>
-                                  ))}
-                                </div>
-
-                                {/* Footer: release date + copyright */}
-                                {results.album.release_date && (
-                                  <div className="mt-6 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
-                                    <p className="text-xs font-bold" style={{ color: "rgba(255,255,255,0.4)" }}>{results.album.release_date}</p>
-                                    {results.album.label && <p className="text-[10px] mt-1" style={{ color: "rgba(255,255,255,0.25)" }}>&copy; {results.album.label}</p>}
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                            <div className="space-y-1" style={{ display: results?.intent === "album_tracks" ? "none" : "block" }}>
-                              {rankAndExplain(applySmartFilters(shuffleMode ? [...spotifyResults].sort(() => Math.random() - 0.5) : spotifyResults).filter((t:any)=>{ const ex=parseQueryControls(query); const artist=String(t?.artists?.[0]?.name||t?.artist||"").toLowerCase(); const genres=String((t?.artists?.[0]?.genres||[]).join(" ")).toLowerCase(); return !ex.artists.some((a:string)=>artist.includes(a.toLowerCase())) && !ex.genres.some((g:string)=>genres.includes(g.toLowerCase())); }), query).slice(0, resultPage * RESULTS_PER_PAGE).map((track: any, i: number) => {
-                                if (isArtistList) {
-                                  return (
-                                    <div key={track.id} className="flex items-center gap-4 p-4 rounded-xl transition-all group cursor-pointer"
-                                      draggable
-                                  onDragStart={(e) => { e.dataTransfer.setData("application/json", JSON.stringify({ id: track.spotify_id || track.id || "", title: track.name || "", artist: track.artist || "" })); }}
-                                  style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.06)" }}
-                                      onClick={() => runSearch(`who sounds like ${track.name}`)}>
-                                      <span className="text-sm font-mono w-8 text-right font-bold" style={{ color: "rgba(255,255,255,0.4)" }}>{String(i + 4).padStart(2, "0")}</span>
-                                      {track.image ? <img src={track.image} alt="" className="w-14 h-14 rounded-full object-cover" loading="lazy" /> :
-                                        <div className="w-14 h-14 rounded-full flex items-center justify-center text-xl" style={{ background: "rgba(255,255,255,0.05)" }}>🎤</div>}
-                                      <div className="flex-1 min-w-0">
-                                        <p className="text-sm font-bold truncate">{track.name}</p>
-                                        <p className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{(track.genres || []).slice(0, 2).join(", ") || "Artist"}</p>
-                                      </div>
-                                      <span className="text-sm font-bold" style={{ color: "rgba(255,255,255,0.5)" }}>{Math.round((track.followers_total || 0) / 1000)}K</span>
-                                      <button onClick={(e) => { e.stopPropagation(); router.push(`/compare?mode=artists&a=${encodeURIComponent(query)}&b=${encodeURIComponent(track.name)}`); }}
-                                        className="px-4 py-2.5 text-sm font-bold rounded-lg"
-                                        style={{ background: "rgba(168,85,247,0.1)", color: "var(--accent)", border: "1px solid rgba(168,85,247,0.2)" }}>Compare</button>
-                                    </div>
-                                  );
-                                }
-                                return (
-                                  <div key={track.id} className="flex items-center gap-4 p-4 rounded-xl transition-all group cursor-pointer"
-                                  style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.06)" }}
-                                    onClick={() => playTrack({ id: track.id, spotify_id: track.id, title: track.name, name: track.name, artist: track.artists?.map((a:any)=>a.name).join(", ") || "", artwork: track.album?.images?.[0]?.url, preview_url: track.preview_url })}
-                                    draggable
-                                    onDragStart={(e) => {
-                                      const payload = {
-                                        id: track.id || track.spotify_id,
-                                        spotify_id: track.id || track.spotify_id,
-                                        name: track.name,
-                                        title: track.name,
-                                        artist: track.artists?.map((a:any)=>a.name).join(", "),
-                                        preview_url: track.preview_url || previewFallbacks[track.id]?.deezerPreview,
-                                        artwork: track.album?.images?.[0]?.url,
-                                      };
-                                      e.dataTransfer.setData("application/json", JSON.stringify(payload));
-                                      e.dataTransfer.effectAllowed = "copy";
-                                    }}
-                                    >
-                                    <div className="w-8 shrink-0 flex items-center justify-center">
-                                      <span className="text-sm font-mono font-bold group-hover:hidden" style={{ color: "rgba(255,255,255,0.4)" }}>{String(i + 4).padStart(2, "0")}</span>
-                                      <svg className="hidden group-hover:block" width="16" height="16" viewBox="0 0 24 24" fill="#a855f7"><polygon points="6,3 20,12 6,21"/></svg>
-                                    </div>
-                                    {track.album?.images?.[0] ? <img src={track.album.images[0].url} alt="" className="w-14 h-14 rounded-xl object-cover" loading="lazy" /> :
-                                      <div className="w-14 h-14 rounded-xl flex items-center justify-center text-xl" style={{ background: "rgba(255,255,255,0.05)" }}>🎵</div>}
-                                    <div className="flex-1 min-w-0">
-                                      <p className="text-lg font-bold truncate">{track.name}</p>
-                                      <p className="text-base truncate" style={{ color: "rgba(255,255,255,0.6)" }}>
-                                        {track.artists?.map((a: any, idx: number) => (
-                                          <span key={a.id || a.name}>
-                                            <button
-                                              onClick={(e) => { e.stopPropagation(); openArtistProfile(a.id, a.name); }}
-                                              className="underline-offset-2 hover:underline"
-                                              style={{ color: "rgba(168,85,247,0.9)" }}>
-                                              {a.name}
-                                            </button>
-                                            {idx < (track.artists?.length || 0) - 1 ? ", " : ""}
-                                          </span>
-                                        ))}
-                                      </p>
-                                    </div>
-                                    <span className="text-xs font-mono" style={{ color: "rgba(255,255,255,0.4)" }}>{Math.floor(track.duration_ms / 60000)}:{String(Math.floor((track.duration_ms % 60000) / 1000)).padStart(2, "0")}</span>
-                                    {audioFeatures[track.id] && (
-                                      <div className="flex gap-1">
-                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold" style={{ background: "rgba(59,130,246,0.08)", color: "#60a5fa" }}>{audioFeatures[track.id].bpm} BPM</span>
-                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold" style={{ background: "rgba(34,197,94,0.08)", color: "#22c55e" }}>{audioFeatures[track.id].key}</span>
-                                      </div>
-                                    )}
-                                    <button onClick={(e) => { e.stopPropagation(); handleSaveTrack(track.id); }}
-                                      className="w-8 h-8 rounded-lg flex items-center justify-center hover:scale-110 active:scale-90 transition-all opacity-0 group-hover:opacity-100"
-                                      style={{ color: savedTracks.has(track.id) ? "#a855f7" : "rgba(255,255,255,0.35)" }}>
-                                      {savingTrack === track.id ? "..." : savedTracks.has(track.id) ? "♥" : "♡"}
-                                    </button>
-                                    <div className="relative opacity-0 group-hover:opacity-100 transition-all shrink-0">
-                                      <button onClick={(e) => { e.stopPropagation(); setTrackMenu(trackMenu === track.id ? null : track.id); }}
-                                        className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition-all"
-                                        style={{ color: "rgba(255,255,255,0.5)" }}>
-                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
-                                      </button>
-                                      {trackMenu === track.id && (
-                                        <div className="absolute right-0 top-10 z-50 w-56 rounded-xl py-1.5 shadow-2xl"
-                                          style={{ background: "rgba(22,20,30,0.98)", border: "1px solid rgba(255,255,255,0.08)", backdropFilter: "blur(24px)", boxShadow: "0 8px 40px rgba(0,0,0,0.6)" }}>
-                                          <button onClick={(e) => { e.stopPropagation(); setTrackMenu(null); addToQueue({ title: track.name, artist: track.artists?.map((a:any)=>a.name).join(", ") || "", artwork: track.album?.images?.[0]?.url, source: "user" }); }}
-                                            className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
-                                            style={{ color: "rgba(255,255,255,0.85)" }}>
-                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                                            Queue It Up
-                                          </button>
-                                          <button onClick={(e) => { e.stopPropagation(); setTrackMenu(null); handleSaveTrack(track.id); }}
-                                            className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
-                                            style={{ color: "rgba(255,255,255,0.85)" }}>
-                                            <svg width="15" height="15" viewBox="0 0 24 24" fill={savedTracks.has(track.id) ? "#a855f7" : "none"} stroke="currentColor" strokeWidth="2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-                                            {savedTracks.has(track.id) ? "Liked" : "Drop a Like"}
-                                          </button>
-                                          <div className="my-1" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }} />
-                                          <button onClick={(e) => { e.stopPropagation(); setTrackMenu(null); runSearch(`analyze ${track.name} by ${track.artists?.[0]?.name || ""}`); }}
-                                            className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
-                                            style={{ color: "rgba(255,255,255,0.85)" }}>
-                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
-                                            Deep Dive
-                                          </button>
-                                          <button onClick={(e) => { e.stopPropagation(); setTrackMenu(null); runSearch(`songs like ${track.name} by ${track.artists?.[0]?.name || ""}`); }}
-                                            className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
-                                            style={{ color: "rgba(255,255,255,0.85)" }}>
-                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                                            Find Similar Vibes
-                                          </button>
-                                          <button onClick={(e) => { e.stopPropagation(); setTrackMenu(null); /* TODO: playlist picker */ }}
-                                            className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
-                                            style={{ color: "rgba(255,255,255,0.85)" }}>
-                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
-                                            Stash in Playlist
-                                          </button>
-                                          <div className="my-1" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }} />
-                                          <button onClick={(e) => { e.stopPropagation(); setTrackMenu(null); openArtistProfile(track.artists?.[0]?.id, track.artists?.[0]?.name); }}
-                                            className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
-                                            style={{ color: "rgba(255,255,255,0.85)" }}>
-                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                                            Meet the Artist
-                                          </button>
-                                          <button onClick={(e) => { e.stopPropagation(); setTrackMenu(null); runSearch(`what songs sample ${track.name} by ${track.artists?.[0]?.name || ""}`); }}
-                                            className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
-                                            style={{ color: "rgba(255,255,255,0.85)" }}>
-                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-                                            Sample Origins
-                                          </button>
-                                          <button onClick={(e) => { e.stopPropagation(); setTrackMenu(null); navigator.clipboard?.writeText(`${track.name} by ${track.artists?.map((a:any)=>a.name).join(", ") || ""}`); }}
-                                            className="w-full text-left px-4 py-2.5 text-[13px] font-semibold flex items-center gap-3 hover:bg-white/[0.06] transition-all"
-                                            style={{ color: "rgba(255,255,255,0.85)" }}>
-                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16,6 12,2 8,6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
-                                            Share
-                                          </button>
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </>
-                        );
-                      })()}
-                      {spotifyResults.length > resultPage * RESULTS_PER_PAGE && (
-                        <button onClick={() => setResultPage(p => p + 1)}
-                          className="w-full mt-3 py-3 rounded-xl text-sm font-bold transition-all hover:brightness-110"
-                          style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}>
-                          Load More ({spotifyResults.length - resultPage * RESULTS_PER_PAGE} remaining)
-                        </button>
-                      )}
-                    </div>
+                  {/* Spotify track/artist list results (search/list contexts only) */}
+                  {spotifyResults.length > 0 && !results?.sections && !results?.analysis_loading && (
+                    <SearchResultsList
+                      results={results}
+                      spotifyResults={spotifyResults}
+                      query={query}
+                      searchMode={searchMode}
+                      resultPage={resultPage}
+                      resultsPerPage={RESULTS_PER_PAGE}
+                      shuffleMode={shuffleMode}
+                      albumHistory={albumHistory}
+                      albumAnalysis={albumAnalysis}
+                      albumAnalysisLoading={albumAnalysisLoading}
+                      albumTrackMenu={albumTrackMenu}
+                      savedTracks={savedTracks}
+                      savingTrack={savingTrack}
+                      trackMenu={trackMenu}
+                      audioFeatures={audioFeatures}
+                      previewFallbacks={previewFallbacks}
+                      isLikedTrack={isLikedTrack}
+                      isLikedAlbum={isLikedAlbum}
+                      filteredTracks={rankAndExplain(applySmartFilters(shuffleMode ? [...spotifyResults].sort(() => Math.random() - 0.5) : spotifyResults).filter((t:any)=>{ const ex=parseQueryControls(query); const artist=String(t?.artists?.[0]?.name||t?.artist||"").toLowerCase(); const genres=String((t?.artists?.[0]?.genres||[]).join(" ")).toLowerCase(); return !ex.artists.some((a:string)=>artist.includes(a.toLowerCase())) && !ex.genres.some((g:string)=>genres.includes(g.toLowerCase())); }), query)}
+                      onPlayTrack={playTrack}
+                      onOpenTrackAnalysis={openTrackAnalysis}
+                      onOpenArtistProfile={openArtistProfile}
+                      onHandleSaveTrack={handleSaveTrack}
+                      onToggleLikeTrack={toggleLikeTrack}
+                      onToggleLikeAlbum={toggleLikeAlbum}
+                      onAddToQueue={addToQueue}
+                      onOpenPlaylistPickerForTrack={openPlaylistPickerForTrack}
+                      onRunSearch={runSearch}
+                      onSetTrackMenu={setTrackMenu}
+                      onSetAlbumTrackMenu={setAlbumTrackMenu}
+                      onSetShuffleMode={setShuffleMode}
+                      onSetAlbumHistory={setAlbumHistory}
+                      onSetResultPage={setResultPage}
+                      onAnalyzeOpenAlbum={analyzeOpenAlbum}
+                      routerPush={(url) => router.push(url)}
+                    />
                   )}
 
                   {!results && !artistProfile && spotifyResults.length === 0 && (
@@ -4589,29 +4543,45 @@ return (
                 {analyticsOpen && <span className="flex-1 text-left text-base font-extrabold tracking-wide">Intelligent Analytics</span>}
                 <span style={{ fontSize: "12px", color: "rgba(255,255,255,0.4)" }}>{analyticsOpen ? String.fromCharCode(9654) : String.fromCharCode(9664)}</span>
               </button>
-              {analyticsOpen ? (<div className="p-5 flex-1 flex flex-col gap-3 overflow-y-auto pretty-horizontal-scroll" style={{ scrollbarWidth: "thin" }}>
+              {analyticsOpen ? (<div className="p-3.5 flex-1 flex flex-col gap-3 overflow-y-auto pretty-horizontal-scroll" style={{ scrollbarWidth: "thin" }}>
 
-              {/* Breakout Detector */}
+              {/* Breakout Detector — real momentum data */}
               <div className="rounded-xl p-3" style={{ background: "rgba(245,158,11,0.05)", border: "1px solid rgba(245,158,11,0.12)" }}>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold flex items-center gap-1" style={{ color: "#f59e0b" }}>⚡ Breakout Detector</span>
+                  <span className="text-xs font-bold flex items-center gap-1" style={{ color: "#f59e0b" }}>📡 Breakout Detector</span>
                   <button onClick={loadBreakouts} disabled={breakoutLoading}
-                    className="text-[10px] px-2 py-0.5 rounded-full font-bold"
+                    className="text-[10px] px-2 py-0.5 rounded-full font-bold transition-all"
                     style={{ background: "rgba(245,158,11,0.15)", color: "#f59e0b" }}>
-                    {breakoutLoading ? "..." : "Scan"}</button>
+                    {breakoutLoading ? "Scanning..." : "Scan"}</button>
                 </div>
-                {breakoutArtists?.breakout_artists?.slice(0, 5).map((a: any, i: number) => (
-                  <div key={i} className="flex items-center gap-2 py-1.5 cursor-pointer" onClick={() => runSearch(a.name)}
+                {breakoutArtists?.breakout_artists?.slice(0, 8).map((a: any, i: number) => {
+                  const score = a.momentum_score ?? a.breakout_probability ?? 0;
+                  const growth = a.popularity_delta_7d || a.follower_delta_7d || 0;
+                  return (
+                  <div key={i} className="flex items-center gap-2 py-1.5 cursor-pointer hover:brightness-125 transition-all" onClick={() => runSearch(a.name)}
                     style={{ borderTop: i ? "1px solid rgba(255,255,255,0.04)" : "none" }}>
                     {a.image && <img src={a.image} alt="" className="w-7 h-7 rounded-full" loading="lazy" />}
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold truncate">{a.name}</p>
-                      <p className="text-[9px]" style={{ color: "rgba(255,255,255,0.3)" }}>{a.followers?.toLocaleString()} followers</p>
+                      <p className="text-[9px] truncate" style={{ color: "rgba(255,255,255,0.3)" }}>
+                        {a.followers?.toLocaleString()} followers
+                        {a.genres?.length > 0 && <span> · {a.genres[0]}</span>}
+                      </p>
                     </div>
-                    <span className="text-sm font-black" style={{ color: a.breakout_probability > 70 ? "#22c55e" : "#f59e0b" }}>{a.breakout_probability}%</span>
+                    <div className="text-right shrink-0">
+                      <span className="text-sm font-black" style={{ color: score > 60 ? "#22c55e" : score > 30 ? "#f59e0b" : "rgba(255,255,255,0.5)" }}>{Math.round(score)}</span>
+                      {growth > 0 && <p className="text-[8px] font-bold" style={{ color: "#22c55e" }}>+{growth}</p>}
+                    </div>
                   </div>
-                ))}
+                );})}
                 {!breakoutArtists && <p className="text-[10px]" style={{ color: "rgba(255,255,255,0.3)" }}>Scan to find artists about to blow up</p>}
+                {breakoutArtists?.source === "stored" && (
+                  <button onClick={async () => { setBreakoutLoading(true); try { const scan = await api.breakoutScan(); if (scan?.artists?.length) setBreakoutArtists({ breakout_artists: scan.artists, source: "live_scan" }); } catch {} setBreakoutLoading(false); }}
+                    className="w-full text-[9px] mt-2 py-1 rounded text-center font-bold"
+                    style={{ color: "rgba(245,158,11,0.5)", background: "rgba(245,158,11,0.05)" }}>
+                    Refresh with live scan
+                  </button>
+                )}
               </div>
 
 
@@ -4755,57 +4725,16 @@ return (
                     </div>
                   )}
 
-                  <div className="space-y-3">
-                  {(discoverySignals ? [
-                    { ...(discoverySignals.signals?.signal_feed || {}), _fallbackKey: "Signal Feed", _fallbackSub: "Live cross-platform movement", _fallbackDesc: "Tracks artists gaining momentum across multiple platforms in real time." },
-                    { ...(discoverySignals.signals?.bridge_map || {}), _fallbackKey: "Bridge Map", _fallbackSub: "Artists connecting scenes", _fallbackDesc: "Finds artists that connect two different genre scenes." },
-                    { ...(discoverySignals.signals?.contrast_engine || {}), _fallbackKey: "Contrast Engine", _fallbackSub: "High-distance compare pairs", _fallbackDesc: "Surfaces artist pairs with very different styles but overlapping audiences." },
-                    { ...(discoverySignals.signals?.opportunity_gaps || {}), _fallbackKey: "Opportunity Gaps", _fallbackSub: "Platform imbalance", _fallbackDesc: "Shows artists strong on one platform but underexposed on another." },
-                    { ...(discoverySignals.signals?.emerging_nodes || {}), _fallbackKey: "Emerging Nodes", _fallbackSub: "Early discovery signal", _fallbackDesc: "Share of lower-popularity artists in your taste graph." },
-                    { ...(discoverySignals.signals?.scene_drift || {}), _fallbackKey: "Scene Drift", _fallbackSub: "Genre spread over time", _fallbackDesc: "How much your listening is spreading across different genres." },
-                  ] : []).map((card: any, idx: number) => {
-                    const score = typeof card.score === "number" ? card.score : 50;
-                    const title = card.key || card._fallbackKey;
-                    const sub = card.sub || card._fallbackSub;
-                    const desc = DISCOVERY_DESCRIPTIONS[title] || card._fallbackDesc || "";
-                    const colors = ["#a855f7","#22c55e","#3b82f6","#f59e0b","#ef4444","#06b6d4"];
-                    const color = colors[idx % colors.length];
-                    return (
-                    <button key={title} onClick={() => runSearch(card.q || title)}
-                      className="w-full flex flex-col items-center p-6 rounded-2xl transition-all hover:scale-[1.02] hover:brightness-110 group"
-                      style={{ background: `linear-gradient(135deg, rgba(255,255,255,0.03), ${color}08)`, border: "1px solid rgba(255,255,255,0.08)", boxShadow: `0 4px 20px ${color}10` }}>
-                      <div className="relative w-32 h-32 mb-3">
-                        {/* outer pulse ring */}
-                        <div className="absolute inset-0 rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-500" style={{ border: `2px solid ${color}30`, animation: "pulse 2s ease-in-out infinite" }} />
-                        <svg viewBox="0 0 36 36" className="w-full h-full" style={{ transform: "rotate(-90deg)" }}>
-                          {/* track */}
-                          <circle cx="18" cy="18" r="15.9" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="2.5"/>
-                          {/* glow behind */}
-                          <circle cx="18" cy="18" r="15.9" fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round"
-                            strokeDasharray={`${score} 100`} opacity="0.3" style={{ filter: "blur(3px)" }}/>
-                          {/* main arc */}
-                          <circle cx="18" cy="18" r="15.9" fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round"
-                            strokeDasharray={`${score} 100`}
-                            style={{ transition: "stroke-dasharray 1.8s cubic-bezier(0.4, 0, 0.2, 1)", transitionDelay: `${idx * 0.2}s` }}/>
-                        </svg>
-                        <div className="absolute inset-0 flex flex-col items-center justify-center">
-                          <span className="text-3xl font-black" style={{ color }}>{score}</span>
-                          <span className="text-xs font-bold tracking-wider" style={{ color: "rgba(255,255,255,0.45)" }}>/ 100</span>
-                        </div>
-                      </div>
-                      <div className="text-lg font-bold text-center">{title}</div>
-                      <div className="text-sm text-center mt-0.5" style={{ color: `${color}cc` }}>{sub}</div>
-                      <div className="text-sm text-center mt-2 leading-relaxed" style={{ color: "rgba(255,255,255,0.45)" }}>{desc}</div>
-                      <div className="mt-2 text-xs font-bold tracking-widest opacity-0 group-hover:opacity-100 transition-opacity" style={{ color: `${color}aa` }}>EXPLORE</div>
-                    </button>
-                  );})}
-                  </div>
-                  {!discoverySignals && !discoveryLoading && (
-                    <div className="text-xs text-center py-4" style={{ color: "rgba(255,255,255,0.4)" }}>Discovery signals unavailable</div>
-                  )}
-                  {discoveryLoading && (
-                    <div className="text-xs text-center py-4" style={{ color: "rgba(255,255,255,0.4)" }}>Loading signals...</div>
-                  )}
+                  {/* Compact Labs link */}
+                  <a href="/labs" className="w-full flex items-center gap-3 p-4 rounded-2xl transition-all hover:scale-[1.01] hover:brightness-110 group"
+                    style={{ background: "linear-gradient(135deg, rgba(168,85,247,0.06), rgba(59,130,246,0.04))", border: "1px solid rgba(168,85,247,0.15)" }}>
+                    <span className="text-2xl">🧪</span>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-bold">Music Intelligence Labs</div>
+                      <div className="text-xs" style={{ color: "rgba(255,255,255,0.4)" }}>6 experimental tools · Beta</div>
+                    </div>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.4)" strokeWidth="2"><path d="M9 18l6-6-6-6"/></svg>
+                  </a>
 
 
                 </>
@@ -4840,313 +4769,6 @@ export default function SearchPage() {
 
 
 
-  const ArtistProfileView = ({ profile, onPlay, onAnalyze, onExploreArtist }: { profile: any; onPlay: any; onAnalyze: (q: string) => void; onExploreArtist: (id: string) => void }) => {
-    const a = profile.artist;
-    const [showMore, setShowMore] = useState<{ tracks: number; albums: number; guest: number; related: number }>({ tracks: 10, albums: 12, guest: 18, related: 8 });
-    const formatNum = (n: number) => n >= 1_000_000 ? (n/1_000_000).toFixed(1) + "M" : n >= 1_000 ? (n/1_000).toFixed(0) + "K" : String(n);
 
-    const buildArtistBlurb = () => {
-      const genres: string[] = (a?.genres || []).slice(0, 4);
-      const top = (profile?.top_tracks || []).slice(0, 4).map((t: any) => t.name).filter(Boolean);
-      const pop = Number(a?.popularity || 0);
-      const followers = Number(a?.followers || 0);
-      const years = (profile?.albums || []).map((al: any) => Number((al?.release_date || "").slice(0,4))).filter((y: number) => y > 1900).sort((x: number, y: number) => x - y);
-      const debut = years[0];
-      const impact = pop >= 85 ? "a mainstream anchor with global replay power" : pop >= 70 ? "a crossover force with consistent chart gravity" : pop >= 55 ? "a growing name with real audience stickiness" : "a niche leader with strong cult momentum";
-      const phase = debut ? `Since around ${debut},` : "Over time,";
-      const palette = genres.length ? `${a?.name} draws from ${genres.slice(0, 2).join(" and ")}${genres[2] ? `, layering in ${genres[2]} textures` : ""}${genres[3] ? ` and flashes of ${genres[3]}` : ""}.` : `${a?.name} builds a sound around melody, rhythm, and atmosphere with clear identity.`;
-      const reach = followers >= 10_000_000 ? "Their fanbase now moves at headline scale, with major release moments landing instantly." : followers >= 3_000_000 ? "They carry heavyweight momentum across major platforms and playlists." : followers >= 500_000 ? "They sit in a strong growth lane, bridging core fans and broader discovery." : "They are still in an early-breakout lane, but with clear directional momentum.";
-      const songs = top.length ? `Records like ${top.map((t: string) => `"${t}"`).join(", ")} show how they balance hooks, mood, and personality without sounding generic.` : "Their catalog repeatedly favors memorable writing and strong sonic character.";
-      const close = `Right now, they read as ${impact} - an artist who can work both in solo mode and in collaborative records without losing signature tone.`;
-      return `${phase} ${palette} ${reach} ${songs} ${close}`;
-    };
-
-    return (
-      <div className="animate-fade-up w-full space-y-4">
-        <div className="relative rounded-2xl overflow-hidden p-8" style={{ background: "linear-gradient(135deg, rgba(18,18,22,0.97), rgba(168,85,247,0.08))", border: "1px solid rgba(168,85,247,0.15)", minHeight: "200px" }}>
-          {a.images?.[0]?.url && <div className="absolute inset-0 opacity-15" style={{ background: `url(${a.images[0].url}) center/cover`, filter: "blur(50px) saturate(1.5)" }} />}
-          <div className="relative z-10 flex items-center gap-6">
-            {a.images?.[0]?.url && <img src={a.images[0].url} alt="" className="w-32 h-32 rounded-full object-cover" style={{ border: "3px solid rgba(168,85,247,0.3)", boxShadow: "0 0 30px rgba(168,85,247,0.2)" }} loading="lazy" />}
-            <div className="flex-1">
-              <h2 className="text-4xl font-black tracking-tight">{a.name}</h2>
-              <div className="flex flex-wrap gap-2 mt-2">{(a.genres || []).map((g: string) => (<span key={g} className="px-3 py-1 rounded-full text-xs font-bold" style={{ background: "rgba(168,85,247,0.1)", color: "var(--accent)" }}>{g}</span>))}</div>
-              <div className="flex gap-6 mt-4"><div><span className="text-2xl font-black">{formatNum(a.followers || 0)}</span><span className="text-xs ml-1" style={{ color: "rgba(255,255,255,0.4)" }}>followers</span></div><div><span className="text-2xl font-black" style={{ color: "var(--accent)" }}>{a.popularity}</span><span className="text-xs ml-1" style={{ color: "rgba(255,255,255,0.4)" }}>/100 popularity</span></div></div>
-              {a.external_urls?.spotify && <a href={a.external_urls.spotify} target="_blank" rel="noopener noreferrer" className="inline-block mt-3 px-4 py-2 rounded-lg text-xs font-bold" style={{ background: "rgba(30,215,96,0.1)", color: "#1ed760", border: "1px solid rgba(30,215,96,0.2)" }}>Open in Spotify</a>}
-            </div>
-          </div>
-        </div>
-
-        <div className="p-5 rounded-2xl" style={{ background: "linear-gradient(135deg, rgba(168,85,247,0.08), rgba(59,130,246,0.05))", border: "1px solid rgba(168,85,247,0.15)" }}>
-          <div className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{ color: "rgba(168,85,247,0.75)" }}>Artist Snapshot</div>
-          <p className="text-base leading-7 font-medium" style={{ color: "rgba(255,255,255,0.82)" }}>{buildArtistBlurb()}</p>
-        </div>
-
-        <div className="text-xs font-bold uppercase tracking-wider" style={{ color: "rgba(168,85,247,0.6)" }}>Spotlight</div>
-        {profile.top_tracks?.length > 0 && (<div className="p-6 rounded-2xl" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.08)" }}><h3 className="text-xl font-bold mb-4" style={{ background: "linear-gradient(135deg, #a855f7, #6366f1)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>Top Tracks</h3><div className="space-y-1">{profile.top_tracks.slice(0, showMore.tracks).map((t: any, i: number) => (<div key={t.id} className="flex items-center gap-3 p-3 rounded-xl transition-all hover:brightness-110 cursor-pointer group" style={{ background: i % 2 === 0 ? "rgba(255,255,255,0.02)" : "transparent" }} onClick={() => { onAnalyze(`analyze ${t.name} by ${a.name}`); try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch {} }}
-                              draggable
-                              onDragStart={(e) => { e.dataTransfer.setData("application/json", JSON.stringify({ id: t.id, title: t.name, artist: a.name, uri: t.uri || "", artwork: t.artwork })); }}
-                              ><span className="text-sm font-bold w-6 text-center" style={{ color: "rgba(255,255,255,0.3)" }}>{i + 1}</span>{t.artwork && <img src={t.artwork} alt="" className="w-10 h-10 rounded-lg object-cover" loading="lazy" />}<div className="flex-1 min-w-0"><div className="text-sm font-bold truncate">{t.name}</div><div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.4)" }}><button onClick={(e)=>{e.stopPropagation(); onAnalyze(`album ${t.album} by ${a.name}`);}} className="hover:underline" style={{ color: "rgba(59,130,246,0.9)" }}>{t.album}</button></div></div><div className="text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>{t.duration_ms ? `${Math.floor(t.duration_ms/60000)}:${String(Math.floor((t.duration_ms%60000)/1000)).padStart(2,"0")}` : ""}</div><div className="text-xs font-bold px-2 py-1 rounded-md" style={{ background: "rgba(168,85,247,0.1)", color: "var(--accent)" }}>{t.popularity}</div><button onClick={(e) => { e.stopPropagation(); onAnalyze(`analyze ${t.name} by ${a.name}`); try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch {} }} className="px-2 py-1 rounded-md text-[10px] font-bold" style={{ background: "rgba(59,130,246,0.12)", color: "#60a5fa", border: "1px solid rgba(59,130,246,0.25)" }}>Analyze</button>{t.preview_url && (<button onClick={(e) => { e.stopPropagation(); onPlay({ id: t.id, title: t.name, artist: a.name, artwork: t.artwork, preview_url: t.preview_url }); }} className="opacity-0 group-hover:opacity-100 transition-opacity w-8 h-8 rounded-full flex items-center justify-center" style={{ background: "rgba(168,85,247,0.2)" }}><svg width="12" height="12" viewBox="0 0 24 24" fill="white"><polygon points="8,5 19,12 8,19"/></svg></button>)}</div>))}</div>
-          {profile.top_tracks.length > showMore.tracks && (
-            <div className="mt-3 flex justify-center">
-              <button onClick={() => setShowMore(prev => ({ ...prev, tracks: prev.tracks + 10 }))}
-                className="px-3 py-1.5 rounded-lg text-xs font-bold"
-                style={{ background: "rgba(168,85,247,0.12)", border: "1px solid rgba(168,85,247,0.25)", color: "var(--accent)" }}>
-                Show More Tracks
-              </button>
-            </div>
-          )}
-        </div>)}
-
-        <div className="text-xs font-bold uppercase tracking-wider" style={{ color: "rgba(168,85,247,0.6)" }}>Catalog</div>
-        {profile.albums?.length > 0 && (<div className="p-6 rounded-2xl" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.08)" }}><h3 className="text-xl font-bold mb-4">Discography</h3><div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3">{profile.albums.slice(0, showMore.albums).map((al: any) => (<div key={al.id} className="group cursor-pointer transition-all hover:scale-[1.03]" onClick={() => onAnalyze(`album ${al.name} by ${a.name}`)}>{al.artwork ? <img src={al.artwork} alt="" className="w-full aspect-square rounded-xl object-cover" loading="lazy" /> : <div className="w-full aspect-square rounded-xl" style={{ background: "rgba(255,255,255,0.05)" }} />}<div className="text-xs font-bold mt-1.5 truncate">{al.name}</div><div className="text-[10px]" style={{ color: "rgba(255,255,255,0.3)" }}>{al.release_date?.slice(0,4)} {String.fromCodePoint(0x00B7)} {al.album_type}</div></div>))}</div>
-          {profile.albums.length > showMore.albums && (
-            <div className="mt-3 flex justify-center">
-              <button onClick={() => setShowMore(prev => ({ ...prev, albums: prev.albums + 12 }))}
-                className="px-3 py-1.5 rounded-lg text-xs font-bold"
-                style={{ background: "rgba(59,130,246,0.12)", border: "1px solid rgba(59,130,246,0.25)", color: "#60a5fa" }}>
-                Show More Albums
-              </button>
-            </div>
-          )}
-        </div>)}
-
-        <div className="text-xs font-bold uppercase tracking-wider" style={{ color: "rgba(168,85,247,0.6)" }}>Guest Cuts</div>
-        <div className="p-6 rounded-2xl" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.08)" }}><h3 className="text-xl font-bold mb-2">Guest Cuts</h3><p className="text-sm mb-4" style={{ color: "rgba(255,255,255,0.5)" }}>Tracks and projects where {a.name} appears as a collaborator.</p>{(profile.guest_tracks || []).length > 0 ? (
-          <>
-            <div className="space-y-2">
-              {(profile.guest_tracks || []).slice(0, showMore.guest).map((t: any, i: number) => (
-                <div key={t.id || i} draggable
-                              onDragStart={(e) => { e.dataTransfer.setData("application/json", JSON.stringify({ id: t.id || "", title: t.name || "", artist: t.artist_name || "" })); }}
-                              className="flex items-center gap-3 p-3 rounded-xl cursor-pointer group" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }} onClick={() => { onAnalyze(`analyze ${t.name} by ${a.name}`); try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch {} }}>
-                  {t.artwork ? <img src={t.artwork} alt="" className="w-10 h-10 rounded-lg object-cover" loading="lazy" /> : <div className="w-10 h-10 rounded-lg" style={{ background: "rgba(255,255,255,0.05)" }} />}
-                  <div className="flex-1 min-w-0">
-                    <div className="text-xs font-bold truncate">{t.name}</div>
-                    <div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.35)" }}>{t.primary_artist || "Collab"} {String.fromCodePoint(0x00B7)} <button onClick={(e)=>{e.stopPropagation(); onAnalyze(`album ${t.album} by ${a.name}`);}} className="hover:underline" style={{ color: "rgba(59,130,246,0.9)" }}>{t.album}</button></div>
-                  </div>
-                  {t.preview_url && <button onClick={(e) => { e.stopPropagation(); onPlay({ id: t.id, title: t.name, artist: a.name, artwork: t.artwork, preview_url: t.preview_url }); }} className="opacity-0 group-hover:opacity-100 transition-opacity w-7 h-7 rounded-full flex items-center justify-center" style={{ background: "rgba(168,85,247,0.2)" }}><svg width="11" height="11" viewBox="0 0 24 24" fill="white"><polygon points="8,5 19,12 8,19"/></svg></button>}
-                </div>
-              ))}
-            </div>
-            {(profile.guest_tracks || []).length > showMore.guest && (
-              <div className="mt-3 flex justify-center">
-                <button onClick={() => setShowMore(prev => ({ ...prev, guest: prev.guest + 12 }))}
-                  className="px-3 py-1.5 rounded-lg text-xs font-bold"
-                  style={{ background: "rgba(34,197,94,0.12)", border: "1px solid rgba(34,197,94,0.25)", color: "#22c55e" }}>
-                  Show More Features
-                </button>
-              </div>
-            )}
-          </>
-        ) : (profile.appears_on || []).length > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">{(profile.appears_on || []).slice(0, 18).map((al: any) => (<div key={al.id} className="group cursor-pointer" onClick={() => onAnalyze(`album ${al.name}`)}>{al.artwork ? <img src={al.artwork} alt="" className="w-full aspect-square rounded-xl object-cover" loading="lazy" /> : <div className="w-full aspect-square rounded-xl" style={{ background: "rgba(255,255,255,0.05)" }} />}<div className="text-xs font-bold mt-1.5 truncate">{al.name}</div><div className="text-xs truncate" style={{ color: "rgba(255,255,255,0.35)" }}>{(al.artists || []).map((x: any) => x.name).slice(0,2).join(', ')}</div></div>))}</div>
-        ) : (<div className="text-sm" style={{ color: "rgba(255,255,255,0.45)" }}>No featured appearances found yet.</div>)} </div>
-
-        {profile.related_artists?.length > 0 && (<div className="p-6 rounded-2xl" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.08)" }}><h3 className="text-xl font-bold mb-4">Fans Also Like</h3><div className="grid grid-cols-4 gap-3">{profile.related_artists.slice(0, showMore.related).map((r: any) => (<div key={r.id} className="text-center cursor-pointer transition-all hover:scale-[1.05]" onClick={() => onExploreArtist(r.id)}>{r.image ? <img src={r.image} alt="" className="w-16 h-16 rounded-full mx-auto object-cover" loading="lazy" /> : <div className="w-16 h-16 rounded-full mx-auto" style={{ background: "rgba(255,255,255,0.05)" }} />}<div className="text-xs font-bold mt-1.5 truncate">{r.name}</div><div className="text-[10px]" style={{ color: "rgba(255,255,255,0.3)" }}>{(r.genres || []).slice(0,1).join("")}</div></div>))}</div>
-          {profile.related_artists.length > showMore.related && (
-            <div className="mt-3 flex justify-center">
-              <button onClick={() => setShowMore(prev => ({ ...prev, related: prev.related + 8 }))}
-                className="px-3 py-1.5 rounded-lg text-xs font-bold"
-                style={{ background: "rgba(234,179,8,0.12)", border: "1px solid rgba(234,179,8,0.25)", color: "#facc15" }}>
-                Show More Artists
-              </button>
-            </div>
-          )}
-        </div>)}
-      </div>
-    );
-  };
-
-  const LyricalTab = ({ track, features, sections }: { track: any; features: any; sections: any }) => {
-    const [lyricsData, setLyricsData] = useState<any>(null);
-    const [lyricsLoading, setLyricsLoading] = useState(false);
-    const [geniusData, setGeniusData] = useState<any>(null);
-
-    useEffect(() => {
-      const fetchLyrics = async () => {
-        setLyricsLoading(true);
-        try {
-          // Fetch from Genius
-          const primaryArtist = String(track.artist || "").split(",")[0].replace(/\s*feat\..*/i, "").trim();
-          const cleanTitle = String(track.title || "").replace(/\(feat\.[^)]+\)/ig, "").trim();
-          const genius: any = await api.geniusSearch(`${cleanTitle} ${primaryArtist || track.artist}`).catch(() => null);
-          const geniusList = genius?.results || genius?.hits || [];
-          if (geniusList.length > 0) {
-            setGeniusData(geniusList[0]);
-            // Fetch actual lyrics
-            const lyricsRes: any = await api.geniusLyrics(geniusList[0].id).catch(() => null);
-            if (lyricsRes?.lyrics) {
-              setLyricsData(lyricsRes);
-            }
-          }
-          // Fallback to lyrics.ovh
-          if (!lyricsData) {
-            const primaryArtist = String(track.artist || "").split(",")[0].replace(/\s*feat\..*/i, "").trim();
-            let fallback: any = await api.searchLyrics(primaryArtist || track.artist, cleanTitle || track.title).catch(() => null);
-            if (!fallback?.lyrics) {
-              fallback = await api.searchLyrics(primaryArtist || track.artist, String(cleanTitle || track.title).split("-")[0].trim()).catch(() => null);
-            }
-            if (fallback?.lyrics) {
-              setLyricsData(fallback);
-            }
-          }
-        } catch {}
-        setLyricsLoading(false);
-      };
-      fetchLyrics();
-    }, [track.title, track.artist]);
-
-    const wordCount = lyricsData?.lyrics ? lyricsData.lyrics.split(/\s+/).filter((w: string) => w.length > 0).length : 0;
-    const lineCount = lyricsData?.lyrics ? lyricsData.lyrics.split("\n").filter((l: string) => l.trim().length > 0).length : 0;
-    const uniqueWords = lyricsData?.lyrics ? new Set(lyricsData.lyrics.toLowerCase().replace(/[^a-z\s]/g, "").split(/\s+/).filter((w: string) => w.length > 2)).size : 0;
-    const lexicalDiversity = wordCount > 0 ? Math.round((uniqueWords / wordCount) * 100) : 0;
-
-    return (
-      <div className="space-y-4 animate-fade-up">
-        {/* Vocal Stats Grid */}
-        <div className="grid grid-cols-2 gap-3">
-          <div className="p-5 rounded-2xl metric-card-pop" style={{ background: "linear-gradient(135deg, rgba(34,197,94,0.08), rgba(18,18,22,0.95))", border: "1px solid rgba(34,197,94,0.12)" }}>
-            <div className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: "rgba(34,197,94,0.6)" }}>Sentiment</div>
-            <div className="text-4xl font-black" style={{ color: "#22c55e" }}>
-              {features.valence != null ? (features.valence > 0.6 ? "Positive" : features.valence > 0.35 ? "Neutral" : "Dark") : "\u2014"}
-            </div>
-            <div className="mt-2 h-2 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.06)" }}>
-              <div className="h-full rounded-full progress-bar-fill" style={{ "--target-width": `${(features.valence || 0) * 100}%`, background: "linear-gradient(90deg, #ef4444, #eab308, #22c55e)" } as any} />
-            </div>
-          </div>
-          <div className="p-5 rounded-2xl metric-card-pop" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.08)", animationDelay: "0.1s" }}>
-            <div className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: "rgba(59,130,246,0.6)" }}>Vocal Density</div>
-            <div className="text-4xl font-black">
-              {features.speechiness != null ? (features.speechiness > 0.33 ? "High" : features.speechiness > 0.15 ? "Medium" : "Low") : "\u2014"}
-            </div>
-            <div className="text-xs mt-2" style={{ color: "rgba(255,255,255,0.4)" }}>
-              {features.speechiness != null ? `${Math.round(features.speechiness * 100)}% speech detected` : ""}
-            </div>
-          </div>
-        </div>
-
-        {/* Vocal Analysis Cards */}
-        <div className="grid grid-cols-3 gap-3">
-          <div className="p-4 rounded-xl text-center metric-card-pop" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.08)", animationDelay: "0.2s" }}>
-            <div className="text-2xl font-bold" style={{ color: "#a855f7" }}>{sections.vocal_and_speech?.data?.type || "Melodic"}</div>
-            <div className="text-[10px] mt-1" style={{ color: "rgba(255,255,255,0.4)" }}>Vocal Style</div>
-          </div>
-          <div className="p-4 rounded-xl text-center metric-card-pop" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.08)", animationDelay: "0.3s" }}>
-            <div className="text-2xl font-bold" style={{ color: "#3b82f6" }}>
-              {features.energy != null && features.valence != null ? `${Math.round(((features.energy + (1 - features.valence)) / 2) * 100)}%` : "\u2014"}
-            </div>
-            <div className="text-[10px] mt-1" style={{ color: "rgba(255,255,255,0.4)" }}>Confidence</div>
-          </div>
-          <div className="p-4 rounded-xl text-center metric-card-pop" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.08)", animationDelay: "0.4s" }}>
-            <div className="text-2xl font-bold" style={{ color: "#eab308" }}>{sections.mood_and_emotion?.data?.quadrant || "\u2014"}</div>
-            <div className="text-[10px] mt-1" style={{ color: "rgba(255,255,255,0.4)" }}>Mood</div>
-          </div>
-        </div>
-
-        {/* Theme Tags */}
-        <div className="p-4 rounded-xl flex flex-wrap gap-2" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.08)" }}>
-          <span className="text-xs font-bold mr-2" style={{ color: "rgba(255,255,255,0.4)" }}>Themes:</span>
-          {[
-            features.energy > 0.6 ? "Energy" : "Reflection",
-            features.energy > 0.6 ? "Intensity" : "Atmosphere",
-            features.valence < 0.4 ? "Melancholy" : features.valence > 0.7 ? "Celebration" : "Introspection",
-            features.speechiness > 0.3 ? "Storytelling" : "Melody-driven",
-            features.acousticness > 0.5 ? "Organic" : "Produced",
-            features.danceability > 0.6 ? "Rhythmic" : "Free-form",
-          ].map(tag => (
-            <span key={tag} className="px-3 py-1 rounded-full text-xs font-bold" style={{ background: "rgba(34,197,94,0.1)", color: "#22c55e" }}>{tag}</span>
-          ))}
-        </div>
-
-        {/* Genius Song Info */}
-        {geniusData && (
-          <div className="p-5 rounded-2xl" style={{ background: "linear-gradient(135deg, rgba(255,255,133,0.04), rgba(18,18,22,0.95))", border: "1px solid rgba(255,255,133,0.12)" }}>
-            <div className="flex items-center gap-3 mb-3">
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center text-sm font-black" style={{ background: "rgba(255,255,133,0.15)", color: "#ffff85" }}>G</div>
-              <div>
-                <h4 className="text-base font-bold">Genius</h4>
-                <p className="text-xs" style={{ color: "rgba(255,255,255,0.4)" }}>Song intelligence</p>
-              </div>
-              {geniusData.url && (
-                <a href={geniusData.url} target="_blank" rel="noopener noreferrer" className="ml-auto px-3 py-1.5 rounded-lg text-xs font-bold transition-all hover:brightness-110" style={{ background: "rgba(255,255,133,0.1)", color: "#ffff85", border: "1px solid rgba(255,255,133,0.2)" }}>
-                  View on Genius
-                </a>
-              )}
-            </div>
-            {geniusData.header_image_url && (
-              <img src={geniusData.header_image_url} alt="" className="w-full h-32 object-cover rounded-xl mb-3 opacity-60" loading="lazy" />
-            )}
-            {geniusData.stats && (
-              <div className="grid grid-cols-3 gap-2">
-                {geniusData.stats.pageviews && <div className="text-center p-2 rounded-lg" style={{ background: "rgba(255,255,255,0.03)" }}><div className="text-lg font-bold">{(geniusData.stats.pageviews / 1000).toFixed(0)}K</div><div className="text-[10px]" style={{ color: "rgba(255,255,255,0.4)" }}>Views</div></div>}
-                {geniusData.stats.annotations && <div className="text-center p-2 rounded-lg" style={{ background: "rgba(255,255,255,0.03)" }}><div className="text-lg font-bold">{geniusData.stats.annotations}</div><div className="text-[10px]" style={{ color: "rgba(255,255,255,0.4)" }}>Annotations</div></div>}
-                {geniusData.stats.contributors && <div className="text-center p-2 rounded-lg" style={{ background: "rgba(255,255,255,0.03)" }}><div className="text-lg font-bold">{geniusData.stats.contributors}</div><div className="text-[10px]" style={{ color: "rgba(255,255,255,0.4)" }}>Contributors</div></div>}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Lyrics */}
-        <div className="p-6 rounded-2xl" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.08)" }}>
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-xl font-bold" style={{ background: "linear-gradient(135deg, #22c55e, #3b82f6)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>Lyrics</h3>
-            {wordCount > 0 && (
-              <div className="flex gap-3 text-xs" style={{ color: "rgba(255,255,255,0.4)" }}>
-                <span>{wordCount} words</span>
-                <span>{lineCount} lines</span>
-                <span>{lexicalDiversity}% unique</span>
-              </div>
-            )}
-          </div>
-          {lyricsLoading ? (
-            <div className="flex items-center gap-3 py-8 justify-center">
-              <div className="w-5 h-5 rounded-full border-2 border-t-transparent animate-spin" style={{ borderColor: "rgba(34,197,94,0.3)", borderTopColor: "transparent" }} />
-              <span className="text-sm" style={{ color: "rgba(255,255,255,0.4)" }}>Fetching lyrics...</span>
-            </div>
-          ) : lyricsData?.lyrics ? (
-            <div className="max-h-[500px] overflow-y-auto pr-2 custom-scrollbar">
-              <pre className="whitespace-pre-wrap font-sans text-sm leading-7" style={{ color: "rgba(255,255,255,0.7)" }}>
-                {lyricsData.lyrics}
-              </pre>
-            </div>
-          ) : (
-            <div className="text-center py-8">
-              <p className="text-sm" style={{ color: "rgba(255,255,255,0.4)" }}>Lyrics not available</p>
-              <a href={`https://genius.com/search?q=${encodeURIComponent(track.title + " " + track.artist)}`} target="_blank" rel="noopener noreferrer"
-                className="inline-block mt-3 px-4 py-2 rounded-lg text-xs font-bold transition-all hover:brightness-110" style={{ background: "rgba(255,255,133,0.1)", color: "#ffff85", border: "1px solid rgba(255,255,133,0.2)" }}>
-                Search on Genius
-              </a>
-            </div>
-          )}
-        </div>
-
-        {/* Lexical Diversity Meter */}
-        {wordCount > 0 && (
-          <div className="p-5 rounded-2xl" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.08)" }}>
-            <h4 className="text-sm font-bold mb-3" style={{ color: "rgba(255,255,255,0.6)" }}>Vocabulary Richness</h4>
-            <div className="flex items-center gap-4">
-              <div className="relative w-20 h-20">
-                <svg viewBox="0 0 36 36" className="w-full h-full" style={{ transform: "rotate(-90deg)" }}>
-                  <circle cx="18" cy="18" r="15.5" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="3" />
-                  <circle cx="18" cy="18" r="15.5" fill="none" stroke="#22c55e" strokeWidth="3"
-                    strokeDasharray={`${lexicalDiversity * 0.974} 97.4`}
-                    strokeLinecap="round"
-                    className="audio-dna-ring" />
-                </svg>
-                <div className="absolute inset-0 flex items-center justify-center" onClick={(e)=>e.stopPropagation()}>
-                  <span className="text-lg font-bold">{lexicalDiversity}%</span>
-                </div>
-              </div>
-              <div className="flex-1">
-                <div className="text-sm font-bold">{uniqueWords} unique words out of {wordCount} total</div>
-                <div className="text-xs mt-1" style={{ color: "rgba(255,255,255,0.4)" }}>
-                  {lexicalDiversity > 60 ? "Highly diverse vocabulary \u2014 rich, varied word choice" : lexicalDiversity > 40 ? "Moderate diversity \u2014 good balance of repetition and variety" : "Repetition-heavy \u2014 chorus-driven or hook-focused"}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  };
 
 

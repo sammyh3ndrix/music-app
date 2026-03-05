@@ -270,6 +270,59 @@ def for_you_recommendations(
         })
 
     results.sort(key=lambda x: x["match_score"], reverse=True)
+
+    # --- Spotify recommendations API fallback when local results are thin ---
+    if len(results) < limit and user.spotify_linked and user.spotify_access_token:
+        try:
+            import httpx as _hx
+            # Use up to 5 liked Spotify track IDs as seeds
+            seed_ids = []
+            for lt in liked_tracks[:5]:
+                if lt.provider == "spotify" and lt.provider_id:
+                    seed_ids.append(lt.provider_id)
+            if seed_ids:
+                from app.routes.spotify import refresh_spotify_token
+                headers = {"Authorization": f"Bearer {user.spotify_access_token}"}
+                params = {"seed_tracks": ",".join(seed_ids[:5]), "limit": limit}
+                if max_popularity is not None:
+                    params["max_popularity"] = max_popularity
+                resp = _hx.get(
+                    "https://api.spotify.com/v1/recommendations",
+                    headers=headers,
+                    params=params,
+                    timeout=10,
+                )
+                if resp.status_code == 401:
+                    refresh_spotify_token(user, db)
+                    headers = {"Authorization": f"Bearer {user.spotify_access_token}"}
+                    resp = _hx.get("https://api.spotify.com/v1/recommendations", headers=headers, params=params, timeout=10)
+                if resp.status_code == 200:
+                    existing_ids = {r["track"].get("provider_id") or r["track"].get("id") for r in results}
+                    for t in resp.json().get("tracks", []):
+                        if t["id"] in existing_ids:
+                            continue
+                        existing_ids.add(t["id"])
+                        results.append({
+                            "track": {
+                                "id": None,
+                                "title": t["name"],
+                                "artist": ", ".join(a["name"] for a in t.get("artists", [])),
+                                "album": t.get("album", {}).get("name"),
+                                "popularity": t.get("popularity"),
+                                "provider": "spotify",
+                                "provider_id": t["id"],
+                                "preview_url": t.get("preview_url"),
+                                "artwork_url": (t.get("album", {}).get("images") or [{}])[0].get("url"),
+                            },
+                            "match_score": 70.0,  # default score for Spotify recs
+                            "reasons": ["Spotify recommendation based on your taste"],
+                            "source": "spotify_api",
+                        })
+                        if len(results) >= limit:
+                            break
+        except Exception as e:
+            print(f"[FOR-YOU] Spotify recs fallback error: {e}")
+
     return {"based_on": f"{len(liked_tracks)} liked tracks", "results": results[:limit]}
 
 
