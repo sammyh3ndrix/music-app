@@ -2149,6 +2149,18 @@ function SearchPageInner() {
     }
   };
 
+  const removeTrackFromPlaylist = async (playlistId: string | number, itemId: string | number) => {
+    try {
+      await api.removePlaylistItem(playlistId, itemId);
+      // Remove from local state immediately
+      setExpandedPlaylistTracks((prev: any[]) => prev.filter((t: any) => t._localItemId !== itemId));
+      // Refresh playlist list for updated count
+      loadVaultPlaylists();
+    } catch (e: any) {
+      console.error("Failed to remove track:", e);
+    }
+  };
+
   const togglePinPlaylist = (id: number) => {
     setPlaylistPins(prev => {
       const next = prev.includes(id) ? prev.filter(x => x !== id) : [id, ...prev].slice(0, 5);
@@ -3590,7 +3602,7 @@ return (
                                     ? likedTracks.map((lt:any) => ({ track: { id: lt.id, name: lt.title || lt.name, artists: [{ name: lt.artist }], album: { images: [{ url: lt.artwork }] } } }))
                                     : expandedPlaylistTracks
                                   ).map((t: any, ti: number) => (
-                                    <div key={t.track?.id || ti} className="flex items-center gap-2 px-2 py-1.5 rounded-md text-xs transition-all hover:brightness-110 cursor-pointer"
+                                    <div key={t.track?.id || ti} className="group flex items-center gap-2 px-2 py-1.5 rounded-md text-xs transition-all hover:brightness-110 cursor-pointer"
                                       onClick={() => {
                                         const title = t.track?.name || t.name;
                                         const artist = t.track?.artists?.[0]?.name || t.artist || "";
@@ -3617,6 +3629,11 @@ return (
                                       <button onClick={(e)=>{e.stopPropagation(); toggleLikeTrack({ id: t.track?.id || t.id, title: t.track?.name || t.name, artist: t.track?.artists?.[0]?.name || t.artist || "", artwork: t.track?.album?.images?.[0]?.url || t.artwork });}} className="px-1 text-[14px]" title="Like track">
                                         {isLikedTrack({ id: t.track?.id || t.id, title: t.track?.name || t.name, artist: t.track?.artists?.[0]?.name || t.artist || "" }) ? "♥" : "♡"}
                                       </button>
+                                      {pl.id !== LIKED_VAULT_ID && t._localItemId && (
+                                        <button onClick={(e)=>{e.stopPropagation(); removeTrackFromPlaylist(pl.id, t._localItemId);}} className="px-1 opacity-0 group-hover:opacity-100 hover:!opacity-100 transition-opacity" title="Remove from playlist" style={{ color: "rgba(255,255,255,0.35)" }}>
+                                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                                        </button>
+                                      )}
                                     </div>
                                   ))}
                                 </div>

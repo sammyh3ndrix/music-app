@@ -465,6 +465,10 @@ class ApiClient {
   async localPlaylistDetail(playlistId: string | number) {
     return this.request(`/playlists/${playlistId}`, {}, { skipCache: true });
   }
+
+  async removePlaylistItem(playlistId: string | number, itemId: string | number) {
+    return this.request(`/playlists/${playlistId}/tracks/${itemId}`, { method: "DELETE" }, { skipCache: true });
+  }
   async createLocalPlaylist(payload: { name: string; description?: string; tracks?: any[] }) {
     return this.request("/playlists/local", { method: "POST", body: JSON.stringify(payload) }, { skipCache: true });
   }
