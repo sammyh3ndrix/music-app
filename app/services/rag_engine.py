@@ -270,7 +270,11 @@ async def retrieve(
 
     # ── FTS search ──
     try:
-        fts_query = " OR ".join(query.split()[:10])  # simple OR query
+        # Quote each term to prevent FTS5 from interpreting words like
+        # "context" or "content" as column names, which causes
+        # "no such column" errors.
+        terms = [f'"{w}"' for w in query.split()[:10] if w.strip()]
+        fts_query = " OR ".join(terms) if terms else '""'
         type_clause = ""
         fts_params: list = [fts_query]
         if doc_types:
