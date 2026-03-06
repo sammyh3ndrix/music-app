@@ -1595,37 +1595,25 @@ function SearchPageInner() {
   }, [spotifyResults]);
 
 
-  // Fallback previews: Deezer first, then SoundCloud link
-  useEffect(() => {
-    const rows: any[] = (spotifyResults || []).filter((t: any) => !t.preview_url && (t.name || t.title));
-    if (!rows.length) return;
-    let cancelled = false;
-    (async () => {
-      const updates: Record<string, { deezerPreview?: string; deezerLink?: string; soundcloudLink?: string }> = {};
-      for (const t of rows.slice(0, 25)) {
-        const id = t.id || t.spotify_id || `${t.name || t.title}-${t.artist || ""}`;
-        const q = `${t.name || t.title} ${t.artist || (t.artists || []).map((a:any)=>a.name).join(" ")}`.trim();
-        try {
-          const dz: any = await api.deezerSearch(q, "track", 5);
-          const items = dz?.data || dz?.tracks?.data || dz?.tracks || [];
-          const best = (items || [])[0];
-          if (best?.preview) {
-            updates[id] = {
-              deezerPreview: best.preview,
-              deezerLink: best.link,
-              soundcloudLink: `https://soundcloud.com/search/sounds?q=${encodeURIComponent(q)}`,
-            };
-            continue;
-          }
-        } catch {}
-        updates[id] = {
-          soundcloudLink: `https://soundcloud.com/search/sounds?q=${encodeURIComponent(q)}`,
-        };
+  // Lazy-load Deezer preview: only fetch when user clicks play on a track without preview_url
+  const fetchDeezerPreviewLazy = async (track: any): Promise<string | null> => {
+    const id = track?.id || track?.spotify_id || `${track?.name || track?.title}-${track?.artist || ""}`;
+    const existing = previewFallbacks[id];
+    if (existing?.deezerPreview) return existing.deezerPreview;
+    const q = `${track?.name || track?.title || ""} ${track?.artist || (track?.artists || []).map((a: any) => a.name).join(" ")}`.trim();
+    if (!q) return null;
+    try {
+      const dz: any = await api.deezerSearch(q, "track", 5);
+      const items = dz?.data || dz?.tracks?.data || dz?.tracks || [];
+      const best = (items || [])[0];
+      if (best?.preview) {
+        setPreviewFallbacks(prev => ({ ...prev, [id]: { deezerPreview: best.preview, deezerLink: best.link, soundcloudLink: `https://soundcloud.com/search/sounds?q=${encodeURIComponent(q)}` } }));
+        return best.preview;
       }
-      if (!cancelled) setPreviewFallbacks(prev => ({ ...prev, ...updates }));
-    })();
-    return () => { cancelled = true; };
-  }, [spotifyResults]);
+      setPreviewFallbacks(prev => ({ ...prev, [id]: { soundcloudLink: `https://soundcloud.com/search/sounds?q=${encodeURIComponent(q)}` } }));
+    } catch {}
+    return null;
+  };
 
   // Fetch lyrics when track analysis result appears
   useEffect(() => {
