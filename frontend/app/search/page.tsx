@@ -1032,14 +1032,19 @@ function SearchPageInner() {
   const setSamplesResult = (v: any) => sf("samplesResult", v);
   const setSamplesLoading = (v: any) => sf("samplesLoading", v);
   const setQuery = (v: string) => sf("query", v);
+  const _resultsRef = useRef<any>(null);
+  const _spotifyResultsRef = useRef<any[]>([]);
   const setResults = (v: any) => {
     if (typeof v === "function") {
-      dispatch({ type: "SET_RESULTS", results: v(state.results) });
+      const resolved = v(state.results);
+      _resultsRef.current = resolved;
+      dispatch({ type: "SET_RESULTS", results: resolved });
     } else {
+      _resultsRef.current = v;
       sf("results", v);
     }
   };
-  const setSpotifyResults = (v: any) => sf("spotifyResults", v);
+  const setSpotifyResults = (v: any) => { _spotifyResultsRef.current = v; sf("spotifyResults", v); };
   const setProfileResults = (v: any) => sf("profileResults", v);
   const setPlaylistResults = (v: any) => sf("playlistResults", v);
   const setLoading = (v: boolean) => sf("loading", v);
@@ -1240,6 +1245,7 @@ function SearchPageInner() {
   const inputRef = useRef<HTMLInputElement>(null);
   const similarRailRef = useRef<HTMLDivElement>(null);
   const analysisCacheRef = useRef<Map<string, any>>(new Map());
+  const searchCacheRef = useRef<Map<string, { ts: number; results: any; spotifyResults: any[] }>>(new Map());
   const typeaheadCacheRef = useRef<Map<string, { ts: number; data: TypeaheadItem[] }>>(new Map());
   const router = useRouter();
 
@@ -2852,6 +2858,17 @@ const runSearch = async (q: string) => {
     q = normalizeQuery(q);
     if (!q.trim()) return;
     if (searchInFlightRef.current) return; // prevent re-entrant search
+
+    // Check search cache (60s TTL)
+    const searchCacheKey = `${q.toLowerCase().trim()}::${searchMode}`;
+    const cachedSearch = searchCacheRef.current.get(searchCacheKey);
+    if (cachedSearch && Date.now() - cachedSearch.ts < 60_000) {
+      setResults(cachedSearch.results);
+      setSpotifyResults(cachedSearch.spotifyResults);
+      setLoading(false);
+      return;
+    }
+
     searchInFlightRef.current = true;
 
     // Session-aware follow-up: "more like #3"
@@ -3483,6 +3500,9 @@ const runSearch = async (q: string) => {
     } finally {
       setLoading(false);
       searchInFlightRef.current = false;
+      if (_resultsRef.current) {
+        searchCacheRef.current.set(searchCacheKey, { ts: Date.now(), results: _resultsRef.current, spotifyResults: _spotifyResultsRef.current || [] });
+      }
     }
   };
 
