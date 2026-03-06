@@ -43,14 +43,32 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer_
         detail="Invalid or expired token",
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+    # Quick sanity check before trying to decode
+    if not token or token.count(".") != 2:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Malformed token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM], options={"verify_exp": True})
-        user_id = int(payload.get("sub"))
-        if user_id is None:
+        user_id_raw = payload.get("sub")
+        if user_id_raw is None:
             raise credentials_exception
+        user_id = int(user_id_raw)
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token expired",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    except (jwt.DecodeError, jwt.InvalidTokenError, ValueError) as e:
+        print(f"[AUTH] Token decode failed: {e}")
+        raise credentials_exception
     except Exception as e:
-        print(f"[AUTH ERROR] Token decode failed: {e}")
-        print(f"[AUTH ERROR] SECRET_KEY used: {SECRET_KEY[:10]}...")
+        print(f"[AUTH] Unexpected token error: {e}")
         raise credentials_exception
 
     user = db.query(User).filter(User.id == user_id).first()
