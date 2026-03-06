@@ -126,14 +126,14 @@ export function getRepeatMode() { return _repeatMode; }
 export function toggleShuffle() {
   _shuffleEnabled = !_shuffleEnabled;
   try { localStorage.setItem(SHUFFLE_KEY, String(_shuffleEnabled)); } catch {}
-  _notifyQueueListeners();
+  _queueListeners.forEach(fn => fn());
   return _shuffleEnabled;
 }
 export function cycleRepeat(): RepeatMode {
   const order: RepeatMode[] = ["off", "all", "one"];
   _repeatMode = order[(order.indexOf(_repeatMode) + 1) % order.length];
   try { localStorage.setItem(REPEAT_KEY, _repeatMode); } catch {}
-  _notifyQueueListeners();
+  _queueListeners.forEach(fn => fn());
   return _repeatMode;
 }
 

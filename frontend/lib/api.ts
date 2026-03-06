@@ -521,9 +521,6 @@ class ApiClient {
   async saveFromResults(payload: { playlist_name?: string; playlist_id?: number | null; create_if_missing?: boolean; source?: string; tracks: any[] }) {
     return this.request(`/playlists/save-from-results`, { method: "POST", body: JSON.stringify(payload) }, { skipCache: true });
   }
-  async removePlaylistItem(playlistId: number, itemId: number) {
-    return this.request(`/playlists/${playlistId}/tracks/${itemId}`, { method: "DELETE" }, { skipCache: true });
-  }
   async reorderLocalPlaylist(id: number, order: number[]) {
     return this.request(`/playlists/local/${id}/reorder`, { method: "POST", body: JSON.stringify({ order }) }, { skipCache: true });
   }
