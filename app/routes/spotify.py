@@ -202,6 +202,28 @@ def get_spotify_track(
     return track
 
 
+@router.get("/audio-features-batch")
+def audio_features_batch(
+    ids: str = "",
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Get audio features for multiple tracks by comma-separated Spotify IDs."""
+    if not ids.strip():
+        return {"audio_features": []}
+    headers = get_spotify_headers(user, db)
+    resp = httpx.get(
+        f"https://api.spotify.com/v1/audio-features?ids={ids}",
+        headers=headers,
+        timeout=15,
+    )
+    if resp.status_code == 401:
+        raise HTTPException(status_code=401, detail="Spotify token expired")
+    if resp.status_code != 200:
+        return {"audio_features": []}
+    return resp.json()
+
+
 @router.get("/me/top-tracks")
 def my_top_tracks(
     time_range: str = "medium_term",
