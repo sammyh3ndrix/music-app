@@ -1,6 +1,9 @@
 /**
  * Post-retrieval ranking intelligence.
  * Scores items using a weighted blend based on query intent.
+ * Weights are dynamically adjusted based on the query class —
+ * mood/genre/era queries downweight exact_entity_match and boost
+ * mood_match / genre_match / year_match respectively.
  */
 
 import type { IntentScores } from "./hardClassifier";
@@ -35,9 +38,10 @@ interface RankContext {
   target_moods: string[];
   target_years: number[];
   target_artists: string[];
+  query_class?: string;
 }
 
-const WEIGHTS = {
+const BASE_WEIGHTS = {
   exact_entity_match: 25,
   intent_match: 20,
   genre_match: 15,
@@ -46,11 +50,41 @@ const WEIGHTS = {
   popularity_fit: 8,
   discovery_bonus: 5,
   freshness: 2,
-} as const;
+};
 
-function normalize(value: number, min: number, max: number): number {
-  if (max === min) return 0.5;
-  return Math.max(0, Math.min(1, (value - min) / (max - min)));
+function getWeights(context: RankContext): Record<string, number> {
+  const w = { ...BASE_WEIGHTS };
+  const s = context.intent_scores;
+
+  // For non-entity queries (mood, genre, era, discovery), entity match
+  // is much less important — a track named "Cali Man" shouldn't rank
+  // highly for "late night drive tunes" just because of entity_match.
+  const isEntityQuery = s.entity_lookup > 0.6;
+
+  if (!isEntityQuery) {
+    w.exact_entity_match = 5; // down from 25
+    w.intent_match = 15;
+  }
+
+  // Mood-heavy queries: boost mood_match
+  if (s.recommendation > 0.5 || s.discovery > 0.5) {
+    w.mood_match = 25;
+    w.genre_match = 22;
+  }
+
+  // Discovery queries: boost discovery_bonus and genre
+  if (s.discovery > 0.7) {
+    w.discovery_bonus = 15;
+    w.genre_match = 22;
+    w.popularity_fit = 12;
+  }
+
+  // Era/year queries: boost year_match
+  if (context.target_years.length > 0 && !isEntityQuery) {
+    w.year_match = 20;
+  }
+
+  return w;
 }
 
 function genreOverlap(itemGenres: string[], targetGenres: string[]): number {
@@ -93,6 +127,8 @@ function popularityFit(popularity: number | undefined, intentScores: IntentScore
 }
 
 export function rankResults(items: RankableItem[], context: RankContext): RankedItem[] {
+  const weights = getWeights(context);
+
   const scored = items.map((item): RankedItem => {
     const breakdown: Record<string, number> = {};
 
@@ -137,7 +173,7 @@ export function rankResults(items: RankableItem[], context: RankContext): Ranked
     }
 
     // Weighted sum
-    const rank_score = Object.entries(WEIGHTS).reduce((sum, [key, weight]) => {
+    const rank_score = Object.entries(weights).reduce((sum, [key, weight]) => {
       return sum + (breakdown[key] ?? 0.5) * weight;
     }, 0);
 
