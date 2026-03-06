@@ -398,8 +398,18 @@ def _get_rag_context_sync(query: str) -> str:
         return ""
 
 
+_llm_intent_cache: dict[str, tuple[float, dict | None]] = {}
+
 def _llm_parse_intent(query: str, context: str = None) -> dict | None:
     """Parse music query intent. Uses GPT-4o-mini for fast, cheap intent parsing with RAG context."""
+    # Short-lived cache (30s) prevents duplicate LLM calls when v2 falls back to v1
+    cache_key = f"{query}::{context or ''}"
+    cached = _llm_intent_cache.get(cache_key)
+    if cached:
+        ts, val = cached
+        if _time.time() - ts < 30:
+            return val
+
     if not OPENAI_API_KEY:
         return None
     try:
@@ -431,9 +441,11 @@ def _llm_parse_intent(query: str, context: str = None) -> dict | None:
             text = text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
         result = _json.loads(text)
         result["_model_used"] = model
+        _llm_intent_cache[cache_key] = (_time.time(), result)
         return result
     except Exception as e:
         print(f"[LLM INTENT] Error: {e}")
+        _llm_intent_cache[cache_key] = (_time.time(), None)
         return None
 
 
