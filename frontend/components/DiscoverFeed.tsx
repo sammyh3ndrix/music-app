@@ -1,5 +1,6 @@
 "use client";
-import { useRef } from "react";
+import { useRef, useState, useEffect } from "react";
+import { getHistory, playInMiniPlayer, _searchAndPlay } from "./MiniPlayer";
 
 interface DiscoverFeedProps {
   chipFade: boolean;
@@ -55,6 +56,16 @@ export default function DiscoverFeed(props: DiscoverFeedProps) {
   const albumRailRef = useRef<HTMLDivElement>(null);
   const artistRailRef = useRef<HTMLDivElement>(null);
   const tryNewRailRef = useRef<HTMLDivElement>(null);
+  const historyRailRef = useRef<HTMLDivElement>(null);
+  const [recentHistory, setRecentHistory] = useState<any[]>([]);
+
+  // Poll history from MiniPlayer module
+  useEffect(() => {
+    const update = () => setRecentHistory(getHistory().slice(0, 20));
+    update();
+    const iv = setInterval(update, 5000);
+    return () => clearInterval(iv);
+  }, []);
 
   return (
     <div className="flex-1 h-full flex flex-col items-center justify-start px-12 py-10 text-center animate-fade-up">
@@ -196,6 +207,51 @@ export default function DiscoverFeed(props: DiscoverFeedProps) {
                     style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", color: isLikedTrack({ id: t.spotify_id || t.id, title: t.title || t.name, artist: t.artist }) ? "#f472b6" : "rgba(255,255,255,0.75)" }}>
                     {isLikedTrack({ id: t.spotify_id || t.id, title: t.title || t.name, artist: t.artist }) ? "\u2665" : "\u2661"}
                   </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Recently Played */}
+      {recentHistory.length > 0 && (
+        <div className="w-full mt-auto pt-10" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+          <div className="flex items-center justify-between mb-4 px-2">
+            <h3 className="text-lg font-bold flex items-center gap-2" style={{ color: "rgba(255,255,255,0.7)" }}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a855f7" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>
+              Recently Played
+            </h3>
+            <div className="flex gap-1.5">
+              <button onClick={() => historyRailRef.current?.scrollBy({ left: -260, behavior: "smooth" })}
+                className="w-6 h-6 rounded-full text-xs flex items-center justify-center"
+                style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)" }}>{"\u2039"}</button>
+              <button onClick={() => historyRailRef.current?.scrollBy({ left: 260, behavior: "smooth" })}
+                className="w-6 h-6 rounded-full text-xs flex items-center justify-center"
+                style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)" }}>{"\u203A"}</button>
+            </div>
+          </div>
+          <div ref={historyRailRef} className="flex gap-3 overflow-x-auto pb-3 pretty-scroll" style={{ scrollSnapType: "x mandatory", scrollBehavior: "smooth" }}>
+            {recentHistory.map((h, i) => (
+              <div key={`hist-${h.videoId || h.title}-${i}`}
+                className="shrink-0 rounded-xl overflow-hidden cursor-pointer group transition-all hover:scale-[1.03] hover:shadow-lg"
+                style={{ width: "160px", scrollSnapAlign: "start", background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}
+                onClick={() => { if (h.videoId) playInMiniPlayer(h.videoId, h.title, h.artist, h.artwork); else _searchAndPlay(h.title, h.artist, h.artwork); }}>
+                <div className="relative">
+                  {h.artwork ? (
+                    <img src={h.artwork} alt="" className="w-full aspect-square object-cover" loading="lazy" />
+                  ) : (
+                    <div className="w-full aspect-square flex items-center justify-center" style={{ background: "linear-gradient(135deg, rgba(168,85,247,0.15), rgba(139,92,246,0.08))" }}>
+                      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#a855f7" strokeWidth="1.5"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                    </div>
+                  )}
+                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-all flex items-center justify-center">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="white" className="opacity-0 group-hover:opacity-100 transition-opacity drop-shadow-lg"><polygon points="7,3 21,12 7,21"/></svg>
+                  </div>
+                </div>
+                <div className="p-2.5">
+                  <div className="text-[13px] font-semibold truncate">{h.title}</div>
+                  <div className="text-[11px] truncate" style={{ color: "rgba(255,255,255,0.35)" }}>{h.artist}</div>
                 </div>
               </div>
             ))}

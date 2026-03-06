@@ -91,7 +91,6 @@ export default function SearchBarSection(props: SearchBarSectionProps) {
             placeholder="Ask Music anything... (press / to focus)"
             className="flex-1 py-3 bg-transparent focus:outline-none text-xl"
             style={{ color: "var(--fg)" }}
-            autoFocus
           />
           <button type="button" onClick={() => {
               if (!("webkitSpeechRecognition" in window || "SpeechRecognition" in window)) return;
@@ -217,8 +216,9 @@ export default function SearchBarSection(props: SearchBarSectionProps) {
                       return;
                     }
                     if (isTrack && trackPayload) {
-                      onPlayTrack(trackPayload, { fallbackAnalyze: true });
-                      onOpenTrackAnalysis(trackPayload);
+                      onPlayTrack(trackPayload);
+                      // Search for the track to show results in Auto tab
+                      onRunSearch(item.label);
                       return;
                     }
                     onRunSearch(item.query || item.label);

@@ -5,6 +5,11 @@ import { api } from "@/lib/api";
 import { searchReducer, getInitialState, FALLBACK_SUGGESTIONS as REDUCER_FALLBACK_SUGGESTIONS, type SearchState, type SearchAction, type TypeaheadItem as ReducerTypeaheadItem, type SearchMode } from "@/lib/searchReducer";
 import Nav from "@/components/Nav";
 import { playInMiniPlayer, addToQueue, playTrackAndQueueSimilar, playAlbumAndQueue, QueueItem } from "@/components/MiniPlayer";
+import { hardClassify } from "@/lib/query-intelligence/hardClassifier";
+import { buildRetrievalPlan } from "@/lib/query-intelligence/retrievalPlanner";
+import { rankResults, type RankableItem } from "@/lib/query-intelligence/resultRanker";
+import { pushToSession, getSessionContext, isFollowUp, enrichFollowUp } from "@/lib/query-intelligence/sessionContext";
+import { routeDiscovery } from "@/lib/query-intelligence/discoveryRouter";
 import dynamic from "next/dynamic";
 const ArtistProfileView = dynamic(() => import("@/components/ArtistProfileView"), { ssr: false });
 const AlbumTracksView = dynamic(() => import("@/components/AlbumTracksView"), { ssr: false });
@@ -1191,6 +1196,25 @@ function SearchPageInner() {
   const analyserRef = useRef<AnalyserNode | null>(null);
   const audioIdRef = useRef<HTMLInputElement>(null);
   const RESULTS_PER_PAGE = 20;
+  const [loadingMoreTracks, setLoadingMoreTracks] = useState(false);
+  const loadMoreTracks = async () => {
+    if (loadingMoreTracks || !query) return;
+    setLoadingMoreTracks(true);
+    try {
+      const offset = spotifyResults.length;
+      const res: any = await api.spotifySearch(query, "track", 30, offset);
+      const newTracks = res?.tracks?.items || [];
+      if (newTracks.length > 0) {
+        setSpotifyResults((prev: any[]) => {
+          const existingIds = new Set(prev.map((t: any) => t.id));
+          const unique = newTracks.filter((t: any) => !existingIds.has(t.id));
+          return [...prev, ...unique];
+        });
+        setResultPage((p: number) => p + 1);
+      }
+    } catch (e) { console.error("Failed to load more tracks:", e); }
+    setLoadingMoreTracks(false);
+  };
   const setDailyRecs = (v: any) => sf("dailyRecs", v);
   const setSuggestionIndex = (v: number | ((prev: number) => number)) => {
     if (typeof v === "function") sf("suggestionIndex", v(state.suggestionIndex));
@@ -2810,6 +2834,14 @@ const normalizeSavableTrack = (t: any) => {
         finalResult.spotify_results = deduped;
       }
       analysisCacheRef.current.set(cacheKey, finalResult);
+      // Auto-index analysis into RAG knowledge base (background, fire-and-forget)
+      try {
+        if (finalResult?.sections) {
+          const ragContent = Object.entries(finalResult.sections || {}).map(([k, v]: [string, any]) => `${k}: ${v?.summary || JSON.stringify(v?.data || v)}`).join("\n");
+          const ragFeatures = finalResult.raw_features || {};
+          api.ragIngest("track_analysis", `${title} — ${artist}`, `Track: ${title} by ${artist}\n${ragContent}\nFeatures: energy=${ragFeatures.energy}, valence=${ragFeatures.valence}, danceability=${ragFeatures.danceability}, bpm=${ragFeatures.tempo}, key=${ragFeatures.key}`, { artist, spotify_id: trackId, ...ragFeatures }).catch(() => {});
+        }
+      } catch {}
       try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch {}
     } catch (err: any) {
       setResults((prev: any) => ({
@@ -2857,6 +2889,54 @@ const runSearch = async (q: string) => {
     logSearchTelemetry("query", { q, mode: searchMode });
 
     if (!q.trim()) return;
+
+    // ── SESSION CONTEXT: enrich follow-up queries ──
+    const sessionCtx = getSessionContext();
+    if (isFollowUp(q)) {
+      q = enrichFollowUp(q, sessionCtx);
+    }
+
+    // ── HARD CLASSIFIER: deterministic query classification ──
+    const classification = hardClassify(q);
+    const retrievalPlan = buildRetrievalPlan(classification, q);
+    const discoveryRoute = routeDiscovery(classification, q);
+
+    // Push to session memory for follow-up context
+    pushToSession({
+      query: q,
+      query_class: classification.query_class,
+      artists: classification.extracted.artists,
+      genres: classification.extracted.genres,
+      moods: classification.extracted.moods,
+      years: classification.extracted.years,
+      era_label: classification.extracted.era_label,
+    });
+
+    // ── SMART MODE ROUTING (now powered by hard classifier) ──
+    const trimQ = q.trim();
+    const cls = classification.query_class;
+    const intentScores = classification.intent_scores;
+
+    // If user hasn't manually picked a mode (still on "auto"), auto-route using classifier
+    if (searchMode === "auto") {
+      if (["era_query", "best_of_year", "genre_query", "mood_query"].includes(cls) || intentScores.discovery > 0.7) {
+        setSearchMode("discover" as any);
+      } else if (cls === "editorial_question" || intentScores.editorial > 0.8) {
+        setSearchMode("ask" as any);
+      } else if (cls === "comparison") {
+        setSearchMode("ask" as any);
+      } else if (cls === "profile_intent") {
+        setSearchMode("profiles" as any);
+      } else if (cls === "playlist_intent") {
+        setSearchMode("playlists" as any);
+      }
+      // plain_artist, artist_song, songs_like, analyze_track, mixed → stay on "auto"
+    }
+
+    const isNaturalLanguage = intentScores.discovery > 0.5 || intentScores.editorial > 0.5;
+    const isExplicitDiscover = intentScores.discovery > 0.7;
+    const looksLikeQuestion = intentScores.editorial > 0.6 || cls === "editorial_question";
+
     setQuery(q);
     setLoading(true);
     setResults(null); setArtistProfile(null);
@@ -2906,7 +2986,8 @@ const runSearch = async (q: string) => {
       // Fast-path: plain artist name query in auto mode -> open artist profile directly
       const plainQuery = q.trim();
       const words = plainQuery.split(/\s+/).filter(Boolean);
-      const hasIntentWords = /\b(analyze|analysis|compare|find|show|what|why|how|who|songs?|artists?|playlist|bpm|lyrics|similar|underground|top|discover|by)\b/i.test(plainQuery);
+      const hasIntentWords = /\b(analyze|analysis|compare|find|show|what|why|how|who|songs?|artists?|playlist|bpm|lyrics|similar|underground|top|discover|by|music|from|before|after|early|late|mid|best of|vibes?)\b/i.test(plainQuery)
+        || /\b(19\d{2}|20\d{2}|\d{2}s|\d{4}s)\b/i.test(plainQuery);
       const looksLikePlainArtist = /^[a-z0-9 .,'&-]{2,36}$/i.test(plainQuery) && words.length <= 4 && !hasIntentWords;
       if (!isAnalyzeQuery && searchMode === "auto" && looksLikePlainArtist) {
         try {
@@ -2916,7 +2997,14 @@ const runSearch = async (q: string) => {
           const qn = norm(plainQuery);
           const strong = items.find((a: any) => {
             const an = norm(a?.name || "");
-            return an === qn || an.includes(qn) || qn.includes(an);
+            if (!an || !qn) return false;
+            if (an === qn) return true;
+            // Allow prefix matches, but avoid loose substring matches like "early 2000s music" -> "`ёarly"
+            if (an.startsWith(qn) || qn.startsWith(an)) {
+              const ratio = Math.min(an.length, qn.length) / Math.max(an.length, qn.length);
+              return ratio >= 0.8;
+            }
+            return false;
           });
           if (strong?.id) {
             await openArtistProfile(strong.id, strong.name);
@@ -2960,8 +3048,166 @@ const runSearch = async (q: string) => {
       setResults({ ...askResult, mode: searchMode || "auto" });
 
       const intent = (askResult?.intent || "").toLowerCase();
+      const qi = askResult?.query_intelligence;
+      const queryType = (qi?.query_type || "mixed").toLowerCase();
       if (intent === "similar_artists" || artistLikeQuestion) {
         setSpotifyResults([]);
+      }
+
+      // --- Retrieval-plan-driven enrichment: multi-query retrieval + ranking ---
+      {
+        const enrichments: Promise<void>[] = [];
+        const targets = new Set(retrievalPlan.retrieval_targets);
+
+        // Artist momentum
+        if (targets.has("artist_momentum") && classification.extracted.artists.length > 0) {
+          enrichments.push(
+            (async () => {
+              try {
+                const artistName = classification.extracted.artists[0];
+                const sr: any = await api.spotifySearch(artistName, "artist", 1).catch(() => null);
+                const spotifyId = sr?.artists?.items?.[0]?.id;
+                if (spotifyId) {
+                  const momentum: any = await api.artistMomentum(spotifyId).catch(() => null);
+                  if (momentum) {
+                    setResults((prev: any) => prev ? { ...prev, artist_momentum: momentum } : prev);
+                  }
+                }
+              } catch {}
+            })()
+          );
+        }
+
+        // BPM matches
+        if (targets.has("bpm_match") && askResult?.track?.spotify_id) {
+          enrichments.push(
+            (async () => {
+              try {
+                const bpm: any = await api.bpmMatch(askResult.track.spotify_id, 8).catch(() => null);
+                if (bpm?.matches?.length) {
+                  setResults((prev: any) => prev ? { ...prev, bpm_matches: bpm.matches } : prev);
+                }
+              } catch {}
+            })()
+          );
+        }
+
+        // RAG editorial
+        if (targets.has("rag_editorial") && retrievalPlan.rag_queries.length > 0) {
+          enrichments.push(
+            (async () => {
+              try {
+                const ragQ = retrievalPlan.rag_queries[0];
+                const rag: any = await api.ragAsk(ragQ, `User searched: ${q}`).catch(() => null);
+                if (rag?.answer) {
+                  setResults((prev: any) => prev ? { ...prev, rag_editorial: rag.answer, rag_sources: rag.sources || [] } : prev);
+                }
+              } catch {}
+            })()
+          );
+        }
+
+        // Multi-query provider search (additional formulations beyond the primary)
+        if (retrievalPlan.provider_queries.length > 1) {
+          const extraQueries = retrievalPlan.provider_queries.slice(1, 4);
+          enrichments.push(
+            (async () => {
+              try {
+                const extras = await Promise.all(
+                  extraQueries.map(pq => api.spotifySearch(pq, "track", 8).catch(() => null))
+                );
+                const extraTracks = extras
+                  .flatMap((r: any) => r?.tracks?.items || [])
+                  .filter((t: any) => t?.id);
+
+                if (extraTracks.length > 0) {
+                  // Build rankable items and rerank using intent scores
+                  const rankable: RankableItem[] = extraTracks.map((t: any) => ({
+                    id: t.id,
+                    type: "track" as const,
+                    name: t.name,
+                    artist: t.artists?.[0]?.name,
+                    genres: [],
+                    year: t.album?.release_date ? parseInt(t.album.release_date) : undefined,
+                    popularity: t.popularity,
+                    mood_tags: [],
+                    is_exact_entity_match: false,
+                  }));
+
+                  const ranked = rankResults(rankable, {
+                    intent_scores: classification.intent_scores,
+                    target_genres: classification.extracted.genres,
+                    target_moods: classification.extracted.moods,
+                    target_years: classification.extracted.years,
+                    target_artists: classification.extracted.artists,
+                  });
+
+                  // Map ranked IDs back to full track objects, dedupe against existing
+                  const rankedIds = ranked.slice(0, 12).map(r => r.id);
+                  const rankedTracks = rankedIds
+                    .map(id => extraTracks.find((t: any) => t.id === id))
+                    .filter(Boolean);
+
+                  if (rankedTracks.length > 0) {
+                    setResults((prev: any) => prev ? {
+                      ...prev,
+                      smart_ranked_tracks: rankedTracks,
+                      retrieval_plan_used: retrievalPlan.provider_queries,
+                      discovery_route: discoveryRoute.type,
+                    } : prev);
+                  }
+                }
+              } catch {}
+            })()
+          );
+        }
+
+        // Mood playlist (when discovery router says so)
+        if (targets.has("mood_playlist") && classification.extracted.moods.length > 0) {
+          enrichments.push(
+            (async () => {
+              try {
+                const moodQ = classification.extracted.moods.join(" ");
+                const mp: any = await api.moodPlaylist(moodQ, 12).catch(() => null);
+                if (mp?.tracks?.length) {
+                  setResults((prev: any) => prev ? { ...prev, mood_playlist_tracks: mp.tracks } : prev);
+                }
+              } catch {}
+            })()
+          );
+        }
+
+        // Genre adjacent (when discovery router targets it)
+        if (targets.has("genre_adjacent")) {
+          enrichments.push(
+            (async () => {
+              try {
+                const ga: any = await api.get("/discover/genre-adjacent").catch(() => null);
+                if (ga?.tracks?.length) {
+                  setResults((prev: any) => prev ? { ...prev, genre_adjacent_tracks: (ga.tracks || []).slice(0, 8) } : prev);
+                }
+              } catch {}
+            })()
+          );
+        }
+
+        // Breakout signals (for discovery/era queries)
+        if (targets.has("breakout_signals")) {
+          enrichments.push(
+            (async () => {
+              try {
+                const bo: any = await api.breakoutScan().catch(() => null);
+                if (bo?.tracks?.length || bo?.artists?.length) {
+                  setResults((prev: any) => prev ? { ...prev, breakout_data: bo } : prev);
+                }
+              } catch {}
+            })()
+          );
+        }
+
+        if (enrichments.length > 0) {
+          Promise.allSettled(enrichments);
+        }
       }
 
       // --- Handle new feature intents by calling dedicated APIs ---
@@ -3179,18 +3425,19 @@ const runSearch = async (q: string) => {
         return;
       }
 
-      // Auto mode smart router fallback
-      const forceTrackSearch = false;
-      const forceArtistSearch = false;
-      const intentNeedsTrackList = ["underground", "top_tracks", "recommendations", "discover"].some(k => intent.includes(k));
-      const intentIsAnalytics = ["taste_profile", "top_artists", "deep_analysis", "compare_genres", "compare_artists"].some(k => intent.includes(k));
-      const shouldFallback = !artistLikeQuestion && intent !== "similar_artists" && (
-        (!hasRichResult && !isQuestion) ||
+      // Auto mode smart router fallback — uses hard classifier + contract
+      const contractSuggestsProviderSearch = qi?.routing?.should_run_provider_search ?? true;
+      const isEditorialClass = cls === "editorial_question" || cls === "comparison";
+      const intentNeedsTrackList = intentScores.recommendation > 0.5 || intentScores.discovery > 0.5 || ["underground", "top_tracks", "recommendations", "discover"].some(k => intent.includes(k));
+      const intentIsAnalytics = intentScores.editorial > 0.7 || ["taste_profile", "top_artists", "deep_analysis", "compare_genres", "compare_artists"].some(k => intent.includes(k));
+
+      const shouldFallback = !artistLikeQuestion && intent !== "similar_artists" && contractSuggestsProviderSearch && (
+        (!hasRichResult && !isQuestion && !isEditorialClass) ||
         (intentNeedsTrackList && !intentIsAnalytics)
       );
 
       if (shouldFallback) {
-        const type = forceArtistSearch ? "artist" : "track";
+        const type = cls === "plain_artist" || intentScores.entity_lookup > 0.7 ? "artist" : "track";
         const spotify = await api.spotifySearch(q, type, 12).catch(() => null);
         if (type === "track" && spotify?.tracks?.items) {
           setSpotifyResults(dedupeTracks(spotify.tracks.items));
@@ -3420,10 +3667,10 @@ return (
 
 
           {/* Two-panel shell — ALWAYS visible */}
-          <div className="grid gap-4" style={{ gridTemplateColumns: `${libraryOpen ? "280px" : "44px"} 1fr ${analyticsOpen ? "280px" : "44px"}`, transition: "grid-template-columns 0.3s ease", height: "calc(100vh - 100px)" }}>
+          <div className="grid gap-4 search-grid-layout" style={{ gridTemplateColumns: `${libraryOpen ? "280px" : "44px"} 1fr ${analyticsOpen ? "280px" : "44px"}`, transition: "grid-template-columns 0.3s ease", height: "calc(100vh - 100px)" }}>
 
             {/* ===== LEFT RAIL: Music Lab Library ===== */}
-            <aside className="rounded-2xl flex flex-col overflow-hidden transition-all duration-300"
+            <aside className="search-left-rail rounded-2xl flex flex-col overflow-hidden transition-all duration-300"
               style={{ background: "linear-gradient(180deg, rgba(18,10,32,0.92) 0%, rgba(8,6,18,0.95) 100%)", border: "1px solid rgba(168,85,247,0.12)", backdropFilter: "blur(20px)", boxShadow: "0 8px 40px rgba(168,85,247,0.08), 0 0 1px rgba(168,85,247,0.2)", maxHeight: "calc(100vh - 100px)", position: "sticky", top: "90px" }}>
 
               {/* Header with glow accent */}
@@ -4111,7 +4358,18 @@ return (
                           </div>
                         )}
 
-                        <p className="text-base leading-relaxed mb-4" style={{ color: "rgba(255,255,255,0.8)" }}>{results.answer}</p>
+                        <div className="text-base leading-relaxed mb-4 whitespace-pre-wrap" style={{ color: "rgba(255,255,255,0.8)" }}>{results.answer}</div>
+
+                        {/* RAG Context Insight */}
+                        {results.rag_insight && (
+                          <div className="mb-4 px-4 py-3 rounded-xl flex items-start gap-3" style={{ background: "rgba(168,85,247,0.06)", border: "1px solid rgba(168,85,247,0.12)" }}>
+                            <span className="text-base shrink-0 mt-0.5">🧠</span>
+                            <div>
+                              <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "rgba(168,85,247,0.7)" }}>Knowledge Base</span>
+                              <p className="text-sm mt-0.5" style={{ color: "rgba(255,255,255,0.6)" }}>{results.rag_insight}</p>
+                            </div>
+                          </div>
+                        )}
 
                         {results.sources && results.sources.length > 0 && (
                           <div className="flex items-center gap-1.5 mb-3 flex-wrap">
@@ -4266,6 +4524,140 @@ return (
                           </div>
                         )}
 
+                        {/* Artist Momentum (enriched by query-intelligence) */}
+                        {results.artist_momentum && (
+                          <div className="mt-4 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
+                            <h4 className="text-base font-bold mb-3">📈 Artist Momentum</h4>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                              {results.artist_momentum.popularity_trend != null && (
+                                <div className="p-3 rounded-xl" style={{ background: "rgba(168,85,247,0.08)", border: "1px solid rgba(168,85,247,0.15)" }}>
+                                  <p className="text-[11px] font-semibold" style={{ color: "rgba(255,255,255,0.5)" }}>Popularity Trend</p>
+                                  <p className="text-xl font-black" style={{ color: results.artist_momentum.popularity_trend > 0 ? "#22c55e" : results.artist_momentum.popularity_trend < 0 ? "#ef4444" : "white" }}>
+                                    {results.artist_momentum.popularity_trend > 0 ? "+" : ""}{results.artist_momentum.popularity_trend}
+                                  </p>
+                                </div>
+                              )}
+                              {results.artist_momentum.monthly_listeners != null && (
+                                <div className="p-3 rounded-xl" style={{ background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.15)" }}>
+                                  <p className="text-[11px] font-semibold" style={{ color: "rgba(255,255,255,0.5)" }}>Monthly Listeners</p>
+                                  <p className="text-xl font-black" style={{ color: "#60a5fa" }}>{(results.artist_momentum.monthly_listeners / 1000000).toFixed(1)}M</p>
+                                </div>
+                              )}
+                              {results.artist_momentum.follower_growth != null && (
+                                <div className="p-3 rounded-xl" style={{ background: "rgba(34,197,94,0.08)", border: "1px solid rgba(34,197,94,0.15)" }}>
+                                  <p className="text-[11px] font-semibold" style={{ color: "rgba(255,255,255,0.5)" }}>Follower Growth</p>
+                                  <p className="text-xl font-black" style={{ color: "#22c55e" }}>{results.artist_momentum.follower_growth > 0 ? "+" : ""}{results.artist_momentum.follower_growth}%</p>
+                                </div>
+                              )}
+                              {results.artist_momentum.viral_score != null && (
+                                <div className="p-3 rounded-xl" style={{ background: "rgba(249,115,22,0.08)", border: "1px solid rgba(249,115,22,0.15)" }}>
+                                  <p className="text-[11px] font-semibold" style={{ color: "rgba(255,255,255,0.5)" }}>Viral Score</p>
+                                  <p className="text-xl font-black" style={{ color: "#f97316" }}>{results.artist_momentum.viral_score}</p>
+                                </div>
+                              )}
+                            </div>
+                            {results.artist_momentum.summary && (
+                              <p className="text-sm mt-3 leading-relaxed" style={{ color: "rgba(255,255,255,0.6)" }}>{results.artist_momentum.summary}</p>
+                            )}
+                          </div>
+                        )}
+
+                        {/* BPM Matches (enriched by query-intelligence) */}
+                        {results.bpm_matches && results.bpm_matches.length > 0 && (
+                          <div className="mt-4 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
+                            <h4 className="text-base font-bold mb-3">🎛️ BPM & Key Matches</h4>
+                            <div className="space-y-1.5">
+                              {results.bpm_matches.slice(0, 6).map((m: any, i: number) => (
+                                <div key={m.id || i} className="flex items-center gap-3 p-3 rounded-lg" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.06)" }}>
+                                  {m.artwork && <img src={m.artwork} alt="" className="w-10 h-10 rounded-lg object-cover" loading="lazy" />}
+                                  <div className="flex-1 min-w-0">
+                                    <p className="text-sm font-bold truncate">{m.title || m.name}</p>
+                                    <p className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{m.artist}</p>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    {m.bpm && <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full" style={{ background: "rgba(168,85,247,0.1)", color: "#c084fc" }}>{m.bpm} BPM</span>}
+                                    {m.key && <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full" style={{ background: "rgba(59,130,246,0.1)", color: "#60a5fa" }}>{m.key}</span>}
+                                    {m.match_score != null && <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ background: "rgba(34,197,94,0.1)", color: "#22c55e" }}>{m.match_score}%</span>}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* RAG Editorial Insight (enriched by query-intelligence) */}
+                        {results.rag_editorial && (
+                          <div className="mt-4 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
+                            <div className="flex items-center gap-2 mb-3">
+                              <span className="text-base">🧠</span>
+                              <h4 className="text-base font-bold">Deep Knowledge</h4>
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: "rgba(168,85,247,0.12)", color: "#c084fc" }}>RAG</span>
+                            </div>
+                            <p className="text-sm leading-relaxed" style={{ color: "rgba(255,255,255,0.7)" }}>{results.rag_editorial}</p>
+                            {results.rag_sources && results.rag_sources.length > 0 && (
+                              <div className="mt-2 flex flex-wrap gap-1">
+                                {results.rag_sources.slice(0, 4).map((s: any, i: number) => (
+                                  <span key={i} className="text-[10px] px-2 py-0.5 rounded-full" style={{ background: "rgba(255,255,255,0.04)", color: "rgba(255,255,255,0.45)" }}>
+                                    {s.title || s.doc_type || `Source ${i + 1}`}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Smart Ranked Tracks (multi-query retrieval + reranking) */}
+                        {results.smart_ranked_tracks && results.smart_ranked_tracks.length > 0 && (
+                          <div className="mt-4 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
+                            <div className="flex items-center gap-2 mb-3">
+                              <h4 className="text-base font-bold">⚡ Smart Matches</h4>
+                              {results.discovery_route && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: "rgba(168,85,247,0.12)", color: "#c084fc" }}>
+                                  {results.discovery_route}
+                                </span>
+                              )}
+                            </div>
+                            <div className="space-y-1.5">
+                              {results.smart_ranked_tracks.slice(0, 8).map((t: any, i: number) => (
+                                <div key={t.id + i} className="flex items-center gap-3 p-3 rounded-lg transition-all cursor-pointer"
+                                  style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.06)" }}
+                                  onClick={() => openTrackAnalysis({ title: t.name, artist: t.artists?.[0]?.name || "", id: t.id, artwork: t.album?.images?.[0]?.url, preview_url: t.preview_url })}>
+                                  <span className="text-sm font-mono w-6 text-right font-bold" style={{ color: "rgba(255,255,255,0.3)" }}>{i + 1}</span>
+                                  {t.album?.images?.[0]?.url && <img src={t.album.images[0].url} alt="" className="w-10 h-10 rounded-lg object-cover" loading="lazy" />}
+                                  <div className="flex-1 min-w-0">
+                                    <p className="text-sm font-bold truncate">{t.name}</p>
+                                    <p className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{t.artists?.map((a: any) => a.name).join(", ")}</p>
+                                  </div>
+                                  {t.popularity != null && (
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: t.popularity > 70 ? "rgba(34,197,94,0.1)" : "rgba(249,115,22,0.1)", color: t.popularity > 70 ? "#22c55e" : "#f97316" }}>
+                                      {t.popularity > 70 ? "🔥" : "💎"} {t.popularity}
+                                    </span>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Mood Playlist Tracks (from discovery router) */}
+                        {results.mood_playlist_tracks && results.mood_playlist_tracks.length > 0 && (
+                          <div className="mt-4 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
+                            <h4 className="text-base font-bold mb-3">🌙 Mood Match</h4>
+                            <div className="space-y-1.5">
+                              {results.mood_playlist_tracks.slice(0, 6).map((t: any, i: number) => (
+                                <div key={(t.spotify_id || t.id || i) + "mood"} className="flex items-center gap-3 p-3 rounded-lg"
+                                  style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.06)" }}>
+                                  {(t.artwork || t.image) && <img src={t.artwork || t.image} alt="" className="w-10 h-10 rounded-lg object-cover" loading="lazy" />}
+                                  <div className="flex-1 min-w-0">
+                                    <p className="text-sm font-bold truncate">{t.title || t.name}</p>
+                                    <p className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{t.artist}</p>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
                         {/* Recommended Tracks */}
                         {results.recommended_tracks && results.recommended_tracks.length > 0 && (
                           <div className="mt-4 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
@@ -4287,6 +4679,22 @@ return (
                                 </div>
                               ))}
                             </div>
+                          </div>
+                        )}
+
+                        {/* Follow-up Chips (from query intelligence contract) */}
+                        {results.query_intelligence?.answer_plan?.follow_up_chips?.length > 0 && (
+                          <div className="mt-4 pt-4 flex flex-wrap gap-2" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
+                            {results.query_intelligence.answer_plan.follow_up_chips.map((chip: string, i: number) => (
+                              <button
+                                key={chip + i}
+                                onClick={() => runSearch(chip)}
+                                className="px-3 py-1.5 rounded-full text-xs font-bold transition-all hover:scale-[1.03] cursor-pointer"
+                                style={{ background: "rgba(168,85,247,0.08)", border: "1px solid rgba(168,85,247,0.2)", color: "rgba(255,255,255,0.75)" }}
+                              >
+                                {chip}
+                              </button>
+                            ))}
                           </div>
                         )}
 
@@ -4533,6 +4941,8 @@ return (
                       onSetAlbumHistory={setAlbumHistory}
                       onSetResultPage={setResultPage}
                       onAnalyzeOpenAlbum={analyzeOpenAlbum}
+                      onLoadMoreTracks={loadMoreTracks}
+                      loadingMore={loadingMoreTracks}
                       routerPush={(url) => router.push(url)}
                     />
                   )}
@@ -4550,7 +4960,7 @@ return (
             </div>
 
             {/* ===== RIGHT RAIL: intelligence panel (collapsible) ===== */}
-            <aside className="rounded-2xl flex flex-col overflow-hidden intel-rail-live transition-all duration-300"
+            <aside className="search-right-rail rounded-2xl flex flex-col overflow-hidden intel-rail-live transition-all duration-300"
               style={{ background: "rgba(12,10,24,0.85)", border: "1px solid rgba(255,255,255,0.12)", backdropFilter: "blur(16px)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)", maxHeight: "calc(100vh - 100px)", position: "sticky", top: "90px" }}>
               <button onClick={() => setAnalyticsOpen(!analyticsOpen)}
                 className="flex items-center gap-2 px-3 py-3 text-sm font-bold w-full shrink-0"

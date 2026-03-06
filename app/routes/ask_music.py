@@ -379,24 +379,50 @@ def _is_complex_query(query: str) -> bool:
     return False
 
 
+def _get_rag_context_sync(query: str) -> str:
+    """Synchronously fetch RAG context for LLM enrichment."""
+    try:
+        import asyncio
+        from app.services.rag_engine import retrieve
+        loop = asyncio.new_event_loop()
+        results = loop.run_until_complete(retrieve(query, top_k=5, min_score=0.3))
+        loop.close()
+        if not results:
+            return ""
+        parts = []
+        for r in results[:5]:
+            parts.append(f"[{r['doc_type']}] {r['title']}: {r['content'][:200]}")
+        return "\n".join(parts)
+    except Exception as e:
+        print(f"[RAG] Context fetch error: {e}")
+        return ""
+
+
 def _llm_parse_intent(query: str, context: str = None) -> dict | None:
-    """Parse music query intent. Uses GPT-4o-mini for fast, cheap intent parsing."""
+    """Parse music query intent. Uses GPT-4o-mini for fast, cheap intent parsing with RAG context."""
     if not OPENAI_API_KEY:
         return None
     try:
         from openai import OpenAI
         client = OpenAI(api_key=OPENAI_API_KEY)
 
+        # Fetch RAG context to enrich the LLM's understanding
+        rag_ctx = _get_rag_context_sync(query)
+
         model = "gpt-4o-mini"
         max_tok = 800
-        print(f"[LLM INTENT] Using {model} for: {query[:80]}")
+        print(f"[LLM INTENT] Using {model} for: {query[:80]} (RAG: {len(rag_ctx)} chars)")
+
+        system_prompt = _LLM_INTENT_SYSTEM
+        if rag_ctx:
+            system_prompt += f"\n\n=== USER KNOWLEDGE BASE (from their listening history, taste profile, and analyzed tracks) ===\n{rag_ctx}\n=== END KNOWLEDGE BASE ===\nUse this context to better understand the user's taste and provide more personalized results."
 
         resp = client.chat.completions.create(
             model=model,
             max_tokens=max_tok,
             temperature=0,
             messages=[
-                {"role": "system", "content": _LLM_INTENT_SYSTEM},
+                {"role": "system", "content": system_prompt},
                 {"role": "user", "content": f"Context from previous search: {context}\n\nCurrent query: {query}" if context else query},
             ],
         )
@@ -1502,21 +1528,44 @@ Intent: {_intent}
 {f'Answer hint: {_answer}' if _answer else ''}
 Result count: {len(result.get("results") or result.get("similar_artists") or [])}"""
 
+                _q_lower = str(_query or "").lower()
+                _era_match = re.search(r"\b((?:19|20)\d{2}s|\d{2}s|(?:early|mid|late)\s+(?:19|20)?\d{2}s?|(?:19|20)\d{2})\b", _q_lower)
+                _era_label = _era_match.group(1) if _era_match else "this era"
+                _is_era_query = bool(re.search(r"\b(19\d{2}s|20\d{2}s|\d{2}s|early|mid|late|decade|era|from\s+\d{4})\b", _q_lower))
+                _wants_structured = _is_era_query or _intent in {"discover", "artist_discovery", "playlist"}
+
+                _system_prompt = (
+                    "You are an elite music curator and critic with encyclopedic knowledge. "
+                    "The user just searched a music app. Based on the search context, write a "
+                    "natural, engaging response. Be specific — reference actual artists, albums, tracks, "
+                    "or genres from the results. Explain why these results fit, draw connections between artists, "
+                    "mention interesting facts, production styles, or cultural context. Sound like a knowledgeable "
+                    "friend who lives and breathes music, not a search engine. If results are thin, acknowledge it "
+                    "honestly and suggest what to try next."
+                )
+                if _wants_structured:
+                    _system_prompt += (
+                        " Format as a mini-guide with short section headers and bullet points. "
+                        "Use this structure: intro (1-2 sentences), 3-4 sections (each with artists + example tracks), "
+                        "then a short 'In short' recap and 2-3 follow-up suggestions. "
+                        "Keep it scannable, practical, and under 220 words."
+                    )
+                    if _is_era_query:
+                        _system_prompt += (
+                            f" For era/decade searches like '{_era_label}', ALWAYS use these section headers exactly: "
+                            "'🎧 Pop Hits', '🔥 Hip-Hop / Rap', '🎶 EDM / Electronic', and '🌊 Alternative / Indie'. "
+                            "If a section has limited evidence, keep it brief but still include the heading. "
+                            "Under each section, include 3-5 artists and 2-4 specific songs."
+                        )
+                else:
+                    _system_prompt += " Keep it to 3-5 sentences."
+
                 _ai_resp = _ai_client.chat.completions.create(
                     model="gpt-4o",
-                    max_tokens=400,
+                    max_tokens=500 if _wants_structured else 400,
                     temperature=0.75,
                     messages=[
-                        {"role": "system", "content": (
-                            "You are an elite music curator and critic with encyclopedic knowledge. "
-                            "The user just searched a music app. Based on the search context, write a "
-                            "natural, engaging response (3-5 sentences). Be specific — reference actual "
-                            "artists, albums, tracks, or genres from the results. Explain *why* these "
-                            "results fit, draw connections between artists, mention interesting facts, "
-                            "production styles, or cultural context. Sound like a knowledgeable friend "
-                            "who lives and breathes music, not a search engine. If results are thin, "
-                            "acknowledge it honestly and suggest what they might try instead."
-                        )},
+                        {"role": "system", "content": _system_prompt},
                         {"role": "user", "content": _context_block},
                     ],
                 )

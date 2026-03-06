@@ -1059,3 +1059,82 @@ svg circle[stroke-dasharray] {
   animation: constellationDrift 5s ease-in-out infinite;
   backdrop-filter: blur(8px);
 }
+
+/* ── MOBILE RESPONSIVE ── */
+@media (max-width: 768px) {
+  /* Search page: stack vertically, hide sidebars */
+  .search-grid-layout {
+    grid-template-columns: 1fr !important;
+    height: auto !important;
+    gap: 0 !important;
+  }
+  .search-left-rail,
+  .search-right-rail {
+    display: none !important;
+  }
+  /* Mini player: full width, compact */
+  .mp-expanded-bar {
+    height: 80px !important;
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+  .mp-expanded-bar .mp-track-info {
+    width: auto !important;
+    flex: 1 !important;
+  }
+  .mp-expanded-bar .mp-center-controls {
+    display: none !important;
+  }
+  .mp-expanded-bar .mp-right-controls {
+    width: auto !important;
+    gap: 4px !important;
+  }
+  .mp-expanded-bar .mp-vol-group {
+    display: none !important;
+  }
+  /* Now Playing full view: stack vertically */
+  .np-full-content {
+    flex-direction: column !important;
+    gap: 24px !important;
+    padding: 16px !important;
+    overflow-y: auto !important;
+  }
+  .np-full-art {
+    width: min(280px, 80vw) !important;
+    height: min(280px, 80vw) !important;
+  }
+  .np-full-right {
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+  /* Nav: smaller padding */
+  nav {
+    padding: 8px 12px !important;
+  }
+  /* Search bar section */
+  .search-bar-wrap {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+  /* Album tracks view */
+  .album-tracks-header {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 12px !important;
+  }
+}
+
+@media (max-width: 480px) {
+  /* Extra small — hide even more */
+  .mp-expanded-bar .mp-mode-toggle,
+  .mp-expanded-bar .mp-analyze-btn {
+    display: none !important;
+  }
+  .np-full-controls {
+    gap: 12px !important;
+  }
+  .np-full-controls .np-ctrl-btn-lg {
+    width: 56px !important;
+    height: 56px !important;
+  }
+}

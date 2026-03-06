@@ -3,6 +3,8 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
+import dynamic from "next/dynamic";
+const LyricsPanelComponent = dynamic(() => import("./LyricsPanel"), { ssr: false });
 import QueuePanelComponent from "./QueuePanel";
 import StashPanelComponent from "./StashPanel";
 
@@ -108,6 +110,36 @@ export function moveInQueue(from: number, to: number) {
   const [item] = _queue.splice(from, 1);
   _queue.splice(to, 0, item);
   _saveQueue();
+}
+
+// ── SHUFFLE / REPEAT ──
+type RepeatMode = "off" | "one" | "all";
+let _shuffleEnabled = false;
+let _repeatMode: RepeatMode = "off";
+const SHUFFLE_KEY = "mp-shuffle";
+const REPEAT_KEY = "mp-repeat";
+try { _shuffleEnabled = localStorage.getItem(SHUFFLE_KEY) === "true"; } catch {}
+try { _repeatMode = (localStorage.getItem(REPEAT_KEY) as RepeatMode) || "off"; } catch {}
+
+export function getShuffleEnabled() { return _shuffleEnabled; }
+export function getRepeatMode() { return _repeatMode; }
+export function toggleShuffle() {
+  _shuffleEnabled = !_shuffleEnabled;
+  try { localStorage.setItem(SHUFFLE_KEY, String(_shuffleEnabled)); } catch {}
+  _notifyQueueListeners();
+  return _shuffleEnabled;
+}
+export function cycleRepeat(): RepeatMode {
+  const order: RepeatMode[] = ["off", "all", "one"];
+  _repeatMode = order[(order.indexOf(_repeatMode) + 1) % order.length];
+  try { localStorage.setItem(REPEAT_KEY, _repeatMode); } catch {}
+  _notifyQueueListeners();
+  return _repeatMode;
+}
+
+// ── PLAY HISTORY (exposed for UI) ──
+export function getHistory(): Array<{ videoId?: string; title: string; artist: string; artwork?: string }> {
+  return [..._history].reverse(); // most recent first
 }
 
 export function stopMiniPlayerAndClear() {
@@ -335,8 +367,19 @@ function showPlayerDiv(show: boolean) {
 
 function _takeNextQueueItem(): QueueItem | null {
   if (_queue.length === 0) return null;
-  const manualIdx = _queue.findIndex(q => q.source !== "auto");
-  const idx = manualIdx >= 0 ? manualIdx : 0;
+  let idx: number;
+  if (_shuffleEnabled) {
+    // Shuffle: pick a random track (prefer manual over auto)
+    const manualIndices = _queue.map((q, i) => q.source !== "auto" ? i : -1).filter(i => i >= 0);
+    if (manualIndices.length > 0) {
+      idx = manualIndices[Math.floor(Math.random() * manualIndices.length)];
+    } else {
+      idx = Math.floor(Math.random() * _queue.length);
+    }
+  } else {
+    const manualIdx = _queue.findIndex(q => q.source !== "auto");
+    idx = manualIdx >= 0 ? manualIdx : 0;
+  }
   const [next] = _queue.splice(idx, 1);
   _saveQueue();
   return next || null;
@@ -411,7 +454,20 @@ function loadVideo(videoId: string, onState: () => void, restore = false) {
           _onStateUpdate?.();
           // YT.PlayerState.ENDED === 0
           if (e.data === 0) {
-            _playNextInQueue();
+            if (_repeatMode === "one") {
+              // Repeat current track
+              try { _player?.seekTo(0, true); _player?.playVideo(); } catch {}
+            } else if (_repeatMode === "all" && _queue.length === 0) {
+              // Re-queue from history to loop
+              const cur = loadState();
+              if (_history.length > 0) {
+                _history.forEach(h => _queue.push({ videoId: h.videoId, title: h.title, artist: h.artist, artwork: h.artwork, source: "auto" }));
+                _saveQueue();
+              }
+              _playNextInQueue();
+            } else {
+              _playNextInQueue();
+            }
           }
         },
       },
@@ -491,6 +547,57 @@ function injectCSS() {
   document.head.appendChild(s);
 }
 
+// ── INLINE STASH LIST (for full-screen mode) ──
+function FullScreenStashList({ track, onClose }: { track: { title: string; artist: string; artwork?: string; videoId?: string; spotify_id?: string }; onClose: () => void }) {
+  const [playlists, setPlaylists] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      setLoading(true);
+      try { const pls = await api.localPlaylists().catch(() => []); setPlaylists(Array.isArray(pls) ? pls : []); } catch {}
+      setLoading(false);
+    })();
+  }, []);
+
+  const stashTo = async (plId: number, plName: string) => {
+    try {
+      await api.saveFromResults({ source: "mini-player", playlist_id: plId, tracks: [{ spotify_id: track.spotify_id || track.videoId || "", title: track.title, artist: track.artist, artwork: track.artwork || "" }] });
+      setToast(`Added to ${plName}`);
+      setTimeout(() => setToast(null), 2000);
+      try { window.dispatchEvent(new CustomEvent("playlist-updated", { detail: { playlistId: plId } })); } catch {}
+    } catch { setToast("Failed to add"); setTimeout(() => setToast(null), 2000); }
+  };
+
+  return (
+    <>
+      {toast && <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[10005] px-5 py-2.5 rounded-xl text-sm font-bold" style={{ background: "rgba(34,197,94,0.2)", border: "1px solid rgba(34,197,94,0.3)", color: "#22c55e" }}>{toast}</div>}
+      <div className="flex-1 overflow-y-auto px-3 py-3 pretty-scroll">
+        <p className="text-[11px] font-bold tracking-widest px-2 mb-3" style={{ color: "rgba(255,255,255,0.35)" }}>YOUR PLAYLISTS</p>
+        {loading ? <div className="text-center py-8 text-white/50">Loading…</div> : playlists.length === 0 ? <div className="text-center py-8 text-white/50">No playlists yet.</div> : (
+          <div className="space-y-1">
+            {playlists.map((pl: any) => (
+              <div key={pl.id} className="flex items-center gap-3 px-3 py-3 rounded-xl cursor-pointer transition-all hover:bg-white/[0.06]" style={{ border: "1px solid rgba(255,255,255,0.06)" }} onClick={() => stashTo(pl.id, pl.name)}>
+                <div className="w-10 h-10 rounded-lg shrink-0 flex items-center justify-center" style={{ background: "rgba(168,85,247,0.08)" }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(168,85,247,0.5)" strokeWidth="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15px] font-semibold truncate">{pl.name}</p>
+                  <p className="text-[12px]" style={{ color: "rgba(255,255,255,0.4)" }}>{pl.track_count || 0} tracks</p>
+                </div>
+                <div className="w-9 h-9 rounded-full flex items-center justify-center opacity-60 hover:opacity-100 transition-all" style={{ background: "rgba(168,85,247,0.15)", border: "1px solid rgba(168,85,247,0.3)" }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c084fc" strokeWidth="2.5" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
 // ── REACT COMPONENT ──
 export default function MiniPlayer() {
   const [state, setState] = useState<MiniPlayerState | null>(null);
@@ -568,6 +675,65 @@ export default function MiniPlayer() {
       window.removeEventListener("storage", onStorage);
     };
   }, [syncLiked]);
+
+  const [shuffleOn, setShuffleOn] = useState(_shuffleEnabled);
+  const [repeat, setRepeat] = useState<RepeatMode>(_repeatMode);
+  const [showHistory, setShowHistory] = useState(false);
+  const [showLyrics, setShowLyrics] = useState(false);
+  const [nowPlayingFull, setNowPlayingFull] = useState(false);
+  // ── KEYBOARD SHORTCUTS ──
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      // Don't hijack when typing in inputs
+      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || (e.target as HTMLElement)?.isContentEditable) return;
+      if (!visible || !state) return;
+
+      switch (e.code) {
+        case "Space":
+          e.preventDefault();
+          togglePlay();
+          break;
+        case "ArrowRight":
+          if (e.shiftKey) { skipNext(); } // Shift+→ = next track
+          else { if (_player && ps.duration) _player.seekTo(Math.min(ps.currentTime + 10, ps.duration), true); } // → = +10s
+          break;
+        case "ArrowLeft":
+          if (e.shiftKey) { skipPrev(); } // Shift+← = prev track
+          else { if (_player) _player.seekTo(Math.max(ps.currentTime - 10, 0), true); } // ← = -10s
+          break;
+        case "KeyN":
+          e.preventDefault();
+          skipNext();
+          break;
+        case "KeyP":
+          e.preventDefault();
+          skipPrev();
+          break;
+        case "KeyM":
+          e.preventDefault();
+          changeVolume(vol > 0 ? 0 : 80);
+          break;
+        case "KeyS":
+          if (!e.ctrlKey && !e.metaKey) { e.preventDefault(); setShuffleOn(toggleShuffle()); }
+          break;
+        case "KeyR":
+          if (!e.ctrlKey && !e.metaKey) { e.preventDefault(); setRepeat(cycleRepeat()); }
+          break;
+        case "Escape":
+          setShowQueue(false); setMiniMenu(false); setStashOpen(false); setShowHistory(false); setShowArtistPicker(false);
+          break;
+        case "ArrowUp":
+          if (e.shiftKey) { e.preventDefault(); changeVolume(Math.min(vol + 10, 100)); }
+          break;
+        case "ArrowDown":
+          if (e.shiftKey) { e.preventDefault(); changeVolume(Math.max(vol - 10, 0)); }
+          break;
+      }
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  });
 
   const [showArtistPicker, setShowArtistPicker] = useState(false);
   const [artistImages, setArtistImages] = useState<Record<string, string>>({});
@@ -899,12 +1065,256 @@ export default function MiniPlayer() {
     );
   }
 
+  // ── NOW PLAYING FULL VIEW ──
+  if (nowPlayingFull) {
+    const history = getHistory();
+    const isFullVideo = mode === "video";
+    return (
+      <>
+        {artistPickerEl}
+        <div className="fixed inset-0 z-[10002] flex flex-col" style={{ background: "linear-gradient(180deg, rgba(12,8,24,1) 0%, rgba(6,4,14,1) 100%)" }}>
+          {/* Stash Panel overlay — renders above full screen */}
+          {stashOpen && (
+            <div className="fixed inset-0 z-[10003]">
+              <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.5)" }} onClick={() => setStashOpen(false)} />
+              <div className="fixed right-0 top-0 bottom-0 z-[10004] w-[380px] flex flex-col" style={{ background: "rgba(12,10,22,0.99)", borderLeft: "1px solid rgba(168,85,247,0.15)", backdropFilter: "blur(24px)", boxShadow: "-8px 0 40px rgba(0,0,0,0.6)" }}>
+                <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+                  <h3 className="text-xl font-bold">Stash in Playlist</h3>
+                  <button onClick={() => setStashOpen(false)} className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/5">
+                    <svg width="14" height="14" viewBox="0 0 10 10" stroke="rgba(255,255,255,0.4)" strokeWidth="1.5"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg>
+                  </button>
+                </div>
+                <div className="px-5 py-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+                  <p className="text-[11px] font-bold tracking-widest mb-2" style={{ color: "rgba(168,85,247,0.75)" }}>ADDING TRACK</p>
+                  <div className="flex items-center gap-3">
+                    {state.artwork ? <img src={state.artwork} alt="" className="w-12 h-12 rounded-lg" /> : <div className="w-12 h-12 rounded-lg flex items-center justify-center" style={{ background: "rgba(168,85,247,0.1)" }}>♪</div>}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[16px] font-bold truncate">{state.title}</p>
+                      <p className="text-[13px] truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{state.artist}</p>
+                    </div>
+                  </div>
+                </div>
+                <FullScreenStashList track={{ title: state.title, artist: state.artist, artwork: state.artwork, videoId: state.videoId, spotify_id: (state as any).spotify_id }} onClose={() => setStashOpen(false)} />
+              </div>
+            </div>
+          )}
+          {/* Top bar */}
+          <div className="flex items-center justify-between px-8 py-5">
+            <button onClick={() => setNowPlayingFull(false)} className="flex items-center gap-2 text-base font-bold hover:text-white transition-all" style={{ color: "rgba(255,255,255,0.5)" }}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><polyline points="6,9 12,15 18,9"/></svg>
+              Now Playing
+            </button>
+            <div className="flex items-center gap-3">
+              <button onClick={() => { setShowQueue(false); setShowHistory(false); setShowLyrics(false); }} className="px-4 py-2 rounded-full text-sm font-bold" style={{ background: !showQueue && !showHistory && !showLyrics ? "rgba(168,85,247,0.2)" : "rgba(255,255,255,0.06)", color: !showQueue && !showHistory && !showLyrics ? "#c084fc" : "rgba(255,255,255,0.5)" }}>Player</button>
+              <button onClick={() => { setShowLyrics(!showLyrics); setShowQueue(false); setShowHistory(false); }} className="px-4 py-2 rounded-full text-sm font-bold" style={{ background: showLyrics ? "rgba(168,85,247,0.2)" : "rgba(255,255,255,0.06)", color: showLyrics ? "#c084fc" : "rgba(255,255,255,0.5)" }}>Lyrics</button>
+              <button onClick={() => { setShowQueue(!showQueue); setShowHistory(false); setShowLyrics(false); }} className="px-4 py-2 rounded-full text-sm font-bold" style={{ background: showQueue ? "rgba(168,85,247,0.2)" : "rgba(255,255,255,0.06)", color: showQueue ? "#c084fc" : "rgba(255,255,255,0.5)" }}>Queue {queue.length > 0 ? `(${queue.length})` : ""}</button>
+              <button onClick={() => { setShowHistory(!showHistory); setShowQueue(false); setShowLyrics(false); }} className="px-4 py-2 rounded-full text-sm font-bold" style={{ background: showHistory ? "rgba(168,85,247,0.2)" : "rgba(255,255,255,0.06)", color: showHistory ? "#c084fc" : "rgba(255,255,255,0.5)" }}>History</button>
+            </div>
+          </div>
+
+          {/* Main content */}
+          <div className="np-full-content flex-1 flex items-center justify-center px-12 gap-16 overflow-hidden">
+            {/* Album art */}
+            <div className="shrink-0">
+              {state.artwork ? (
+                <img src={state.artwork} alt="" className="np-full-art rounded-3xl shadow-2xl cursor-pointer hover:brightness-90 transition-all" onClick={() => setNowPlayingFull(false)} title="Back to mini player" style={{ width: "min(420px, 38vw)", height: "min(420px, 38vw)", objectFit: "cover", boxShadow: "0 24px 80px rgba(0,0,0,0.6), 0 0 140px rgba(168,85,247,0.1)" }} />
+              ) : (
+                <div className="np-full-art rounded-3xl flex items-center justify-center cursor-pointer hover:brightness-110 transition-all" onClick={() => setNowPlayingFull(false)} title="Back to mini player" style={{ width: "min(420px, 38vw)", height: "min(420px, 38vw)", background: "linear-gradient(135deg, rgba(168,85,247,0.15), rgba(139,92,246,0.08))" }}>
+                  <svg width="90" height="90" viewBox="0 0 24 24" fill="none" stroke="#a855f7" strokeWidth="1.5"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                </div>
+              )}
+            </div>
+
+            {/* Right side */}
+            <div className="np-full-right flex-1 max-w-[560px] min-w-0">
+              {showLyrics ? (
+                <LyricsPanelComponent title={state.title} artist={state.artist} currentTime={ps.currentTime} duration={ps.duration} playing={ps.playing} onClose={() => setShowLyrics(false)} inline />
+              ) : showQueue ? (
+                <div className="overflow-y-auto pretty-scroll" style={{ maxHeight: "65vh" }}>
+                  <div className="text-base font-bold mb-4" style={{ color: "rgba(255,255,255,0.5)" }}>UP NEXT</div>
+                  {queue.length === 0 ? <div className="text-base" style={{ color: "rgba(255,255,255,0.25)" }}>Queue is empty — play something!</div> : queue.map((q, i) => (
+                    <div key={`q-${i}`} className="flex items-center gap-4 py-3 px-3 rounded-xl hover:bg-white/[0.04] cursor-pointer transition-all" onClick={() => handlePlayQueueTrack(q)}>
+                      <span className="text-sm font-mono w-6 text-center" style={{ color: "rgba(255,255,255,0.25)" }}>{i + 1}</span>
+                      {q.artwork ? <img src={q.artwork} alt="" className="w-12 h-12 rounded-lg object-cover" /> : <div className="w-12 h-12 rounded-lg" style={{ background: "rgba(168,85,247,0.1)" }} />}
+                      <div className="min-w-0 flex-1"><div className="text-[16px] font-bold truncate">{q.title}</div><div className="text-[14px] truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{q.artist}</div></div>
+                      <button onClick={(e) => { e.stopPropagation(); removeFromQueue(i); setQueueVersion(v => v + 1); }} className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10" style={{ color: "rgba(255,255,255,0.25)" }}>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : showHistory ? (
+                <div className="overflow-y-auto pretty-scroll" style={{ maxHeight: "65vh" }}>
+                  <div className="text-base font-bold mb-4" style={{ color: "rgba(255,255,255,0.5)" }}>RECENTLY PLAYED</div>
+                  {history.length === 0 ? <div className="text-base" style={{ color: "rgba(255,255,255,0.25)" }}>No history yet — start playing!</div> : history.map((h, i) => (
+                    <div key={`h-${i}`} className="flex items-center gap-4 py-3 px-3 rounded-xl hover:bg-white/[0.04] cursor-pointer transition-all" onClick={() => { if (h.videoId) playInMiniPlayer(h.videoId, h.title, h.artist, h.artwork); }}>
+                      <span className="text-sm font-mono w-6 text-center" style={{ color: "rgba(255,255,255,0.25)" }}>{i + 1}</span>
+                      {h.artwork ? <img src={h.artwork} alt="" className="w-12 h-12 rounded-lg object-cover" /> : <div className="w-12 h-12 rounded-lg" style={{ background: "rgba(168,85,247,0.1)" }} />}
+                      <div className="min-w-0 flex-1"><div className="text-[16px] font-bold truncate">{h.title}</div><div className="text-[14px] truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{h.artist}</div></div>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="rgba(255,255,255,0.2)"><polygon points="7,3 21,12 7,21"/></svg>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <>
+                  {/* Track info — LARGE */}
+                  <div className="mb-10">
+                    <h1 className="font-black leading-tight hover:underline cursor-pointer" style={{ fontSize: "clamp(28px, 3.5vw, 48px)", letterSpacing: "-0.02em" }} onClick={handleTitleClick}>{state.title}</h1>
+                    <p className="mt-3 hover:underline cursor-pointer" style={{ fontSize: "clamp(18px, 2vw, 26px)", color: "rgba(255,255,255,0.5)", fontWeight: 600 }} onClick={handleArtistClick}>{state.artist}</p>
+                    {state.album && <p className="mt-1" style={{ fontSize: "16px", color: "rgba(255,255,255,0.25)" }}>{state.album}</p>}
+                  </div>
+
+                  {/* Progress bar — THICK */}
+                  <div className="mb-8">
+                    <div className="relative h-[6px] rounded-full group cursor-pointer" style={{ background: "rgba(255,255,255,0.08)" }}>
+                      <div className="h-full rounded-full" style={{ width: `${progress}%`, background: "linear-gradient(90deg, #a855f7, #7c3aed)", transition: "width 0.3s linear" }} />
+                      <input type="range" min="0" max="100" value={progress} onChange={(e) => seek(Number(e.target.value))} className="mp-bar absolute inset-0 w-full" style={{ height: "18px", marginTop: "-6px", cursor: "pointer" }} />
+                    </div>
+                    <div className="flex justify-between mt-2">
+                      <span className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.4)" }}>{fmt(ps.currentTime)}</span>
+                      <span className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.4)" }}>{fmt(ps.duration)}</span>
+                    </div>
+                  </div>
+
+                  {/* Main Controls — LARGE */}
+                  <div className="np-full-controls flex items-center justify-center gap-6 mb-8">
+                    <button onClick={() => setShuffleOn(toggleShuffle())} className="w-12 h-12 rounded-full flex items-center justify-center hover:bg-white/5 relative transition-all" title="Shuffle (S)">
+                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={shuffleOn ? "#a855f7" : "rgba(255,255,255,0.35)"} strokeWidth="2" strokeLinecap="round"><polyline points="16,3 21,3 21,8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21,16 21,21 16,21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                      {shuffleOn && <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full" style={{ background: "#a855f7" }} />}
+                    </button>
+                    <button onClick={skipPrev} className="w-14 h-14 rounded-full flex items-center justify-center hover:bg-white/5 active:scale-90 transition-all">
+                      <svg width="30" height="30" viewBox="0 0 24 24" fill="rgba(255,255,255,0.8)"><polygon points="11,19 2,12 11,5"/><polygon points="22,19 13,12 22,5"/></svg>
+                    </button>
+                    <button onClick={togglePlay} className="w-[72px] h-[72px] rounded-full flex items-center justify-center transition-all hover:scale-105 active:scale-95" style={{ background: "white" }}>
+                      {ps.playing ? <svg width="30" height="30" viewBox="0 0 24 24" fill="#0a0814"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+                        : <svg width="30" height="30" viewBox="0 0 24 24" fill="#0a0814"><polygon points="8,4 21,12 8,20"/></svg>}
+                    </button>
+                    <button onClick={skipNext} className="w-14 h-14 rounded-full flex items-center justify-center hover:bg-white/5 active:scale-90 transition-all">
+                      <svg width="30" height="30" viewBox="0 0 24 24" fill="rgba(255,255,255,0.8)"><polygon points="13,19 22,12 13,5"/><polygon points="2,19 11,12 2,5"/></svg>
+                    </button>
+                    <button onClick={() => setRepeat(cycleRepeat())} className="w-12 h-12 rounded-full flex items-center justify-center hover:bg-white/5 relative transition-all" title="Repeat (R)">
+                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={repeat !== "off" ? "#a855f7" : "rgba(255,255,255,0.35)"} strokeWidth="2" strokeLinecap="round"><polyline points="17,1 21,5 17,9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7,23 3,19 7,15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                      {repeat === "one" && <span className="absolute text-[10px] font-black" style={{ color: "#a855f7" }}>1</span>}
+                      {repeat !== "off" && <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full" style={{ background: "#a855f7" }} />}
+                    </button>
+                  </div>
+
+                  {/* Secondary controls row — Volume, Like, Analyze, Stash, Audio/Video, Menu */}
+                  <div className="flex items-center justify-between">
+                    {/* Volume */}
+                    <div className="flex items-center gap-2">
+                      <button onClick={() => changeVolume(vol > 0 ? 0 : 80)} className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-white/5">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="2" strokeLinecap="round">
+                          <polygon points="11,5 6,9 2,9 2,15 6,15 11,19" fill="rgba(255,255,255,0.2)"/>
+                          {vol > 0 && <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>}
+                          {vol > 40 && <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>}
+                        </svg>
+                      </button>
+                      <input type="range" min="0" max="100" value={vol} onChange={(e) => changeVolume(Number(e.target.value))} className="mp-vol" style={{ width: "110px", background: `linear-gradient(to right, rgba(168,85,247,0.5) ${vol}%, rgba(255,255,255,0.08) ${vol}%)` }} />
+                      <span className="text-xs font-mono w-8" style={{ color: "rgba(255,255,255,0.25)" }}>{vol}%</span>
+                    </div>
+
+                    {/* Action buttons */}
+                    <div className="flex items-center gap-2">
+                      {/* Like */}
+                      <button onClick={toggleLikeCurrent} className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/5 hover:scale-110 active:scale-90 transition-all" title={liked ? "Unlike" : "Like"}>
+                        {liked ? <svg width="24" height="24" viewBox="0 0 24 24" fill="#a855f7"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                          : <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.4)" strokeWidth="2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>}
+                      </button>
+
+                      {/* Add to Queue */}
+                      <button onClick={() => addToQueue({ title: state.title, artist: state.artist, artwork: state.artwork || "", source: "user" })} className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/5 transition-all" title="Add to Queue">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.4)" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                      </button>
+
+                      {/* Stash in Playlist */}
+                      <button onClick={() => { setStashOpen(true); }} className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/5 transition-all" title="Stash in Playlist">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.4)" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+                      </button>
+
+                      {/* AI Analyze */}
+                      <button onClick={() => { setNowPlayingFull(false); openCurrentTrackAnalysis(); }} className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/5 transition-all" title="AI Analyze">
+                        <span style={{ fontSize: "22px" }}>🧠</span>
+                      </button>
+
+                      {/* Audio / Video toggle — exits full screen for video */}
+                      <div className="flex rounded-full overflow-hidden ml-2" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
+                        <button onClick={() => { if (isFullVideo) { toggleMode(); } }} className="px-3 py-1.5 text-[12px] font-bold transition-all"
+                          style={{ background: !isFullVideo ? "rgba(168,85,247,0.25)" : "transparent", color: !isFullVideo ? "#c084fc" : "rgba(255,255,255,0.25)" }}>Audio</button>
+                        <button onClick={() => { if (!isFullVideo) { toggleMode(); setNowPlayingFull(false); } }} className="px-3 py-1.5 text-[12px] font-bold transition-all"
+                          style={{ background: isFullVideo ? "rgba(168,85,247,0.25)" : "transparent", color: isFullVideo ? "#c084fc" : "rgba(255,255,255,0.25)" }}>Video</button>
+                      </div>
+
+                      {/* Meet the Artist */}
+                      <button onClick={() => { setNowPlayingFull(false); handleArtistClick(); }} className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/5 transition-all" title="Meet the Artist">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.4)" strokeWidth="2" strokeLinecap="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                      </button>
+
+                      {/* Share */}
+                      <button onClick={() => navigator.clipboard?.writeText(`${state.title} by ${state.artist}`)} className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/5 transition-all" title="Share">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.4)" strokeWidth="2" strokeLinecap="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16,6 12,2 8,6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Keyboard hints */}
+                  <div className="mt-8 flex flex-wrap gap-x-4 gap-y-1 text-[11px]" style={{ color: "rgba(255,255,255,0.12)" }}>
+                    <span>Space: play/pause</span>
+                    <span>←→: seek 10s</span>
+                    <span>N/P: next/prev</span>
+                    <span>S: shuffle</span>
+                    <span>R: repeat</span>
+                    <span>M: mute</span>
+                    <span>Shift+↑↓: volume</span>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </>
+    );
+  }
+
   // ── EXPANDED ──
   return (
     <>
       {artistPickerEl}
       {showQueue && <QueuePanelComponent queue={queue} state={{ title: state.title, artist: state.artist, artwork: state.artwork }} playing={ps.playing} autoStationEnabled={autoStationEnabled} onClose={() => setShowQueue(false)} onQueueChange={handleQueueChange} onAutoStationChange={handleAutoStationChange} onPlayTrack={handlePlayQueueTrack} />}
       {stashOpen && <StashPanelComponent track={{ title: state.title, artist: state.artist, artwork: state.artwork, videoId: state.videoId, spotify_id: (state as any).spotify_id }} onClose={() => setStashOpen(false)} />}
+      {showLyrics && state && <LyricsPanelComponent title={state.title} artist={state.artist} currentTime={ps.currentTime} duration={ps.duration} playing={ps.playing} onClose={() => setShowLyrics(false)} />}
+      {showHistory && (
+        <div className="fixed right-4 z-[10001] rounded-2xl overflow-hidden shadow-2xl" style={{ bottom: "120px", width: "360px", maxHeight: "420px", background: "rgba(16,14,28,0.98)", border: "1px solid rgba(168,85,247,0.15)", backdropFilter: "blur(24px)" }}>
+          <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+            <div className="flex items-center gap-2">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a855f7" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>
+              <span className="text-[15px] font-bold">Recently Played</span>
+            </div>
+            <button onClick={() => setShowHistory(false)} className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/5">
+              <svg width="12" height="12" viewBox="0 0 10 10" stroke="rgba(255,255,255,0.4)" strokeWidth="1.5"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg>
+            </button>
+          </div>
+          <div className="overflow-y-auto pretty-scroll" style={{ maxHeight: "360px" }}>
+            {getHistory().length === 0 ? (
+              <div className="px-5 py-8 text-center text-sm" style={{ color: "rgba(255,255,255,0.3)" }}>No history yet. Start playing!</div>
+            ) : getHistory().map((h, i) => (
+              <div key={`${h.videoId || h.title}-${i}`}
+                className="flex items-center gap-3 px-5 py-3 hover:bg-white/[0.04] cursor-pointer transition-all"
+                onClick={() => { setShowHistory(false); if (h.videoId) playInMiniPlayer(h.videoId, h.title, h.artist, h.artwork); else _searchAndPlay(h.title, h.artist, h.artwork); }}>
+                {h.artwork ? <img src={h.artwork} alt="" className="w-10 h-10 rounded-lg object-cover shrink-0" /> :
+                  <div className="w-10 h-10 rounded-lg shrink-0 flex items-center justify-center" style={{ background: "rgba(168,85,247,0.1)" }}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#a855f7" strokeWidth="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                  </div>}
+                <div className="min-w-0 flex-1">
+                  <div className="text-[14px] font-semibold truncate">{h.title}</div>
+                  <div className="text-[12px] truncate" style={{ color: "rgba(255,255,255,0.35)" }}>{h.artist}</div>
+                </div>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="rgba(255,255,255,0.2)"><polygon points="7,3 21,12 7,21"/></svg>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="fixed bottom-0 left-0 right-0 z-[9999]">
         <div style={{
           background: "linear-gradient(180deg, rgba(18,14,30,0.99) 0%, rgba(10,8,20,1) 100%)",
@@ -926,7 +1336,7 @@ export default function MiniPlayer() {
           <div className="flex items-center h-[100px] px-6">
             {/* LEFT: Track info */}
             <div className="flex items-center gap-3 w-[30%] min-w-0">
-              {state.artwork ? <img src={state.artwork} alt="" className="w-[72px] h-[72px] rounded-lg shadow-lg shrink-0" /> :
+              {state.artwork ? <img src={state.artwork} alt="" className="w-[72px] h-[72px] rounded-lg shadow-lg shrink-0 cursor-pointer hover:brightness-110 transition-all" onClick={() => setNowPlayingFull(true)} title="Open Now Playing" /> :
                 <div className="w-[72px] h-[72px] rounded-lg shrink-0 flex items-center justify-center" style={{ background: "rgba(168,85,247,0.08)" }}>
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a855f7" strokeWidth="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
                 </div>}
@@ -949,8 +1359,9 @@ export default function MiniPlayer() {
             {/* CENTER: Controls */}
             <div className="flex-1 flex flex-col items-center justify-center gap-1">
               <div className="flex items-center gap-2">
-                <button className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/5 transition-all">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="2" strokeLinecap="round"><polyline points="16,3 21,3 21,8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21,16 21,21 16,21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                <button onClick={() => setShuffleOn(toggleShuffle())} className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/5 transition-all" title={`Shuffle ${shuffleOn ? "on" : "off"} (S)`}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={shuffleOn ? "#a855f7" : "rgba(255,255,255,0.35)"} strokeWidth="2" strokeLinecap="round"><polyline points="16,3 21,3 21,8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21,16 21,21 16,21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                  {shuffleOn && <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full" style={{ background: "#a855f7" }} />}
                 </button>
                 <button onClick={skipPrev} className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/5 active:scale-90 transition-all">
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="rgba(255,255,255,0.7)"><polygon points="11,19 2,12 11,5"/><polygon points="22,19 13,12 22,5"/></svg>
@@ -962,8 +1373,10 @@ export default function MiniPlayer() {
                 <button onClick={skipNext} className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/5 active:scale-90 transition-all">
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="rgba(255,255,255,0.7)"><polygon points="13,19 22,12 13,5"/><polygon points="2,19 11,12 2,5"/></svg>
                 </button>
-                <button className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/5 transition-all">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="2" strokeLinecap="round"><polyline points="17,1 21,5 17,9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7,23 3,19 7,15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                <button onClick={() => setRepeat(cycleRepeat())} className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/5 transition-all relative" title={`Repeat: ${repeat} (R)`}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={repeat !== "off" ? "#a855f7" : "rgba(255,255,255,0.35)"} strokeWidth="2" strokeLinecap="round"><polyline points="17,1 21,5 17,9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7,23 3,19 7,15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                  {repeat === "one" && <span className="absolute text-[8px] font-black" style={{ color: "#a855f7", top: "50%", left: "50%", transform: "translate(-50%, -50%)" }}>1</span>}
+                  {repeat !== "off" && <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full" style={{ background: "#a855f7" }} />}
                 </button>
               </div>
               <div className="flex items-center gap-2 w-full max-w-[500px]">
@@ -1060,8 +1473,24 @@ export default function MiniPlayer() {
                 )}
               </div>
 
+              {/* Lyrics button */}
+              <button onClick={() => { setShowLyrics(!showLyrics); if (!showLyrics) { setShowQueue(false); setShowHistory(false); setStashOpen(false); setMiniMenu(false); } }}
+                className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/5 transition-all"
+                style={{ color: showLyrics ? "#a855f7" : "rgba(255,255,255,0.35)" }}
+                title="Lyrics">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+              </button>
+
+              {/* History button */}
+              <button onClick={() => { setShowHistory(!showHistory); if (!showHistory) { setShowQueue(false); setShowLyrics(false); setStashOpen(false); setMiniMenu(false); } }}
+                className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/5 transition-all"
+                style={{ color: showHistory ? "#a855f7" : "rgba(255,255,255,0.35)" }}
+                title="Recently Played">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>
+              </button>
+
               {/* Queue button */}
-              <button onClick={() => { setShowQueue(!showQueue); if (!showQueue) { setStashOpen(false); setMiniMenu(false); } }}
+              <button onClick={() => { setShowQueue(!showQueue); if (!showQueue) { setStashOpen(false); setMiniMenu(false); setShowHistory(false); } }}
                 className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/5 transition-all relative"
                 style={{ color: showQueue ? "#a855f7" : "rgba(255,255,255,0.35)" }}
                 title={`Queue (${queue.length})`}>

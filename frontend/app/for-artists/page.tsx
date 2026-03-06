@@ -12,37 +12,37 @@ const SIDEBAR_LINKS = [
 const TAB_CHIPS = ["My Tracks", "Upload", "Albums", "Sound Identity", "Performance"];
 
 const STATS = [
-  { label: "Streams", value: "4,217", delta: "+8.3%", sub: "Past 30 days" },
-  { label: "Followers", value: "347", delta: "+23", sub: "Past 30 days" },
-  { label: "Saves", value: "891", delta: "+11%", sub: "Past 30 days" },
-  { label: "Est. Revenue", value: "$18.42", delta: "+$3.10", sub: "Past 30 days" },
+  { label: "Streams", value: "0", delta: "0%", sub: "Past 30 days" },
+  { label: "Followers", value: "0", delta: "0", sub: "Past 30 days" },
+  { label: "Saves", value: "0", delta: "0%", sub: "Past 30 days" },
+  { label: "Est. Revenue", value: "$0.00", delta: "$0.00", sub: "Past 30 days" },
 ];
 
 const TRACKS = [
-  { title: "Kamakaze", sub: "Single · 2024", streams: "1,847", saves: "412", revenue: "$8.06", lastPlayed: "2 hrs ago" },
-  { title: "Test", sub: "EP · 2024", streams: "1,203", saves: "287", revenue: "$5.25", lastPlayed: "5 hrs ago" },
-  { title: "One Take", sub: "Single · 2023", streams: "748", saves: "119", revenue: "$3.27", lastPlayed: "3 days ago" },
-  { title: "STFU", sub: "Album · 2023", streams: "419", saves: "73", revenue: "$1.84", lastPlayed: "1 week ago" },
+  { title: "—", sub: "No releases yet", streams: "0", saves: "0", revenue: "$0.00", lastPlayed: "—" },
+  { title: "—", sub: "No releases yet", streams: "0", saves: "0", revenue: "$0.00", lastPlayed: "—" },
+  { title: "—", sub: "No releases yet", streams: "0", saves: "0", revenue: "$0.00", lastPlayed: "—" },
+  { title: "—", sub: "No releases yet", streams: "0", saves: "0", revenue: "$0.00", lastPlayed: "—" },
 ];
 
 const COLLABS = [
-  { name: "Jacob Lane", overlap: "12% listener overlap" },
-  { name: "Aimoe Ray", overlap: "9% listener overlap" },
-  { name: "Lil Ace", overlap: "7% listener overlap" },
+  { name: "No invites yet", overlap: "0% listener overlap" },
+  { name: "No invites yet", overlap: "0% listener overlap" },
+  { name: "No invites yet", overlap: "0% listener overlap" },
 ];
 
 const TOP_CITIES = [
-  { city: "NYC", pct: 28 },
-  { city: "Newark", pct: 19 },
-  { city: "Philly", pct: 14 },
-  { city: "ATL", pct: 11 },
+  { city: "N/A", pct: 0 },
+  { city: "N/A", pct: 0 },
+  { city: "N/A", pct: 0 },
+  { city: "N/A", pct: 0 },
 ];
 
 const MOOD_BARS = [
-  { mood: "Aggressive", pct: 42 },
-  { mood: "Dark", pct: 24 },
-  { mood: "Melodic", pct: 18 },
-  { mood: "Chill", pct: 8 },
+  { mood: "Aggressive", pct: 0 },
+  { mood: "Dark", pct: 0 },
+  { mood: "Melodic", pct: 0 },
+  { mood: "Chill", pct: 0 },
 ];
 
 /* ─── component ─── */
@@ -69,30 +69,36 @@ export default function ForArtistsPage() {
 
       <div className="relative z-10 flex" style={{ minHeight: "calc(100vh - 80px)" }}>
         {/* ─── SIDEBAR ─── */}
-        <aside className="hidden md:flex w-64 shrink-0 sticky top-[80px] self-start overflow-y-auto p-5 flex-col gap-6" style={{ borderRight: "1px solid rgba(255,255,255,0.06)", maxHeight: "calc(100vh - 80px)" }}>
+        <aside className="hidden md:flex w-72 2xl:w-80 shrink-0 sticky top-[80px] self-start overflow-y-auto p-6 2xl:p-7 flex-col gap-7" style={{ borderRight: "1px solid rgba(255,255,255,0.06)", maxHeight: "calc(100vh - 80px)" }}>
           {/* Profile card */}
-          <div className="rounded-2xl p-5 flex flex-col items-center gap-3 border border-white/10 bg-white/5">
-            <div className="w-16 h-16 rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center text-2xl font-bold">S</div>
+          <div className="rounded-3xl p-6 flex flex-col items-center gap-4 border border-white/15 bg-white/10 backdrop-blur-xl shadow-[0_14px_36px_rgba(0,0,0,0.28)]">
+            <div className="w-20 h-20 rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center text-3xl font-bold shadow-[0_10px_28px_rgba(168,85,247,0.35)]">S</div>
             <div className="text-center">
-              <p className="font-bold text-lg">Samuel</p>
-              <p className="text-sm text-white/40">Artist Studio</p>
+              <p className="font-bold text-2xl">Samuel</p>
+              <p className="text-base text-white/55">Creator HQ</p>
             </div>
-            <div className="flex gap-2 w-full">
-              <button className="flex-1 py-2 rounded-xl text-xs font-semibold border border-white/10 bg-white/5 hover:bg-white/10 transition">Share</button>
-              <button className="flex-1 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:opacity-90 transition">Upload</button>
+            <div className="grid grid-cols-2 gap-2.5 w-full">
+              <button className="h-11 rounded-xl text-sm font-bold border border-white/15 bg-white/10 hover:bg-white/15 transition-all duration-200 hover:scale-[1.02]">Share Profile</button>
+              <button className="h-11 rounded-xl text-sm font-bold bg-gradient-to-r from-violet-500/85 to-fuchsia-500/85 hover:from-violet-500 hover:to-fuchsia-500 transition-all duration-200 hover:scale-[1.02] shadow-[0_8px_20px_rgba(168,85,247,0.3)]">Upload</button>
             </div>
           </div>
 
           {/* Shortcuts nav */}
-          <nav className="flex flex-col gap-1">
+          <nav className="flex flex-col gap-2.5">
             {SIDEBAR_LINKS.map((link) => (
               <button
                 key={link}
                 onClick={() => setActiveSidebar(link)}
-                className="text-left px-4 py-2.5 rounded-xl text-sm font-medium transition"
+                className="text-left px-5 py-3.5 rounded-2xl text-base font-semibold transition-all duration-200 backdrop-blur-xl hover:scale-[1.02]"
                 style={{
-                  background: activeSidebar === link ? "rgba(139,92,246,0.15)" : "transparent",
-                  color: activeSidebar === link ? "#c4b5fd" : "rgba(255,255,255,0.45)",
+                  background: activeSidebar === link
+                    ? "linear-gradient(135deg, rgba(139,92,246,0.26), rgba(217,70,239,0.16))"
+                    : "rgba(255,255,255,0.06)",
+                  color: activeSidebar === link ? "#ddd6fe" : "rgba(255,255,255,0.78)",
+                  border: activeSidebar === link ? "1px solid rgba(168,85,247,0.45)" : "1px solid rgba(255,255,255,0.12)",
+                  boxShadow: activeSidebar === link
+                    ? "0 0 0 1px rgba(168,85,247,0.24), 0 14px 32px rgba(139,92,246,0.24)"
+                    : "0 8px 24px rgba(0,0,0,0.20)",
                 }}
               >
                 {link}
@@ -102,26 +108,43 @@ export default function ForArtistsPage() {
         </aside>
 
         {/* ─── MAIN CONTENT ─── */}
-        <main className="flex-1 min-w-0 p-8">
+        <main className="flex-1 min-w-0 p-6 md:p-8 2xl:p-12">
           {/* Hero */}
           <section className="mb-10">
-            <p className="text-xs font-bold tracking-[0.2em] text-violet-400 mb-2">ARTIST STUDIO</p>
-            <h1 className="text-4xl font-bold mb-2">Welcome, Samuel</h1>
-            <p className="text-white/40 mb-6 max-w-xl">Your creative command center. Track performance, manage releases, and grow your audience — all in one place.</p>
-            <div className="flex items-center gap-3 mb-6">
-              <button className="px-5 py-2.5 rounded-xl text-sm font-bold border border-white/10 bg-white/5 hover:bg-white/10 transition">Export</button>
-              <button className="px-5 py-2.5 rounded-xl text-sm font-bold bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:opacity-90 transition">Upload Track</button>
+            <p className="text-xs font-bold tracking-[0.2em] text-violet-400 mb-2">CREATOR HQ</p>
+            <h1 className="text-4xl md:text-5xl 2xl:text-6xl font-bold mb-3">Welcome, Samuel</h1>
+            <p className="text-white/50 mb-7 max-w-3xl text-base md:text-lg">Your creative command center. Track performance, manage releases, and grow your audience — all in one place.</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6 max-w-[620px]">
+              <button className="h-14 px-6 rounded-2xl text-base font-bold border border-white/15 bg-white/10 hover:bg-white/15 transition-all duration-200 backdrop-blur-xl shadow-[0_10px_30px_rgba(0,0,0,0.25)] text-center hover:scale-[1.03] hover:border-violet-300/40 hover:shadow-[0_0_0_1px_rgba(168,85,247,0.35),0_16px_36px_rgba(168,85,247,0.22)]">Export Data</button>
+              <button className="h-14 px-6 rounded-2xl text-base font-bold border border-violet-400/35 bg-gradient-to-r from-violet-500/30 to-fuchsia-500/30 hover:from-violet-500/40 hover:to-fuchsia-500/40 transition-all duration-200 backdrop-blur-xl shadow-[0_10px_30px_rgba(139,92,246,0.25)] text-center hover:scale-[1.03] hover:border-violet-200/60 hover:shadow-[0_0_0_1px_rgba(192,132,252,0.45),0_16px_36px_rgba(168,85,247,0.30)]">Upload Track</button>
             </div>
-            <div className="flex gap-2">
+            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
               {TAB_CHIPS.map((tab) => (
                 <button
                   key={tab}
                   onClick={() => setActiveTab(tab)}
-                  className="px-4 py-2 rounded-full text-sm font-semibold transition"
+                  className="h-14 px-5 rounded-2xl text-[15px] font-semibold transition-all duration-200 text-center backdrop-blur-xl shadow-[0_10px_30px_rgba(0,0,0,0.22)] hover:scale-[1.03]"
                   style={{
-                    background: activeTab === tab ? "rgba(139,92,246,0.2)" : "rgba(255,255,255,0.04)",
-                    border: activeTab === tab ? "1px solid rgba(139,92,246,0.4)" : "1px solid rgba(255,255,255,0.08)",
-                    color: activeTab === tab ? "#c4b5fd" : "rgba(255,255,255,0.5)",
+                    background: activeTab === tab ? "linear-gradient(135deg, rgba(139,92,246,0.30), rgba(217,70,239,0.22))" : "rgba(255,255,255,0.08)",
+                    border: activeTab === tab ? "1px solid rgba(139,92,246,0.45)" : "1px solid rgba(255,255,255,0.14)",
+                    color: activeTab === tab ? "#ddd6fe" : "rgba(255,255,255,0.78)",
+                    boxShadow: activeTab === tab
+                      ? "0 0 0 1px rgba(168,85,247,0.28), 0 14px 34px rgba(139,92,246,0.20)"
+                      : "0 10px 30px rgba(0,0,0,0.22)",
+                  }}
+                  onMouseEnter={(e) => {
+                    const el = e.currentTarget;
+                    if (activeTab !== tab) {
+                      el.style.borderColor = "rgba(168,85,247,0.40)";
+                      el.style.boxShadow = "0 0 0 1px rgba(168,85,247,0.30), 0 16px 34px rgba(168,85,247,0.22)";
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    const el = e.currentTarget;
+                    if (activeTab !== tab) {
+                      el.style.borderColor = "rgba(255,255,255,0.14)";
+                      el.style.boxShadow = "0 10px 30px rgba(0,0,0,0.22)";
+                    }
                   }}
                 >
                   {tab}
@@ -130,27 +153,28 @@ export default function ForArtistsPage() {
             </div>
           </section>
 
-          {/* Stat cards */}
-          <section className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
-            {STATS.map((s) => (
-              <div key={s.label} className="rounded-2xl p-5 border border-white/10 bg-white/5">
-                <p className="text-xs text-white/40 mb-1">{s.label}</p>
-                <p className="text-2xl font-bold mb-1">{s.value}</p>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400">{s.delta}</span>
-                  <span className="text-xs text-white/30">{s.sub}</span>
+          <div className="flex flex-col min-h-[calc(100vh-260px)]">
+            {/* Stat cards */}
+            <section className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-5 2xl:gap-6 mb-10">
+              {STATS.map((s) => (
+                <div key={s.label} className="rounded-2xl p-6 2xl:p-7 border border-white/10 bg-white/5 min-h-[130px]">
+                  <p className="text-sm text-white/45 mb-1">{s.label}</p>
+                  <p className="text-3xl 2xl:text-4xl font-bold mb-1">{s.value}</p>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white/10 text-white/65">{s.delta}</span>
+                    <span className="text-xs text-white/30">{s.sub}</span>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </section>
+              ))}
+            </section>
 
-          {/* Two-column layout */}
-          <div className="grid grid-cols-12 gap-6">
-            {/* LEFT — 8 cols */}
-            <div className="col-span-12 xl:col-span-8 flex flex-col gap-6">
+            {/* Two-column layout */}
+            <div className="grid grid-cols-12 gap-6 2xl:gap-8 flex-1">
+            {/* LEFT — primary content */}
+            <div className="col-span-12 xl:col-span-9 flex flex-col gap-6 2xl:gap-8 h-full">
               {/* Tracks table */}
-              <div className="rounded-3xl border border-white/10 bg-white/5 overflow-x-auto">
-                <table className="w-full text-sm min-w-[600px]">
+              <div className="rounded-3xl border border-white/10 bg-white/5 overflow-x-auto mt-6">
+                <table className="w-full text-base min-w-[760px]">
                   <thead>
                     <tr className="text-left text-white/30 text-xs uppercase tracking-wider">
                       <th className="px-5 py-4">Track</th>
@@ -182,56 +206,58 @@ export default function ForArtistsPage() {
 
               {/* Tip bar */}
               <div className="rounded-2xl px-5 py-3 border border-violet-500/20 bg-violet-500/5 text-sm text-white/50">
-                Tip: Tracks with strong first-week saves tend to get recommended 3x more. Keep your release momentum going!
+                No performance data yet. Upload your first track to start seeing insights.
               </div>
 
               {/* Action Center */}
-              <div className="rounded-3xl border border-white/10 bg-white/5 p-6">
-                <h3 className="font-bold text-lg mb-4">Action Center</h3>
-                <div className="grid grid-cols-2 gap-4">
+              <div className="rounded-3xl border border-white/10 bg-white/5 p-6 flex-1 min-h-[420px]">
+                <h3 className="font-bold text-lg mb-4 text-center">Action Center</h3>
+                <div className="grid grid-cols-2 gap-4 h-full">
                   {/* Tools & Opportunities */}
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
-                    <p className="font-semibold mb-3 text-white/80">Tools &amp; Opportunities</p>
-                    <div className="flex flex-col gap-2">
+                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 h-full flex flex-col">
+                    <p className="font-semibold mb-3 text-white/80 text-center">Growth Tools</p>
+                    <div className="flex flex-col gap-3 flex-1">
                       {["Boost with AI", "Playlist Pitch", "Polish Track Details"].map((tool) => (
-                        <button key={tool} className="text-left px-4 py-2.5 rounded-xl text-sm border border-white/8 bg-white/[0.03] hover:bg-white/[0.06] transition text-white/60 hover:text-white/80">
+                        <button key={tool} className="text-center px-4 py-3.5 rounded-xl text-base border border-white/8 bg-white/[0.03] hover:bg-white/[0.06] transition-all duration-200 text-white/70 hover:text-white/90 hover:scale-[1.01]">
                           {tool}
                         </button>
                       ))}
+                      <div className="flex-1" />
                     </div>
                   </div>
                   {/* Collab Invites */}
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
-                    <p className="font-semibold mb-3 text-white/80">Collab Invites</p>
-                    <div className="flex flex-col gap-2">
+                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 h-full flex flex-col">
+                    <p className="font-semibold mb-3 text-white/80 text-center">Collab Invites</p>
+                    <div className="flex flex-col gap-3 flex-1">
                       {COLLABS.map((c) => (
-                        <div key={c.name} className="flex items-center gap-3 px-4 py-2.5 rounded-xl border border-white/8 bg-white/[0.03]">
-                          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-fuchsia-500/40 to-violet-500/40 shrink-0" />
+                        <div key={c.name} className="flex items-center gap-3 px-4 py-3.5 rounded-xl border border-white/8 bg-white/[0.03]">
+                          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-fuchsia-500/40 to-violet-500/40 shrink-0" />
                           <div className="min-w-0">
-                            <p className="text-sm font-medium">{c.name}</p>
-                            <p className="text-xs text-white/30">{c.overlap}</p>
+                            <p className="text-base font-medium">{c.name}</p>
+                            <p className="text-sm text-white/35">{c.overlap}</p>
                           </div>
                         </div>
                       ))}
+                      <div className="flex-1" />
                     </div>
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* RIGHT — 4 cols: Insights */}
-            <div className="col-span-12 xl:col-span-4 flex flex-col gap-6">
+            {/* RIGHT — insights */}
+            <div className="col-span-12 xl:col-span-3 flex flex-col gap-6 2xl:gap-8 h-full">
               {/* Track Performance */}
               <div className="rounded-3xl border border-white/10 bg-white/5 p-6">
                 <p className="font-bold mb-4">Track Performance</p>
                 <div className="flex items-center gap-4 mb-2">
-                  <span className="text-3xl font-bold">37</span>
+                  <span className="text-3xl font-bold">0</span>
                   <span className="text-sm text-white/30">/ 100</span>
                 </div>
                 <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
-                  <div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500" style={{ width: "37%" }} />
+                  <div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500" style={{ width: "0%" }} />
                 </div>
-                <p className="text-xs text-white/30 mt-2">Growing — save rate is strong relative to streams</p>
+                <p className="text-xs text-white/30 mt-2">No data yet — release music to unlock performance scoring</p>
               </div>
 
               {/* Sound Identity */}
@@ -242,7 +268,7 @@ export default function ForArtistsPage() {
                   <div className="relative w-20 h-20">
                     <svg viewBox="0 0 36 36" className="w-20 h-20 -rotate-90">
                       <circle cx="18" cy="18" r="14" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="4" />
-                      <circle cx="18" cy="18" r="14" fill="none" stroke="url(#donutGrad)" strokeWidth="4" strokeDasharray="39.6 88" strokeLinecap="round" />
+                      <circle cx="18" cy="18" r="14" fill="none" stroke="url(#donutGrad)" strokeWidth="4" strokeDasharray="0 88" strokeLinecap="round" />
                       <defs>
                         <linearGradient id="donutGrad" x1="0" y1="0" x2="1" y2="1">
                           <stop offset="0%" stopColor="#8b5cf6" />
@@ -250,10 +276,10 @@ export default function ForArtistsPage() {
                         </linearGradient>
                       </defs>
                     </svg>
-                    <span className="absolute inset-0 flex items-center justify-center text-xs font-bold">45%</span>
+                    <span className="absolute inset-0 flex items-center justify-center text-xs font-bold">0%</span>
                   </div>
                   <div>
-                    <p className="text-sm font-semibold">Trap</p>
+                    <p className="text-sm font-semibold">N/A</p>
                     <p className="text-xs text-white/30">Primary genre</p>
                   </div>
                 </div>
@@ -288,6 +314,7 @@ export default function ForArtistsPage() {
                   ))}
                 </div>
               </div>
+            </div>
             </div>
           </div>
         </main>

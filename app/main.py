@@ -117,6 +117,10 @@ app.include_router(integration_health.router)
 app.include_router(search_index.router)
 app.include_router(ask_v2.router)
 
+# RAG — Retrieval-Augmented Generation
+from app.routes import rag as rag_router
+app.include_router(rag_router.router)
+
 # Lyrics + Concerts
 from app.routes import lyrics as lyrics_router
 from app.routes import concerts as concerts_router

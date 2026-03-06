@@ -240,7 +240,7 @@ export default function Home() {
             <span style={{ color: "var(--accent)" }}>●</span>&nbsp;&nbsp;MUSIC PLATFORM
           </div>
           <div className="flex items-center gap-8">
-            <Link href="/artists" className="nav-link">
+            <Link href="/for-artists" className="nav-link">
               For Artists
             </Link>
             {loggedIn ? (

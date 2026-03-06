@@ -133,13 +133,14 @@ def spotify_search(
     q: str,
     type: str = "track",
     limit: int = 10,
+    offset: int = 0,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """Search Spotify for tracks, artists, or albums."""
     headers = get_spotify_headers(user, db)
     resp = httpx.get(
-        f"https://api.spotify.com/v1/search?q={q}&type={type}&limit={limit}",
+        f"https://api.spotify.com/v1/search?q={q}&type={type}&limit={limit}&offset={offset}",
         headers=headers,
     )
     if resp.status_code == 401:

@@ -55,6 +55,16 @@ async def _spotify_track_search(query: str, user: User) -> list[dict[str, Any]]:
     return []
 
 
+async def _rag_context(query: str, top_k: int = 5) -> list[dict]:
+    """Fetch RAG context for any search query (non-blocking, fails silently)."""
+    try:
+        from app.services.rag_engine import retrieve
+        results = await retrieve(query, top_k=top_k, min_score=0.3)
+        return [{"title": r["title"], "doc_type": r["doc_type"], "snippet": r["content"][:300], "score": r["score"]} for r in results]
+    except Exception:
+        return []
+
+
 async def run_plan(intent: str, parsed: dict[str, Any], user: User, db: Session) -> dict[str, Any]:
     q = parsed.get("raw", "")
     c = parsed.get("constraints", {})
@@ -68,13 +78,20 @@ async def run_plan(intent: str, parsed: dict[str, Any], user: User, db: Session)
         return {"intent": intent, "confidence": 90, "sources": ["playlists"], "results": {"playlists": rows}, "followups": ["Save to Library", "Open creator profile", "Run match check"]}
 
     if intent in ["tracks", "discover", "ask", "artists", "compare"]:
-        # parallel fetch foundation
+        # parallel fetch foundation + RAG context
         tasks = [
             _spotify_track_search(q, user),
             _public_playlists(q, c.get("mood"), c.get("genre"), c.get("popularity_min"), db),
             _profiles_search(q, db),
+            _rag_context(q, top_k=6),
         ]
-        track_rows, playlist_rows, profile_rows = await asyncio.gather(*tasks, return_exceptions=False)
+        track_rows, playlist_rows, profile_rows, rag_context = await asyncio.gather(*tasks, return_exceptions=True)
+        # Handle exceptions gracefully
+        if isinstance(track_rows, Exception): track_rows = []
+        if isinstance(playlist_rows, Exception): playlist_rows = []
+        if isinstance(profile_rows, Exception): profile_rows = []
+        if isinstance(rag_context, Exception): rag_context = []
+
         # simple confidence heuristic
         confidence = 75
         if track_rows:
@@ -83,17 +100,43 @@ async def run_plan(intent: str, parsed: dict[str, Any], user: User, db: Session)
             confidence += 4
         if profile_rows:
             confidence += 3
+        if rag_context:
+            confidence += 5  # RAG context adds confidence
         confidence = min(confidence, 98)
+
+        # Build AI insight from RAG context
+        rag_insight = ""
+        if rag_context:
+            taste_docs = [r for r in rag_context if r["doc_type"] in ("user_taste", "listen_history")]
+            genre_docs = [r for r in rag_context if r["doc_type"] == "genre_knowledge"]
+            artist_docs = [r for r in rag_context if r["doc_type"] == "artist_profile"]
+            analysis_docs = [r for r in rag_context if r["doc_type"] == "track_analysis"]
+
+            parts = []
+            if taste_docs:
+                parts.append(f"Based on your taste profile")
+            if genre_docs:
+                genres = [g["title"] for g in genre_docs[:3]]
+                parts.append(f"related genres: {', '.join(genres)}")
+            if artist_docs:
+                artists = [a["title"] for a in artist_docs[:3]]
+                parts.append(f"matching artists in your library: {', '.join(artists)}")
+            if analysis_docs:
+                parts.append(f"{len(analysis_docs)} previous analyses found")
+            if parts:
+                rag_insight = ". ".join(parts) + "."
 
         return {
             "intent": intent,
             "confidence": confidence,
-            "sources": ["spotify", "playlists", "profiles"],
+            "sources": ["spotify", "playlists", "profiles", "rag"],
             "results": {
                 "tracks": track_rows,
                 "playlists": playlist_rows,
                 "profiles": profile_rows,
             },
+            "rag_context": rag_context,
+            "rag_insight": rag_insight,
             "followups": [
                 "Compare these tracks",
                 "Save to Library",

@@ -1,4 +1,5 @@
-﻿const API_BASE = "/api";
+import { normalizeQueryIntelligenceFromAsk } from "@/lib/query-intelligence";
+const API_BASE = "/api";
 
 const normalizeErrorMessage = (error: any): string => {
   if (!error) return "Request failed";
@@ -193,8 +194,8 @@ class ApiClient {
     return this.request("/spotify/connect", {}, { skipCache: true });
   }
 
-  async spotifySearch(q: string, type = "track", limit = 10) {
-    return this.request(`/spotify/search?q=${encodeURIComponent(q)}&type=${type}&limit=${limit}`, {}, { cacheTtlMs: 10_000 });
+  async spotifySearch(q: string, type = "track", limit = 10, offset = 0) {
+    return this.request(`/spotify/search?q=${encodeURIComponent(q)}&type=${type}&limit=${limit}&offset=${offset}`, {}, { cacheTtlMs: 10_000 });
   }
 
   async spotifyTrack(spotifyId: string) {
@@ -248,7 +249,9 @@ class ApiClient {
 
   // Ask Music
   async askMusic(query: string) {
-    return this.request(`/ask/v2?q=${encodeURIComponent(query)}`, {}, { skipCache: true });
+    const data = await this.request(`/ask/v2?q=${encodeURIComponent(query)}`, {}, { skipCache: true });
+    const query_intelligence = normalizeQueryIntelligenceFromAsk(query, data);
+    return { ...data, query_intelligence };
   }
 
   async audioFeatures(trackId: string) {
@@ -268,7 +271,7 @@ class ApiClient {
   }
 
   async searchLyrics(artist: string, title: string) {
-    return this.request(`/api/lyrics/search?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`);
+    return this.request(`/lyrics/search?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`, {}, { cacheTtlMs: 600_000 });
   }
 
   async artistConcerts(name: string) {
@@ -464,6 +467,36 @@ class ApiClient {
 
   async localPlaylistDetail(playlistId: string | number) {
     return this.request(`/playlists/${playlistId}`, {}, { skipCache: true });
+  }
+
+  // -- RAG (Retrieval-Augmented Generation) --
+  async ragQuery(query: string, opts?: { doc_types?: string[]; top_k?: number; model?: string; system_prompt?: string; temperature?: number }) {
+    return this.request("/rag/query", { method: "POST", body: JSON.stringify({ query, ...opts }) }, { skipCache: true });
+  }
+  async ragSearch(q: string, opts?: { top_k?: number; doc_types?: string; min_score?: number }) {
+    const params = new URLSearchParams({ q });
+    if (opts?.top_k) params.set("top_k", String(opts.top_k));
+    if (opts?.doc_types) params.set("doc_types", opts.doc_types);
+    if (opts?.min_score) params.set("min_score", String(opts.min_score));
+    return this.request(`/rag/search?${params}`, {}, { skipCache: true });
+  }
+  async ragAsk(question: string, context?: string) {
+    return this.request("/rag/ask", { method: "POST", body: JSON.stringify({ question, context }) }, { skipCache: true });
+  }
+  async ragDj(vibe: string, count = 10) {
+    return this.request("/rag/dj", { method: "POST", body: JSON.stringify({ vibe, count }) }, { skipCache: true });
+  }
+  async ragSync() {
+    return this.request("/rag/index/sync", { method: "POST" }, { skipCache: true });
+  }
+  async ragSeedGenres() {
+    return this.request("/rag/index/genres", { method: "POST" }, { skipCache: true });
+  }
+  async ragStats() {
+    return this.request("/rag/stats", {}, { skipCache: true });
+  }
+  async ragIngest(doc_type: string, title: string, content: string, metadata?: any) {
+    return this.request("/rag/ingest", { method: "POST", body: JSON.stringify({ doc_type, title, content, metadata }) }, { skipCache: true });
   }
 
   async removePlaylistItem(playlistId: string | number, itemId: string | number) {

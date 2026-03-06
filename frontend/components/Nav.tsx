@@ -127,11 +127,12 @@ export default function Nav() {
                   setTimeout(() => window.scrollTo({ top: 0 }), 50);
                 }
               }}
-              className="flex items-center gap-3 px-8 py-4 text-xl font-bold rounded-2xl transition-all duration-200"
+              className="flex items-center gap-3 px-8 py-4 text-[22px] font-bold rounded-2xl transition-all duration-200 backdrop-blur-lg hover:scale-[1.02]"
               style={{
                 color: active ? "white" : "var(--text-dim)",
-                background: active ? "rgba(168,85,247,0.15)" : "transparent",
-                borderBottom: active ? "2px solid rgba(168,85,247,0.6)" : "2px solid transparent",
+                background: active ? "linear-gradient(135deg, rgba(168,85,247,0.22), rgba(217,70,239,0.14))" : "rgba(255,255,255,0.04)",
+                border: active ? "1px solid rgba(168,85,247,0.5)" : "1px solid rgba(255,255,255,0.08)",
+                boxShadow: active ? "0 0 0 1px rgba(168,85,247,0.2), 0 12px 30px rgba(168,85,247,0.2)" : "none",
               }}
             >
               <span style={{ color: active ? "var(--accent)" : "inherit", display: "flex" }}>{item.icon}</span>

@@ -38,6 +38,8 @@ interface SearchResultsListProps {
   onSetAlbumHistory: (v: any) => void;
   onSetResultPage: (v: any) => void;
   onAnalyzeOpenAlbum: () => void;
+  onLoadMoreTracks?: () => void;
+  loadingMore?: boolean;
   routerPush: (url: string) => void;
 }
 
@@ -238,13 +240,19 @@ export default function SearchResultsList(props: SearchResultsListProps) {
       </div>
 
       {/* Pagination */}
-      {spotifyResults.length > resultPage * resultsPerPage && (
+      {spotifyResults.length > resultPage * resultsPerPage ? (
         <button onClick={() => onSetResultPage((p: number) => p + 1)}
           className="w-full mt-3 py-3 rounded-xl text-sm font-bold transition-all hover:brightness-110"
           style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}>
-          Load More ({spotifyResults.length - resultPage * resultsPerPage} remaining)
+          Show More ({spotifyResults.length - resultPage * resultsPerPage} remaining)
         </button>
-      )}
+      ) : props.onLoadMoreTracks && spotifyResults.length >= 10 ? (
+        <button onClick={props.onLoadMoreTracks} disabled={props.loadingMore}
+          className="w-full mt-3 py-3 rounded-xl text-sm font-bold transition-all hover:brightness-110 disabled:opacity-40"
+          style={{ background: "rgba(168,85,247,0.06)", border: "1px solid rgba(168,85,247,0.15)", color: "#c084fc" }}>
+          {props.loadingMore ? "Loading..." : "Load More from Spotify"}
+        </button>
+      ) : null}
     </div>
   );
 }
