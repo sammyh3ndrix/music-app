@@ -101,7 +101,7 @@ export default function SearchResultsList(props: SearchResultsListProps) {
         {filteredTracks.slice(0, resultPage * resultsPerPage).map((track: any, i: number) => {
           if (isArtistList) {
             return (
-              <div key={track.id} className="flex items-center gap-4 p-4 rounded-xl transition-all group cursor-pointer"
+              <div key={`${track.id}-${i}`} className="flex items-center gap-4 p-4 rounded-xl transition-all group cursor-pointer"
                 draggable
                 onDragStart={(e) => { e.dataTransfer.setData("application/json", JSON.stringify({ id: track.spotify_id || track.id || "", title: track.name || "", artist: track.artist || "" })); }}
                 style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.06)" }}
@@ -121,7 +121,7 @@ export default function SearchResultsList(props: SearchResultsListProps) {
             );
           }
           return (
-            <div key={track.id} className="flex items-center gap-4 p-4 rounded-xl transition-all group cursor-pointer"
+            <div key={`${track.id}-${i}`} className="flex items-center gap-4 p-4 rounded-xl transition-all group cursor-pointer"
               style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.06)" }}
               onClick={() => onPlayTrack({ id: track.id, spotify_id: track.id, title: track.name, name: track.name, artist: track.artists?.map((a:any)=>a.name).join(", ") || "", artwork: track.album?.images?.[0]?.url, preview_url: track.preview_url })}
               draggable

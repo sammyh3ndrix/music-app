@@ -2856,9 +2856,12 @@ const normalizeSavableTrack = (t: any) => {
     }
   };
 
+const searchInFlightRef = useRef(false);
 const runSearch = async (q: string) => {
     q = normalizeQuery(q);
     if (!q.trim()) return;
+    if (searchInFlightRef.current) return; // prevent re-entrant search
+    searchInFlightRef.current = true;
 
     // Session-aware follow-up: "more like #3"
     const idxMatch = q.match(/more like\s*#?(\d{1,2})/i);
@@ -2917,20 +2920,23 @@ const runSearch = async (q: string) => {
     const cls = classification.query_class;
     const intentScores = classification.intent_scores;
 
-    // If user hasn't manually picked a mode (still on "auto"), auto-route using classifier
+    // Resolve effective mode locally (React setState is async — can't read updated value in same call)
+    let effectiveMode = searchMode;
     if (searchMode === "auto") {
       if (["era_query", "best_of_year", "genre_query", "mood_query"].includes(cls) || intentScores.discovery > 0.7) {
-        setSearchMode("discover" as any);
+        effectiveMode = "discover";
       } else if (cls === "editorial_question" || intentScores.editorial > 0.8) {
-        setSearchMode("ask" as any);
+        effectiveMode = "ask";
       } else if (cls === "comparison") {
-        setSearchMode("ask" as any);
+        effectiveMode = "ask";
       } else if (cls === "profile_intent") {
-        setSearchMode("profiles" as any);
+        effectiveMode = "profiles";
       } else if (cls === "playlist_intent") {
-        setSearchMode("playlists" as any);
+        effectiveMode = "playlists";
       }
-      // plain_artist, artist_song, songs_like, analyze_track, mixed → stay on "auto"
+      if (effectiveMode !== "auto") {
+        setSearchMode(effectiveMode as any);
+      }
     }
 
     const isNaturalLanguage = intentScores.discovery > 0.5 || intentScores.editorial > 0.5;
@@ -2989,7 +2995,7 @@ const runSearch = async (q: string) => {
       const hasIntentWords = /\b(analyze|analysis|compare|find|show|what|why|how|who|songs?|artists?|playlist|bpm|lyrics|similar|underground|top|discover|by|music|from|before|after|early|late|mid|best of|vibes?)\b/i.test(plainQuery)
         || /\b(19\d{2}|20\d{2}|\d{2}s|\d{4}s)\b/i.test(plainQuery);
       const looksLikePlainArtist = /^[a-z0-9 .,'&-]{2,36}$/i.test(plainQuery) && words.length <= 4 && !hasIntentWords;
-      if (!isAnalyzeQuery && searchMode === "auto" && looksLikePlainArtist) {
+      if (!isAnalyzeQuery && effectiveMode === "auto" && looksLikePlainArtist) {
         try {
           const ar: any = await api.spotifySearch(plainQuery, "artist", 5);
           const items = ar?.artists?.items || [];
@@ -3014,7 +3020,7 @@ const runSearch = async (q: string) => {
         } catch {}
       }
 
-      if (searchMode === "profiles") {
+      if (effectiveMode === "profiles") {
         const p = await api.searchProfiles(q, false);
         setProfileResults(p?.results || []);
         setPlaylistResults([]);
@@ -3023,7 +3029,7 @@ const runSearch = async (q: string) => {
         return;
       }
 
-      if (searchMode === "playlists") {
+      if (effectiveMode === "playlists") {
         const pl = await api.publicPlaylistSearch({ q, limit: 20 });
         setPlaylistResults(pl?.results || []);
         setProfileResults([]);
@@ -3045,7 +3051,7 @@ const runSearch = async (q: string) => {
           }
         }
       } catch {}
-      setResults({ ...askResult, mode: searchMode || "auto" });
+      setResults({ ...askResult, mode: effectiveMode || "auto", _queryClass: cls, _intentScores: intentScores });
 
       const intent = (askResult?.intent || "").toLowerCase();
       const qi = askResult?.query_intelligence;
@@ -3142,11 +3148,16 @@ const runSearch = async (q: string) => {
                     target_artists: classification.extracted.artists,
                   });
 
-                  // Map ranked IDs back to full track objects, dedupe against existing
-                  const rankedIds = ranked.slice(0, 12).map(r => r.id);
-                  const rankedTracks = rankedIds
-                    .map(id => extraTracks.find((t: any) => t.id === id))
-                    .filter(Boolean);
+                  // Map ranked IDs back to full track objects, dedupe by ID
+                  const seenIds = new Set<string>();
+                  const rankedTracks = ranked.slice(0, 20)
+                    .map(r => extraTracks.find((t: any) => t.id === r.id))
+                    .filter((t: any) => {
+                      if (!t || seenIds.has(t.id)) return false;
+                      seenIds.add(t.id);
+                      return true;
+                    })
+                    .slice(0, 12);
 
                   if (rankedTracks.length > 0) {
                     setResults((prev: any) => prev ? {
@@ -3222,7 +3233,7 @@ const runSearch = async (q: string) => {
             setResults({ ...askResult, intent: "lyrics_search", lyrics_data: null, genius_hits: gResult?.hits || [] });
           }
         } catch { setResults({ ...askResult, intent: "lyrics_search" }); }
-        setLoading(false); return;
+        setLoading(false); searchInFlightRef.current = false; return;
       }
       if (intent === "mood_playlist") {
         try {
@@ -3241,21 +3252,21 @@ const runSearch = async (q: string) => {
           }
           setResults({ ...askResult, intent: "mood_playlist", mood_tracks: tracks, mood_label: mood });
         } catch { setResults({ ...askResult, intent: "mood_playlist", mood_tracks: [] }); }
-        setLoading(false); return;
+        setLoading(false); searchInFlightRef.current = false; return;
       }
       if (intent === "release_radar") {
         try {
           const rr: any = await api.releaseRadar(20);
           setResults({ ...askResult, intent: "release_radar", releases: rr?.releases || [] });
         } catch { setResults({ ...askResult, intent: "release_radar", releases: [] }); }
-        setLoading(false); return;
+        setLoading(false); searchInFlightRef.current = false; return;
       }
       if (intent === "music_roast") {
         try {
           const roast: any = await api.musicRoast();
           setResults({ ...askResult, intent: "music_roast", roast_data: roast });
         } catch(e: any) { setResults({ ...askResult, intent: "music_roast", roast_data: { roast: "Couldn't roast you right now. Try again later.", error: String(e) } }); }
-        setLoading(false); return;
+        setLoading(false); searchInFlightRef.current = false; return;
       }
       if (intent === "song_bridge") {
         try {
@@ -3265,7 +3276,7 @@ const runSearch = async (q: string) => {
           const bridge: any = await api.songBridge(start, end);
           setResults({ ...askResult, intent: "song_bridge", bridge_data: bridge });
         } catch { setResults({ ...askResult, intent: "song_bridge", bridge_data: { chain: [] } }); }
-        setLoading(false); return;
+        setLoading(false); searchInFlightRef.current = false; return;
       }
       if (intent === "concert_predict") {
         try {
@@ -3273,7 +3284,7 @@ const runSearch = async (q: string) => {
           const pred: any = await api.concertPredict(artist);
           setResults({ ...askResult, intent: "concert_predict", prediction_data: pred });
         } catch { setResults({ ...askResult, intent: "concert_predict" }); }
-        setLoading(false); return;
+        setLoading(false); searchInFlightRef.current = false; return;
       }
       if (intent === "sample_detection") {
         try {
@@ -3282,14 +3293,14 @@ const runSearch = async (q: string) => {
           const samples: any = await api.sampleDetection(track, artist);
           setResults({ ...askResult, intent: "sample_detection", sample_data: samples });
         } catch { setResults({ ...askResult, intent: "sample_detection" }); }
-        setLoading(false); return;
+        setLoading(false); searchInFlightRef.current = false; return;
       }
       if (intent === "listening_timeline") {
         try {
           const tl: any = await api.listeningTimeline();
           setResults({ ...askResult, intent: "listening_timeline", timeline_data: tl?.timeline || {} });
         } catch { setResults({ ...askResult, intent: "listening_timeline", timeline_data: {} }); }
-        setLoading(false); return;
+        setLoading(false); searchInFlightRef.current = false; return;
       }
       if (intent === "music_quiz") {
         try {
@@ -3297,14 +3308,14 @@ const runSearch = async (q: string) => {
           const quiz: any = await api.musicQuiz(topic);
           setResults({ ...askResult, intent: "music_quiz", quiz_data: quiz });
         } catch { setResults({ ...askResult, intent: "music_quiz", quiz_data: { questions: [] } }); }
-        setLoading(false); return;
+        setLoading(false); searchInFlightRef.current = false; return;
       }
       if (intent === "taste_match") {
         try {
           const taste: any = await api.tasteMatch();
           setResults({ ...askResult, intent: "taste_match", taste_data: taste });
         } catch { setResults({ ...askResult, intent: "taste_match" }); }
-        setLoading(false); return;
+        setLoading(false); searchInFlightRef.current = false; return;
       }
       if (intent === "bpm_match") {
         try {
@@ -3319,11 +3330,11 @@ const runSearch = async (q: string) => {
             setResults({ ...askResult, intent: "bpm_match", bpm_data: { matches: [] } });
           }
         } catch { setResults({ ...askResult, intent: "bpm_match", bpm_data: { matches: [] } }); }
-        setLoading(false); return;
+        setLoading(false); searchInFlightRef.current = false; return;
       }
       if (intent === "playlist_surgery") {
         setResults({ ...askResult, intent: "playlist_surgery", surgery_note: "Select a playlist from your Vault to analyze" });
-        setLoading(false); return;
+        setLoading(false); searchInFlightRef.current = false; return;
       }
       // If backend returned spotify_results, use them directly
       if (askResult?.spotify_results?.length) {
@@ -3345,12 +3356,12 @@ const runSearch = async (q: string) => {
       );
 
       // --- Strict mode routing map ---
-      if (searchMode === "ask") {
+      if (effectiveMode === "ask") {
         // Ask mode = conversational AI only, no forced list fallback.
         return;
       }
 
-      if (searchMode === "tracks") {
+      if (effectiveMode === "tracks") {
         const spotify = await api.spotifySearch(q, "track", 25).catch(() => null);
         const tracks = dedupeTracks(spotify?.tracks?.items || []);
         setSpotifyResults(tracks);
@@ -3371,7 +3382,7 @@ const runSearch = async (q: string) => {
         return;
       }
 
-      if (searchMode === "artists") {
+      if (effectiveMode === "artists") {
         const spotify = await api.spotifySearch(q, "artist", 20).catch(() => null);
         const mapped = (spotify?.artists?.items || []).map((a: any) => ({
           _entityType: "artist",
@@ -3394,35 +3405,41 @@ const runSearch = async (q: string) => {
         return;
       }
 
-      if (searchMode === "discover") {
-        const [forYouData, exploreArtistsData, genreAdjacentData, breakoutData] = await Promise.all([
-          api.get("/discover/for-you").catch(() => ({ tracks: [] })),
-          api.get("/discover/explore-artists").catch(() => ({ artists: [] })),
-          api.get("/discover/genre-adjacent").catch(() => ({ tracks: [] })),
-          api.get("/signals/breakout").catch(() => ({ tracks: [], artists: [] })),
-        ]);
+      if (effectiveMode === "discover") {
+        // If we have a real query (classified as era/genre/mood/etc), run full AI + retrieval pipeline
+        // Only fall back to generic discovery feeds when there's no query
+        if (q.trim()) {
+          // Don't return early — fall through to Auto fallback logic which runs askMusic + enrichment
+        } else {
+          const [forYouData, exploreArtistsData, genreAdjacentData, breakoutData] = await Promise.all([
+            api.get("/discover/for-you").catch(() => ({ tracks: [] })),
+            api.get("/discover/explore-artists").catch(() => ({ artists: [] })),
+            api.get("/discover/genre-adjacent").catch(() => ({ tracks: [] })),
+            api.get("/signals/breakout").catch(() => ({ tracks: [], artists: [] })),
+          ]);
 
-        const discoverTracks = dedupeTracks([
-          ...(forYouData?.tracks || []),
-          ...(genreAdjacentData?.tracks || []),
-          ...(breakoutData?.tracks || []),
-        ]).slice(0, 30);
+          const discoverTracks = dedupeTracks([
+            ...(forYouData?.tracks || []),
+            ...(genreAdjacentData?.tracks || []),
+            ...(breakoutData?.tracks || []),
+          ]).slice(0, 30);
 
-        setSpotifyResults(discoverTracks);
-        setResults({
-          intent: "discover_mode",
-          mode: "discover",
-          answer: "Discovery mode blends breakout signals, underground finds, and genre-adjacent recommendations.",
-          discovery_sources: {
-            for_you: forYouData,
-            explore_artists: exploreArtistsData,
-            genre_adjacent: genreAdjacentData,
-            breakout: breakoutData,
-          },
-          tracks: discoverTracks,
-          confidence: 90,
-        });
-        return;
+          setSpotifyResults(discoverTracks);
+          setResults({
+            intent: "discover_mode",
+            mode: "discover",
+            answer: "Discovery mode blends breakout signals, underground finds, and genre-adjacent recommendations.",
+            discovery_sources: {
+              for_you: forYouData,
+              explore_artists: exploreArtistsData,
+              genre_adjacent: genreAdjacentData,
+              breakout: breakoutData,
+            },
+            tracks: discoverTracks,
+            confidence: 90,
+          });
+          return;
+        }
       }
 
       // Auto mode smart router fallback — uses hard classifier + contract
@@ -3459,6 +3476,7 @@ const runSearch = async (q: string) => {
       console.error(err);
     } finally {
       setLoading(false);
+      searchInFlightRef.current = false;
     }
   };
 
