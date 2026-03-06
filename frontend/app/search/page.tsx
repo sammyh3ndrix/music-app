@@ -2960,7 +2960,19 @@ const runSearch = async (q: string) => {
       setRelatedQueries([`Show my top artists`, `Show my top tracks`, `What is my listening vibe?`, `Analyze my taste profile`]);
     } else {
       const base = qq.replace(/^\s*(songs like|artists like|analyze|best tracks from)\s+/i, "").trim();
-      setRelatedQueries([`songs like ${base}`, `artists like ${base}`, `analyze ${base}`, `best tracks from ${base}`].slice(0,4));
+      const ctx = getSessionContext();
+      const chips: string[] = [`songs like ${base}`, `artists like ${base}`, `analyze ${base}`, `best tracks from ${base}`];
+      // Add context-aware chips from session entities
+      if (ctx.active_genres.length > 0 && !ctx.active_genres.some(g => base.toLowerCase().includes(g.toLowerCase()))) {
+        chips.push(`${ctx.active_genres[0]} ${base}`);
+      }
+      if (ctx.active_moods.length > 0) {
+        chips.push(`${ctx.active_moods[0]} tracks like ${base}`);
+      }
+      if (ctx.active_era) {
+        chips.push(`${ctx.active_era} ${base}`);
+      }
+      setRelatedQueries(chips.slice(0, 5));
     }
 
     const isQuestion = /\?|\b(am i|do i|what|why|how|when|who)\b/i.test(q);
