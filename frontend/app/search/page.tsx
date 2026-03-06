@@ -4364,7 +4364,7 @@ return (
                           </div>
                         )}
 
-                        <div className="text-base leading-relaxed mb-4 whitespace-pre-wrap" style={{ color: "rgba(255,255,255,0.8)" }}>{results.answer}</div>
+                        <div className="text-base leading-relaxed mb-4 whitespace-pre-wrap" style={{ color: "rgba(255,255,255,0.8)" }}>{results.ai_response || results.answer}</div>
 
                         {/* RAG Context Insight */}
                         {results.rag_insight && (
