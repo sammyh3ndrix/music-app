@@ -3205,7 +3205,10 @@ const runSearch = async (q: string) => {
         }
 
         if (enrichments.length > 0) {
-          Promise.allSettled(enrichments);
+          setResults((prev: any) => prev ? { ...prev, _enrichments_loading: true } : prev);
+          Promise.allSettled(enrichments).then(() => {
+            setResults((prev: any) => prev ? { ...prev, _enrichments_loading: false } : prev);
+          });
         }
       }
 
@@ -4527,6 +4530,27 @@ return (
                                 </div>
                               ))}
                             </div>
+                          </div>
+                        )}
+
+                        {/* Enrichment loading skeletons */}
+                        {results._enrichments_loading && !results.smart_ranked_tracks && !results.artist_momentum && !results.rag_editorial && (
+                          <div className="mt-4 pt-4 space-y-4 animate-pulse" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
+                            <div className="flex items-center gap-2 mb-3">
+                              <div className="w-5 h-5 rounded" style={{ background: "rgba(255,255,255,0.08)" }} />
+                              <div className="h-4 w-32 rounded" style={{ background: "rgba(255,255,255,0.08)" }} />
+                            </div>
+                            {[1, 2, 3, 4].map(i => (
+                              <div key={i} className="flex items-center gap-3 p-3 rounded-lg" style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.04)" }}>
+                                <div className="w-6 h-4 rounded" style={{ background: "rgba(255,255,255,0.06)" }} />
+                                <div className="w-10 h-10 rounded-lg" style={{ background: "rgba(255,255,255,0.06)" }} />
+                                <div className="flex-1 space-y-1.5">
+                                  <div className="h-3.5 w-36 rounded" style={{ background: "rgba(255,255,255,0.08)" }} />
+                                  <div className="h-2.5 w-24 rounded" style={{ background: "rgba(255,255,255,0.05)" }} />
+                                </div>
+                                <div className="h-5 w-12 rounded-full" style={{ background: "rgba(255,255,255,0.06)" }} />
+                              </div>
+                            ))}
                           </div>
                         )}
 
