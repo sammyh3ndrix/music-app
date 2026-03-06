@@ -336,7 +336,11 @@ Return ONLY valid JSON with these fields:
   "location": city/region/country or null,
   "limit": integer or null,
   "search_queries": list of 2-4 Spotify search queries to run in parallel for best coverage. Be creative — use different angles. Example for "chill late night vibes": ["chill lo-fi late night", "ambient r&b nighttime", "downtempo bedroom", "late night drive playlist"]. For artist discovery: ["genre:rage rap", "genre:underground hip hop", "genre:melodic rap"]. For track search: include the track + artist name, alternate spellings, featured artist versions,
-  "answer_hint": a brief natural language answer (1-2 sentences) that directly addresses what the user asked. Be opinionated and specific, not generic. Example: "Here are some underground rage rap artists that are building serious momentum right now." or "HUMBLE is one of Kendrick's most aggressive tracks — a deliberate contrast to the introspective tone of DAMN."
+  "answer_hint": a brief natural language answer (1-2 sentences) that directly addresses what the user asked. Be opinionated and specific, not generic. Example: "Here are some underground rage rap artists that are building serious momentum right now." or "HUMBLE is one of Kendrick's most aggressive tracks — a deliberate contrast to the introspective tone of DAMN.",
+  "query_type": one of ["artist_lookup", "track_lookup", "album_lookup", "genre_discovery", "mood_discovery", "era_discovery", "scene_discovery", "recommendation", "comparison", "question", "mixed"],
+  "routing": {"mode": one of ["auto", "tracks", "artists", "ask", "discover", "profiles", "playlists"]},
+  "filters": {"genres": list of genre strings, "moods": list of mood strings, "years": list of year ints, "era_label": string or null},
+  "ui_target": one of ["hero_answer", "track_list", "artist_grid", "comparison_view", "analysis_view", "discovery_feed", "default"]
 }
 
 Key rules:
@@ -3816,13 +3820,39 @@ def ask_music_v2(
         result = pipeline.run(q)
         # If handler says fallback to v1, do it
         if result.get("metadata", {}).get("_fallback_to_v1"):
-            return ask_music(q=q, user=user, db=db)
-        return result
+            result = ask_music(q=q, user=user, db=db)
     except Exception as e:
         print(f"[PIPELINE ERROR] {e}")
         import traceback
         traceback.print_exc()
-        return ask_music(q=q, user=user, db=db)
+        result = ask_music(q=q, user=user, db=db)
+
+    # Inject query_intelligence contract from LLM parse (if available)
+    # so the frontend adapter can use it directly instead of legacy mapping
+    llm_cache_key = f"{q}::{None}"
+    cached_llm = _llm_intent_cache.get(llm_cache_key)
+    if cached_llm:
+        _, llm_data = cached_llm
+        if llm_data and not result.get("query_intelligence"):
+            qi = {}
+            for field in ("query_type", "routing", "filters", "ui_target", "search_queries"):
+                if field in llm_data:
+                    qi[field] = llm_data[field]
+            # Map entities
+            qi["entities"] = {
+                "artists": [llm_data["artist_name"]] if llm_data.get("artist_name") else [],
+                "tracks": [llm_data["track_name"]] if llm_data.get("track_name") else [],
+                "genres": llm_data.get("filters", {}).get("genres", []) if isinstance(llm_data.get("filters"), dict) else ([llm_data["genre"]] if llm_data.get("genre") else []),
+                "moods": llm_data.get("filters", {}).get("moods", []) if isinstance(llm_data.get("filters"), dict) else ([llm_data["mood"]] if llm_data.get("mood") else []),
+            }
+            qi["search_strategy"] = {
+                "provider_queries": llm_data.get("search_queries", [q]),
+                "rag_queries": [q] if llm_data.get("query_type") == "question" else [],
+            }
+            if qi:
+                result["query_intelligence"] = qi
+
+    return result
 
 
 # --- Discovery Engine Endpoint --------------------------------

@@ -94,6 +94,11 @@ def classify_intent(query: str) -> dict:
 - "intent": one of [search, similar, compare, analyze, taste, tops, underground, trending, vibe, time_behavior, question]
 - "entities": extract any artist names, track names, genres mentioned. Keys: "artist", "track", "genre" (all optional strings)
 - "rewritten_query": clean version optimized for Spotify search (just the song/artist name, no filler words)
+- "query_type": one of [artist_lookup, track_lookup, album_lookup, genre_discovery, mood_discovery, era_discovery, scene_discovery, recommendation, comparison, question, mixed]
+- "routing": { "mode": one of [auto, tracks, artists, ask, discover, profiles, playlists], "skip_spotify": bool }
+- "search_strategy": { "provider_queries": list of search strings for Spotify, "rag_queries": list of RAG search strings (for knowledge questions) }
+- "filters": { "min_popularity": int or null, "max_popularity": int or null, "genres": list of genre strings, "moods": list of mood strings, "years": list of year ints, "era_label": string or null }
+- "ui_target": one of [hero_answer, track_list, artist_grid, comparison_view, analysis_view, discovery_feed, default]
 
 Intent definitions:
 - search: looking for a specific song or artist
