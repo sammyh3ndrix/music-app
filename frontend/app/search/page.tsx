@@ -1254,7 +1254,7 @@ function SearchPageInner() {
 
   useEffect(() => {
     const q = query.trim();
-    if (!focused || q.length < 1) { setTypeahead([]); return; }
+    if (!focused || q.length < 2) { setTypeahead([]); return; }
 
     const ql = q.toLowerCase();
     const scoreText = (text: string) => {
@@ -1423,7 +1423,7 @@ function SearchPageInner() {
       } catch {
         setTypeahead(localText.slice(0, 5));
       }
-    }, 250);
+    }, 300);
 
     return () => clearTimeout(t);
   }, [query, focused, searchHistory, dailyArtists, activeSuggestions, searchMode]);
