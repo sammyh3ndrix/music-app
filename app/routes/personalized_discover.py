@@ -40,17 +40,23 @@ async def _get_user_taste(client, headers) -> dict:
     user_genres = set()
     top_tracks = []
 
-    r = await client.get("https://api.spotify.com/v1/me/top/artists",
-        headers=headers, params={"limit": 15, "time_range": "medium_term"})
-    if r.status_code == 200:
-        top_artists = [{"name": a["name"], "genres": a.get("genres", [])[:3]} for a in r.json().get("items", [])]
-        for a in r.json().get("items", []):
-            user_genres.update(a.get("genres", []))
+    try:
+        r = await client.get("https://api.spotify.com/v1/me/top/artists",
+            headers=headers, params={"limit": 15, "time_range": "medium_term"})
+        if r.status_code == 200:
+            top_artists = [{"name": a["name"], "genres": a.get("genres", [])[:3]} for a in r.json().get("items", [])]
+            for a in r.json().get("items", []):
+                user_genres.update(a.get("genres", []))
+    except Exception:
+        pass
 
-    r2 = await client.get("https://api.spotify.com/v1/me/top/tracks",
-        headers=headers, params={"limit": 10, "time_range": "short_term"})
-    if r2.status_code == 200:
-        top_tracks = [{"name": t["name"], "artist": t["artists"][0]["name"]} for t in r2.json().get("items", [])]
+    try:
+        r2 = await client.get("https://api.spotify.com/v1/me/top/tracks",
+            headers=headers, params={"limit": 10, "time_range": "short_term"})
+        if r2.status_code == 200:
+            top_tracks = [{"name": t["name"], "artist": t["artists"][0]["name"]} for t in r2.json().get("items", [])]
+    except Exception:
+        pass
 
     return {
         "top_artists": top_artists,
@@ -288,8 +294,11 @@ async def genre_adjacent(user: User = Depends(get_current_user), db: Session = D
         if cached:
             return cached
 
-        r = await client.get("https://api.spotify.com/v1/me/top/artists",
-            headers=headers, params={"limit": 20, "time_range": "medium_term"})
+        try:
+            r = await client.get("https://api.spotify.com/v1/me/top/artists",
+                headers=headers, params={"limit": 20, "time_range": "medium_term"})
+        except Exception:
+            return {"tracks": [], "genres_explored": []}
         if r.status_code != 200:
             return {"tracks": [], "genres_explored": []}
 
