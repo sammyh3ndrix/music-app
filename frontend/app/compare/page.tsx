@@ -384,11 +384,11 @@ function ComparePageInner() {
 
     const filled = inputs.map(i => i.trim()).filter(Boolean);
     try {
-      // Primary comparison: first two items
+      // Primary comparison: first two items (deterministic compare router)
       let prompt = "";
-      if (mode === "artists") prompt = `Compare artists ${filled[0]} vs ${filled[1]}. Give: 1) Brief synopsis of each artist 2) Key differences 3) Similarities 4) Impact. Format with clear sections.`;
-      else if (mode === "genres") prompt = `Compare genres ${filled[0]} vs ${filled[1]}. Give: 1) History and origins 2) Pioneer artists 3) Key differences 4) Similarities. Format with clear sections.`;
-      else prompt = `Compare tracks ${filled[0]} vs ${filled[1]}. Give full analysis then compare audio, lyrics, production, differences, similarities.`;
+      if (mode === "artists") prompt = `compare artists ${filled[0]} vs ${filled[1]}`;
+      else if (mode === "genres") prompt = `compare genres ${filled[0]} vs ${filled[1]}`;
+      else prompt = `compare tracks ${filled[0]} vs ${filled[1]}`;
 
       const data = await api.askMusic(prompt);
 
@@ -411,10 +411,10 @@ function ComparePageInner() {
       if (filled.length > 2) {
         const extras = await Promise.all(filled.slice(2).map(item => {
           const ep = mode === "genres"
-            ? `Compare genres ${filled[0]} vs ${item}. Format with clear sections.`
+            ? `compare genres ${filled[0]} vs ${item}`
             : mode === "artists"
-            ? `Compare artists ${filled[0]} vs ${item}. Format with clear sections.`
-            : `Compare tracks ${filled[0]} vs ${item}. Format with clear sections.`;
+            ? `compare artists ${filled[0]} vs ${item}`
+            : `compare tracks ${filled[0]} vs ${item}`;
           return api.askMusic(ep).catch(() => null);
         }));
         for (let i = 0; i < extras.length; i++) {

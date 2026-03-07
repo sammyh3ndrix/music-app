@@ -802,6 +802,23 @@ def _fast_path_intent(q_lower: str, q: str) -> dict | None:
     return None
 
 
+def _is_explicit_compare_query(q_lower: str) -> bool:
+    """Strict compare router for deterministic frontend compare queries.
+
+    Matches only explicit compare prefixes:
+      - compare artists A vs B
+      - compare genres A vs B
+      - compare tracks A vs B
+    """
+    text = (q_lower or "").strip()
+    return bool(re.match(r"^compare\s+(artists|genres|tracks)\s+.+\s+(?:vs\.?|versus)\s+.+$", text))
+
+
+def _extract_compare_mode(q_lower: str) -> str | None:
+    m = re.match(r"^compare\s+(artists|genres|tracks)\b", (q_lower or "").strip())
+    return m.group(1) if m else None
+
+
 def _extract_artist_top_tracks_target(q_lower: str) -> str | None:
     """Detect artist-top-tracks phrasing and extract artist candidate.
 
@@ -1681,6 +1698,11 @@ def ask_music(
             q_lower = q.lower().strip()
             print(f"[ALIAS] Resolved '{alias}' -> '{full_name}'")
             break
+
+    # --- Early compare precedence for deterministic compare queries ---
+    # Prevent explicit compare requests from being hijacked by other heuristics.
+    if _is_explicit_compare_query(q_lower):
+        return _handle_comparison(q, q_lower, user, db, llm_intent=None)
 
     # --- Session context resolution (pronouns, references) ---
     last_ctx = _search_memory.get_last(user.id)
