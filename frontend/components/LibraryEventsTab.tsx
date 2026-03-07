@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
 
 type DateWindow = "tonight" | "this_week" | "this_month";
@@ -32,6 +32,78 @@ type EventCardData = {
   event_type?: EventType;
 };
 
+type ComboOption = {
+  label: string;
+  value: string;
+  keywords?: string[];
+};
+
+const US_STATES: Array<{ code: string; name: string }> = [
+  { code: "AL", name: "Alabama" },
+  { code: "AK", name: "Alaska" },
+  { code: "AZ", name: "Arizona" },
+  { code: "AR", name: "Arkansas" },
+  { code: "CA", name: "California" },
+  { code: "CO", name: "Colorado" },
+  { code: "CT", name: "Connecticut" },
+  { code: "DE", name: "Delaware" },
+  { code: "FL", name: "Florida" },
+  { code: "GA", name: "Georgia" },
+  { code: "HI", name: "Hawaii" },
+  { code: "ID", name: "Idaho" },
+  { code: "IL", name: "Illinois" },
+  { code: "IN", name: "Indiana" },
+  { code: "IA", name: "Iowa" },
+  { code: "KS", name: "Kansas" },
+  { code: "KY", name: "Kentucky" },
+  { code: "LA", name: "Louisiana" },
+  { code: "ME", name: "Maine" },
+  { code: "MD", name: "Maryland" },
+  { code: "MA", name: "Massachusetts" },
+  { code: "MI", name: "Michigan" },
+  { code: "MN", name: "Minnesota" },
+  { code: "MS", name: "Mississippi" },
+  { code: "MO", name: "Missouri" },
+  { code: "MT", name: "Montana" },
+  { code: "NE", name: "Nebraska" },
+  { code: "NV", name: "Nevada" },
+  { code: "NH", name: "New Hampshire" },
+  { code: "NJ", name: "New Jersey" },
+  { code: "NM", name: "New Mexico" },
+  { code: "NY", name: "New York" },
+  { code: "NC", name: "North Carolina" },
+  { code: "ND", name: "North Dakota" },
+  { code: "OH", name: "Ohio" },
+  { code: "OK", name: "Oklahoma" },
+  { code: "OR", name: "Oregon" },
+  { code: "PA", name: "Pennsylvania" },
+  { code: "RI", name: "Rhode Island" },
+  { code: "SC", name: "South Carolina" },
+  { code: "SD", name: "South Dakota" },
+  { code: "TN", name: "Tennessee" },
+  { code: "TX", name: "Texas" },
+  { code: "UT", name: "Utah" },
+  { code: "VT", name: "Vermont" },
+  { code: "VA", name: "Virginia" },
+  { code: "WA", name: "Washington" },
+  { code: "WV", name: "West Virginia" },
+  { code: "WI", name: "Wisconsin" },
+  { code: "WY", name: "Wyoming" },
+];
+
+const MAJOR_US_CITIES = [
+  "New York", "Los Angeles", "Chicago", "Houston", "Phoenix", "Philadelphia", "San Antonio", "San Diego", "Dallas", "San Jose",
+  "Austin", "Jacksonville", "Fort Worth", "Columbus", "Charlotte", "San Francisco", "Indianapolis", "Seattle", "Denver", "Washington",
+  "Boston", "El Paso", "Nashville", "Detroit", "Oklahoma City", "Portland", "Las Vegas", "Memphis", "Louisville", "Baltimore",
+  "Milwaukee", "Albuquerque", "Tucson", "Fresno", "Sacramento", "Mesa", "Kansas City", "Atlanta", "Long Beach", "Colorado Springs",
+  "Raleigh", "Miami", "Virginia Beach", "Omaha", "Oakland", "Minneapolis", "Tulsa", "Arlington", "Tampa", "New Orleans",
+  "Wichita", "Cleveland", "Bakersfield", "Aurora", "Anaheim", "Honolulu", "Santa Ana", "Riverside", "Corpus Christi", "Lexington",
+  "Stockton", "St. Louis", "Cincinnati", "Pittsburgh", "Greensboro", "Anchorage", "Plano", "Lincoln", "Orlando", "Irvine",
+  "Newark", "Toledo", "Durham", "Chula Vista", "Fort Wayne", "Jersey City", "St. Paul", "Laredo", "Buffalo", "Madison",
+  "Lubbock", "Chandler", "Scottsdale", "Reno", "Glendale", "Gilbert", "Winston-Salem", "North Las Vegas", "Norfolk", "Chesapeake",
+  "Garland", "Irving", "Hialeah", "Fremont", "Boise", "Richmond", "Baton Rouge", "Spokane", "Des Moines", "Tacoma"
+];
+
 const sectionMeta: Array<{ key: string; title: string; icon: string; accent: string }> = [
   { key: "for_you", title: "For You", icon: "🎯", accent: "rgba(168,85,247,0.24)" },
   { key: "near_you", title: "Near You", icon: "📍", accent: "rgba(59,130,246,0.2)" },
@@ -40,6 +112,137 @@ const sectionMeta: Array<{ key: string; title: string; icon: string; accent: str
   { key: "trending_shows", title: "Trending Shows", icon: "🔥", accent: "rgba(239,68,68,0.2)" },
   { key: "genre_nights_festivals", title: "Genre Nights / Festivals", icon: "🌌", accent: "rgba(34,197,94,0.2)" },
 ];
+
+function resolveStateCode(input: string) {
+  const cleaned = input.trim().toLowerCase();
+  if (!cleaned) return "";
+  const match = US_STATES.find((state) => state.code.toLowerCase() === cleaned || state.name.toLowerCase() === cleaned);
+  if (match) return match.code;
+  return cleaned.length === 2 ? cleaned.toUpperCase() : "";
+}
+
+function TypeaheadCombobox({
+  value,
+  options,
+  placeholder,
+  emptyText,
+  onValueChange,
+  onSelect,
+  className,
+}: {
+  value: string;
+  options: ComboOption[];
+  placeholder: string;
+  emptyText: string;
+  onValueChange: (value: string) => void;
+  onSelect?: (option: ComboOption) => void;
+  className?: string;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+
+  const filteredOptions = useMemo(() => {
+    const query = value.trim().toLowerCase();
+    if (!query) return options.slice(0, 16);
+    return options
+      .filter((option) => {
+        const haystack = [option.label, option.value, ...(option.keywords || [])].join(" ").toLowerCase();
+        return haystack.includes(query);
+      })
+      .slice(0, 16);
+  }, [options, value]);
+
+  useEffect(() => {
+    setHighlightedIndex(0);
+  }, [value, isOpen]);
+
+  useEffect(() => {
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (!wrapperRef.current?.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", closeOnOutsideClick);
+    return () => document.removeEventListener("mousedown", closeOnOutsideClick);
+  }, []);
+
+  const commitOption = (option: ComboOption) => {
+    onValueChange(option.label);
+    onSelect?.(option);
+    setIsOpen(false);
+  };
+
+  return (
+    <div ref={wrapperRef} className={`relative ${className || ""}`}>
+      <input
+        value={value}
+        onFocus={() => setIsOpen(true)}
+        onChange={(e) => {
+          onValueChange(e.target.value);
+          setIsOpen(true);
+        }}
+        onKeyDown={(e) => {
+          if (!isOpen && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+            e.preventDefault();
+            setIsOpen(true);
+            return;
+          }
+          if (!isOpen) return;
+
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setHighlightedIndex((prev) => (prev + 1) % Math.max(filteredOptions.length, 1));
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            setHighlightedIndex((prev) => (prev - 1 + Math.max(filteredOptions.length, 1)) % Math.max(filteredOptions.length, 1));
+          } else if (e.key === "Enter") {
+            if (filteredOptions.length) {
+              e.preventDefault();
+              commitOption(filteredOptions[highlightedIndex]);
+            }
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            setIsOpen(false);
+          }
+        }}
+        placeholder={placeholder}
+        className="w-full rounded-xl px-3 py-2.5 text-[13px]"
+        style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)" }}
+      />
+
+      {isOpen ? (
+        <div
+          className="absolute z-30 mt-1 w-full rounded-xl overflow-hidden"
+          style={{ background: "rgba(10,6,20,0.96)", border: "1px solid rgba(168,85,247,0.28)", boxShadow: "0 10px 30px rgba(0,0,0,0.3)" }}
+        >
+          <div className="max-h-56 overflow-y-auto">
+            {filteredOptions.length ? (
+              filteredOptions.map((option, index) => (
+                <button
+                  key={`${option.value}-${option.label}`}
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => commitOption(option)}
+                  className="w-full text-left px-3 py-2 text-[13px] transition-colors"
+                  style={{
+                    background: index === highlightedIndex ? "rgba(168,85,247,0.22)" : "transparent",
+                    color: index === highlightedIndex ? "#f3e8ff" : "rgba(255,255,255,0.86)",
+                  }}
+                >
+                  {option.label}
+                </button>
+              ))
+            ) : (
+              <div className="px-3 py-2 text-[12px] text-white/55">{emptyText}</div>
+            )}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 function EventCard({ ev }: { ev: EventCardData }) {
   const price =
@@ -87,6 +290,7 @@ export default function LibraryEventsTab() {
   const [eventQuery, setEventQuery] = useState("Drake");
   const [eventCity, setEventCity] = useState("New York");
   const [eventState, setEventState] = useState("NY");
+  const [eventStateInput, setEventStateInput] = useState("New York (NY)");
   const [dateWindow, setDateWindow] = useState<DateWindow>("this_month");
   const [maxDistanceKm, setMaxDistanceKm] = useState(120);
   const [genre, setGenre] = useState("all");
@@ -101,6 +305,16 @@ export default function LibraryEventsTab() {
   const [payload, setPayload] = useState<any>(null);
 
   const sections = payload?.sections || {};
+
+  const stateOptions = useMemo<ComboOption[]>(
+    () => US_STATES.map((state) => ({ label: `${state.name} (${state.code})`, value: state.code, keywords: [state.name, state.code] })),
+    []
+  );
+
+  const cityOptions = useMemo<ComboOption[]>(
+    () => Array.from(new Set(MAJOR_US_CITIES)).map((city) => ({ label: city, value: city, keywords: [city] })),
+    []
+  );
 
   const topGenres = useMemo<string[]>(() => {
     const base = payload?.summary?.signal_summary?.top_genres || [];
@@ -149,8 +363,29 @@ export default function LibraryEventsTab() {
 
         <div className="mt-4 grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3">
           <input value={eventQuery} onChange={(e) => setEventQuery(e.target.value)} placeholder="Artist / keyword" className="rounded-xl px-3 py-2.5 text-[13px]" style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)" }} />
-          <input value={eventCity} onChange={(e) => setEventCity(e.target.value)} placeholder="City" className="rounded-xl px-3 py-2.5 text-[13px]" style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)" }} />
-          <input value={eventState} maxLength={2} onChange={(e) => setEventState(e.target.value.toUpperCase())} placeholder="State" className="rounded-xl px-3 py-2.5 text-[13px]" style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)" }} />
+
+          <TypeaheadCombobox
+            value={eventCity}
+            onValueChange={setEventCity}
+            options={cityOptions}
+            placeholder="City"
+            emptyText="No city matches yet — keep typing"
+          />
+
+          <TypeaheadCombobox
+            value={eventStateInput}
+            onValueChange={(value) => {
+              setEventStateInput(value);
+              setEventState(resolveStateCode(value));
+            }}
+            onSelect={(option) => {
+              setEventState(option.value);
+              setEventStateInput(option.label);
+            }}
+            options={stateOptions}
+            placeholder="State"
+            emptyText="No matching states"
+          />
 
           <select value={dateWindow} onChange={(e) => setDateWindow(e.target.value as DateWindow)} className="rounded-xl px-3 py-2.5 text-[13px]" style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)" }}>
             <option value="tonight">Tonight</option>
