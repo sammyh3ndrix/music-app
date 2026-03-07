@@ -131,6 +131,10 @@ app.include_router(embeddings_router.router)
 from app.routes import events as events_router
 app.include_router(events_router.router)
 
+# Listening History
+from app.routes import history as history_router
+app.include_router(history_router.router)
+
 # Leaderboard
 app.include_router(leaderboard.router)
 
