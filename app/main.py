@@ -37,6 +37,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Structured logging + error tracking middleware
+from app.middleware.logging import (
+    RequestLoggingMiddleware, ErrorTrackingMiddleware,
+    setup_structured_logging, get_error_tracker, set_error_tracker,
+)
+setup_structured_logging()
+_err_tracker = ErrorTrackingMiddleware(app)
+set_error_tracker(_err_tracker)
+app.add_middleware(RequestLoggingMiddleware)
+app.add_middleware(ErrorTrackingMiddleware)
+
 _scheduler = BackgroundScheduler(timezone="UTC")
 
 @app.on_event("startup")
@@ -60,6 +71,18 @@ app.mount("/uploaded-files", StaticFiles(directory=uploads_dir), name="uploads")
 @app.get("/health")
 def health_check():
     return {"status": "ok", "phase": 5}
+
+
+@app.get("/monitoring/errors")
+def error_stats():
+    tracker = get_error_tracker()
+    if not tracker:
+        return {"error_counts": {}, "recent_errors": [], "total_requests": 0}
+    return {
+        "error_counts": tracker.error_counts,
+        "recent_errors": tracker.recent_errors[-20:],
+        "total_requests": tracker.total_requests,
+    }
 
 
 # Auth
