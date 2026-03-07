@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import User, Track, ListenHistory
 from app.auth import get_current_user
+from app.services.spotify_token import get_user_spotify_headers
 import httpx
 
 router = APIRouter(prefix="/breakout", tags=["breakout detection"])
@@ -11,8 +12,8 @@ router = APIRouter(prefix="/breakout", tags=["breakout detection"])
 @router.get("/detect")
 async def detect_breakouts(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Predict which artists in your library are about to blow up."""
-    token = getattr(user, "spotify_access_token", None)
-    if not token:
+    headers = get_user_spotify_headers(user, db, probe_if_needed=True)
+    if not headers:
         raise HTTPException(status_code=400, detail="Connect Spotify first")
 
     history = db.query(ListenHistory).filter(ListenHistory.user_id == user.id).all()
@@ -30,7 +31,7 @@ async def detect_breakouts(user: User = Depends(get_current_user), db: Session =
     try:
         async with httpx.AsyncClient(timeout=15) as client:
             resp = await client.get(f"https://api.spotify.com/v1/artists?ids={','.join(ids_list)}",
-                headers={"Authorization": f"Bearer {token}"})
+                headers=headers)
             if resp.status_code != 200:
                 raise HTTPException(status_code=502, detail="Spotify API error")
 

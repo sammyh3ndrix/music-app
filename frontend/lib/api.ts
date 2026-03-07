@@ -30,16 +30,23 @@ class ApiClient {
   private refreshPromise: Promise<boolean> | null = null;
 
   setToken(token: string) {
-    this.token = token;
+    const clean = (token || "").trim();
+    if (!clean || clean === "undefined" || clean === "null" || clean.split(".").length !== 3) {
+      this.clearToken();
+      return;
+    }
+    this.token = clean;
     if (typeof window !== "undefined") {
-      localStorage.setItem("token", token);
+      localStorage.setItem("token", clean);
     }
     this.clearCache();
   }
 
   setRefreshToken(token: string) {
+    const clean = (token || "").trim();
+    if (!clean || clean === "undefined" || clean === "null") return;
     if (typeof window !== "undefined") {
-      localStorage.setItem("refresh_token", token);
+      localStorage.setItem("refresh_token", clean);
     }
   }
 
@@ -51,9 +58,15 @@ class ApiClient {
   }
 
   getToken(): string | null {
-    if (this.token) return this.token;
+    if (this.token && this.token.split(".").length === 3) return this.token;
     if (typeof window !== "undefined") {
-      this.token = localStorage.getItem("token");
+      const raw = (localStorage.getItem("token") || "").trim();
+      if (raw && raw !== "undefined" && raw !== "null" && raw.split(".").length === 3) {
+        this.token = raw;
+      } else {
+        this.token = null;
+        localStorage.removeItem("token");
+      }
     }
     return this.token;
   }

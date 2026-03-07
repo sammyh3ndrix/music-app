@@ -12,6 +12,7 @@ from app.database import get_db
 from app.models import User
 from app.auth import get_current_user
 from app.ai_brain import _call_gpt, _cache_key, _get_cached, _set_cache, _cache_age
+from app.services.spotify_token import get_user_spotify_headers
 from datetime import timedelta
 import httpx
 import os
@@ -29,9 +30,7 @@ router = APIRouter(prefix="/discover", tags=["personalized discovery"])
 
 
 def _get_headers(user, db):
-    if not user.spotify_access_token:
-        return None
-    return {"Authorization": f"Bearer {user.spotify_access_token}"}
+    return get_user_spotify_headers(user, db, probe_if_needed=True)
 
 
 async def _get_user_taste(client, headers) -> dict:

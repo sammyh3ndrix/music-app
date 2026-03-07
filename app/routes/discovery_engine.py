@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from collections import Counter, defaultdict
 import httpx
 import os
+from app.services.spotify_token import get_user_spotify_headers
 import time
 import random
 import math
@@ -15,32 +16,7 @@ import math
 
 def _spotify_headers_from_user(user, db):
     """Get Spotify headers, refreshing token if needed."""
-    if not user.spotify_access_token:
-        return None
-    test = httpx.get("https://api.spotify.com/v1/me",
-                     headers={"Authorization": f"Bearer {user.spotify_access_token}"}, timeout=5)
-    if test.status_code == 401 and user.spotify_refresh_token and db:
-        try:
-            cid = os.getenv("SPOTIFY_CLIENT_ID", "")
-            csecret = os.getenv("SPOTIFY_CLIENT_SECRET", "")
-            resp = httpx.post("https://accounts.spotify.com/api/token", data={
-                "grant_type": "refresh_token",
-                "refresh_token": user.spotify_refresh_token,
-                "client_id": cid,
-                "client_secret": csecret,
-            }, timeout=10)
-            if resp.status_code == 200:
-                new_token = resp.json().get("access_token")
-                if new_token:
-                    user.spotify_access_token = new_token
-                    db.commit()
-                    return {"Authorization": f"Bearer {new_token}"}
-        except Exception:
-            pass
-        return None
-    if test.status_code != 200:
-        return None
-    return {"Authorization": f"Bearer {user.spotify_access_token}"}
+    return get_user_spotify_headers(user, db, probe_if_needed=True)
 
 
 def compute_discovery_signals(user, db) -> dict:

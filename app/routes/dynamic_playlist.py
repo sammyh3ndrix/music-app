@@ -13,6 +13,7 @@ import json
 from app.database import get_db
 from app.models import User
 from app.auth import get_current_user
+from app.services.spotify_token import get_user_spotify_headers
 
 router = APIRouter(prefix="/playlists/dynamic", tags=["dynamic playlist"])
 
@@ -94,8 +95,8 @@ async def generate_dynamic_playlist(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    token = getattr(user, "spotify_access_token", None)
-    if not token:
+    headers = get_user_spotify_headers(user, db, probe_if_needed=True)
+    if not headers:
         raise HTTPException(status_code=400, detail="Connect Spotify to generate playlists")
 
     # Build recommendation params
@@ -128,7 +129,7 @@ async def generate_dynamic_playlist(
                 try:
                     resp = await http.get(
                         "https://api.spotify.com/v1/search",
-                        headers={"Authorization": f"Bearer {token}"},
+                        headers=headers,
                         params={"q": artist_name, "type": "artist", "limit": 1},
                     )
                     if resp.status_code == 200:
@@ -146,7 +147,7 @@ async def generate_dynamic_playlist(
                 try:
                     resp = await http.get(
                         "https://api.spotify.com/v1/search",
-                        headers={"Authorization": f"Bearer {token}"},
+                        headers=headers,
                         params={"q": track_name, "type": "track", "limit": 1},
                     )
                     if resp.status_code == 200:
@@ -184,7 +185,7 @@ async def generate_dynamic_playlist(
         async with httpx.AsyncClient(timeout=15) as http:
             resp = await http.get(
                 "https://api.spotify.com/v1/recommendations",
-                headers={"Authorization": f"Bearer {token}"},
+                headers=headers,
                 params=params,
             )
             if resp.status_code == 200:

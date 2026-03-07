@@ -192,11 +192,10 @@ export function playInMiniPlayer(videoId: string, title: string, artist: string,
   const prev = loadState();
   if (prev?.videoId && prev.videoId !== videoId && _playStartTime > 0) {
     const listened = Math.round((Date.now() - _playStartTime) / 1000);
-    const dur = ps.duration || 0;
-    const wasSkip = listened < 30 && dur > 45;
+    const wasSkip = listened < 30;
     _logHistoryEvent(wasSkip ? "skip" : "play", {
       videoId: prev.videoId, title: prev.title, artist: prev.artist, artwork: prev.artwork,
-      duration: dur, durationListened: listened,
+      duration: 0, durationListened: listened,
     });
   }
   _playStartTime = Date.now();
