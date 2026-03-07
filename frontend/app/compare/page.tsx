@@ -414,6 +414,14 @@ function ComparePageInner() {
     setInputs(next);
   };
 
+  const warnIfNonCompareIntent = (payload: any, requestPrompt: string) => {
+    const intent = String(payload?.intent || "").toLowerCase();
+    const hasAnswer = Boolean(payload?.answer);
+    if (hasAnswer && intent && !intent.startsWith("compare_")) {
+      console.warn(`[compare] Non-compare intent "${intent}" for prompt: ${requestPrompt}`);
+    }
+  };
+
   const runCompare = async () => {
     if (!canCompare) return;
     setLoading(true); setResult(null); setAllProfiles([]); setError(""); setExpandedSections({});
@@ -426,7 +434,8 @@ function ComparePageInner() {
       else if (mode === "genres") prompt = `compare genres ${filled[0]} vs ${filled[1]}`;
       else prompt = `compare tracks ${filled[0]} vs ${filled[1]}`;
 
-      const data = await api.askMusic(prompt);
+      const data = await api.askMusicCompare(prompt);
+      warnIfNonCompareIntent(data, prompt);
 
       // Build profiles array
       const profiles: any[] = [];
@@ -451,7 +460,12 @@ function ComparePageInner() {
             : mode === "artists"
             ? `compare artists ${filled[0]} vs ${item}`
             : `compare tracks ${filled[0]} vs ${item}`;
-          return api.askMusic(ep).catch(() => null);
+          return api.askMusicCompare(ep)
+            .then((resp) => {
+              warnIfNonCompareIntent(resp, ep);
+              return resp;
+            })
+            .catch(() => null);
         }));
         for (let i = 0; i < extras.length; i++) {
           const ex = extras[i];

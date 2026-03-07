@@ -327,6 +327,11 @@ class ApiClient {
     return { ...data, query_intelligence };
   }
 
+  // Ask Music (deterministic compare path)
+  async askMusicCompare(query: string) {
+    return this.request(`/ask/music?q=${encodeURIComponent(query)}`, {}, { skipCache: true });
+  }
+
   async audioFeatures(trackId: string) {
     return this.request(`/spotify/audio-features/${trackId}`);
   }
