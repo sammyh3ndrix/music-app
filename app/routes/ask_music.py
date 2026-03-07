@@ -802,6 +802,54 @@ def _fast_path_intent(q_lower: str, q: str) -> dict | None:
     return None
 
 
+def _extract_artist_top_tracks_target(q_lower: str) -> str | None:
+    """Detect artist-top-tracks phrasing and extract artist candidate.
+
+    Returns artist name candidate (lowercased as found in query) or None.
+    Excludes explicit similar-artist phrasing and obvious genre-only asks.
+    """
+    text = (q_lower or "").strip().rstrip("?!.")
+    if not text:
+        return None
+
+    # Explicitly let similar/discovery queries pass through their own route
+    if any(p in text for p in ["artists like", "artist like", "who sounds like", "similar artist", "similar artists"]):
+        return None
+
+    patterns = [
+        r"^(?:top|best)\s+(.+?)\s+(?:songs?|tracks?)(?:\s+to\s+dive\s+into)?$",
+        r"^(?:top|best)\s+songs?\s+by\s+(.+)$",
+        r"^(?:best\s+)?songs?\s+to\s+dive\s+into\s+for\s+(.+)$",
+        r"^(?:best\s+)?tracks?\s+to\s+dive\s+into\s+for\s+(.+)$",
+    ]
+
+    candidate = None
+    for pat in patterns:
+        m = re.match(pat, text)
+        if m:
+            candidate = (m.group(1) or "").strip()
+            break
+
+    if not candidate:
+        return None
+
+    # Reject obvious genre asks (e.g. "top rage rap songs")
+    c = candidate.lower().strip()
+    c_norm = c.replace("-", " ").replace("&", " and ")
+    c_compact = c_norm.replace(" ", "")
+    genre_alias_compact = {k.replace(" ", ""): v for k, v in _GENRE_ALIASES.items()}
+    known_genre_compact = {g.replace(" ", "") for g in _KNOWN_GENRES}
+    if c in _GENRE_ALIASES or c in _KNOWN_GENRES:
+        return None
+    if c_compact in genre_alias_compact or c_compact in known_genre_compact:
+        return None
+    if any(tok in c_norm for tok in [" genre", "playlist", "mix", "radio"]):
+        return None
+
+    return candidate
+
+
+
 def _classify_query_intent(q_lower: str) -> str:
     """Dynamic-ish intent inference via weighted signals (less brittle than exact phrases)."""
     text = q_lower.strip()
@@ -1690,6 +1738,60 @@ def ask_music(
             print(f"[QUERY REWRITE] '{q}' -> '{corrected}'")
             q = corrected
             q_lower = q.lower().strip()
+
+    # --- Deterministic artist top-tracks routing (takes precedence over discovery/similar) ---
+    _artist_top_target = _extract_artist_top_tracks_target(q_lower)
+    if _artist_top_target:
+        headers = _spotify_headers(user, db)
+        if headers:
+            try:
+                # Resolve best artist match
+                sr = httpx.get(
+                    "https://api.spotify.com/v1/search",
+                    headers=headers,
+                    params={"q": f"artist:{_artist_top_target}", "type": "artist", "limit": 5},
+                    timeout=10,
+                )
+                if sr.status_code == 200:
+                    artists = sr.json().get("artists", {}).get("items", [])
+                    if artists:
+                        artist_obj = artists[0]
+                        artist_name = artist_obj.get("name") or _artist_top_target.title()
+                        artist_id = artist_obj.get("id")
+                        tr = httpx.get(
+                            f"https://api.spotify.com/v1/artists/{artist_id}/top-tracks",
+                            headers=headers,
+                            params={"market": "US"},
+                            timeout=10,
+                        )
+                        if tr.status_code == 200:
+                            tracks_raw = tr.json().get("tracks", [])
+                            tracks = [
+                                {
+                                    "name": t.get("name"),
+                                    "title": t.get("name"),
+                                    "artist": ", ".join(a.get("name", "") for a in t.get("artists", [])[:2]),
+                                    "spotify_id": t.get("id"),
+                                    "popularity": t.get("popularity"),
+                                    "image": (t.get("album", {}).get("images") or [{}])[0].get("url") if t.get("album") else None,
+                                    "preview_url": t.get("preview_url"),
+                                    "album_name": t.get("album", {}).get("name") if t.get("album") else None,
+                                    "album_id": t.get("album", {}).get("id") if t.get("album") else None,
+                                }
+                                for t in tracks_raw
+                            ]
+                            if tracks:
+                                return _save_and_return(user.id, {
+                                    "intent": "tracks",
+                                    "answer": f"Top tracks for {artist_name}.",
+                                    "artist_name": artist_name,
+                                    "results": tracks,
+                                    "top_tracks": tracks,
+                                    "confidence": 96,
+                                    "sources": ["Spotify"],
+                                }, llm_intent)
+            except Exception as e:
+                print(f"[ARTIST TOP TRACKS] Error: {e}")
 
     # --- Genre-aware artist follower/listener search ---
     _follower_words = ("followers" in q_lower or "follower" in q_lower or
