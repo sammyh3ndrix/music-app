@@ -37,6 +37,27 @@ const AUTO_REFILL_WHEN_BELOW = 70;
 const AUTO_REFILL_TARGET_ADD = 60;
 const AUTO_POOL_CAP = 120;
 const TRACK_LIKES_KEY = "vault_pulse_likes_v1";
+const AUTO_SETTINGS_KEY = "mp-auto-flow-settings-v1";
+
+export type AutoFlowDiscoveryLevel = "chill" | "balanced" | "discovery";
+export type AutoFlowRefillSize = "small" | "medium" | "large";
+export type AutoFlowSeedMode = "current" | "blend";
+export type AutoFlowExplicitFilter = "allow" | "cleanOnly" | "explicitOnly";
+
+export interface AutoFlowSettings {
+  discoveryLevel: AutoFlowDiscoveryLevel;
+  refillSize: AutoFlowRefillSize;
+  skipRemixLive: boolean;
+  explicitFilter: AutoFlowExplicitFilter;
+  seedMode: AutoFlowSeedMode;
+}
+
+export interface AutoFlowStatus {
+  state: "idle" | "refilling" | "added" | "nomatches" | "error";
+  added: number;
+  lastError?: string;
+  updatedAt: number;
+}
 
 function loadState(): MiniPlayerState | null {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); } catch { return null; }
@@ -62,6 +83,33 @@ function _saveLikedTracks(next: any[]) {
   try { window.dispatchEvent(new CustomEvent("vault-likes-updated")); } catch {}
 }
 
+
+const DEFAULT_AUTO_FLOW_SETTINGS: AutoFlowSettings = {
+  discoveryLevel: "balanced",
+  refillSize: "medium",
+  skipRemixLive: true,
+  explicitFilter: "allow",
+  seedMode: "blend",
+};
+
+function _loadAutoFlowSettings(): AutoFlowSettings {
+  try {
+    const raw = localStorage.getItem(AUTO_SETTINGS_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return {
+      discoveryLevel: parsed?.discoveryLevel === "chill" || parsed?.discoveryLevel === "discovery" ? parsed.discoveryLevel : "balanced",
+      refillSize: parsed?.refillSize === "small" || parsed?.refillSize === "large" ? parsed.refillSize : "medium",
+      skipRemixLive: parsed?.skipRemixLive !== false,
+      explicitFilter: parsed?.explicitFilter === "cleanOnly" || parsed?.explicitFilter === "explicitOnly" ? parsed.explicitFilter : "allow",
+      seedMode: parsed?.seedMode === "current" ? "current" : "blend",
+    };
+  } catch { return { ...DEFAULT_AUTO_FLOW_SETTINGS }; }
+}
+function _saveAutoFlowSettings() {
+  try { localStorage.setItem(AUTO_SETTINGS_KEY, JSON.stringify(_autoFlowSettings)); } catch {}
+  _queueListeners.forEach(fn => fn());
+}
+
 // ── QUEUE STATE (module-level, persists across re-renders) ──
 let _queue: QueueItem[] = [];
 let _history: QueueItem[] = [];
@@ -69,6 +117,8 @@ let _queueListeners = new Set<() => void>();
 let _autoStationEnabled = false;
 let _autoRefillInFlight = false;
 let _lastAutoRefillAt = 0;
+let _autoFlowSettings: AutoFlowSettings = { ...DEFAULT_AUTO_FLOW_SETTINGS };
+let _autoFlowStatus: AutoFlowStatus = { state: "idle", added: 0, updatedAt: Date.now() };
 const AUTO_REFILL_COOLDOWN_MS = 4500;
 const SIMILAR_CACHE_TTL_MS = 10 * 60 * 1000;
 const _similarPromptCache = new Map<string, { ts: number; tracks: any[] }>();
@@ -80,12 +130,23 @@ function _loadAutoStation() { try { _autoStationEnabled = localStorage.getItem(A
 function _saveAutoStation() { try { localStorage.setItem(AUTO_KEY, _autoStationEnabled ? "1" : "0"); } catch {} _queueListeners.forEach(fn => fn()); }
 
 // Initialize queue from storage
-if (typeof window !== "undefined") { _loadQueue(); _loadAutoStation(); }
+if (typeof window !== "undefined") { _loadQueue(); _loadAutoStation(); _autoFlowSettings = _loadAutoFlowSettings(); }
 
 // Exported for child components (QueuePanel, etc.)
 export { _queue, _saveQueue, _autoStationEnabled, _saveAutoStation, loadState };
 export { AUTO_REFILL_WHEN_BELOW, AUTO_REFILL_TARGET_ADD };
 export { _fetchAndQueueSimilar };
+export function getAutoFlowSettings(): AutoFlowSettings { return { ..._autoFlowSettings }; }
+export function updateAutoFlowSettings(patch: Partial<AutoFlowSettings>) {
+  _autoFlowSettings = { ..._autoFlowSettings, ...patch };
+  _saveAutoFlowSettings();
+  return { ..._autoFlowSettings };
+}
+export function getAutoFlowStatus(): AutoFlowStatus { return { ..._autoFlowStatus }; }
+function _setAutoFlowStatus(next: Partial<AutoFlowStatus>) {
+  _autoFlowStatus = { ..._autoFlowStatus, ...next, updatedAt: Date.now() };
+  _queueListeners.forEach(fn => fn());
+}
 export function toggleAutoStationModule() {
   _autoStationEnabled = !_autoStationEnabled;
   _saveAutoStation();
@@ -261,62 +322,155 @@ async function _fetchSimilarPrompt(prompt: string, token: string): Promise<any[]
   return req;
 }
 
-async function _fetchAndQueueSimilar(title: string, artist: string, source: QueueItem["source"] = "auto", desiredCount: number = AUTO_REFILL_TARGET_ADD) {
+function _normalizeTrackKey(title: string, artist: string) {
+  return `${(title || "").trim().toLowerCase()}::${(artist || "").trim().toLowerCase()}`;
+}
+function _refillPlan(queueLen: number, size: AutoFlowRefillSize) {
+  if (size === "small") {
+    if (queueLen < 6) return { desired: 30, mode: "hard" as const };
+    if (queueLen < 20) return { desired: 18, mode: "soft" as const };
+    return { desired: 0, mode: "none" as const };
+  }
+  if (size === "large") {
+    if (queueLen < 20) return { desired: 85, mode: "hard" as const };
+    if (queueLen < 70) return { desired: 55, mode: "soft" as const };
+    return { desired: 0, mode: "none" as const };
+  }
+  if (queueLen < 12) return { desired: 55, mode: "hard" as const };
+  if (queueLen < 45) return { desired: 35, mode: "soft" as const };
+  return { desired: 0, mode: "none" as const };
+}
+function _buildAutoFlowPrompts(seedTitle: string, seedArtist: string) {
+  const base = [
+    `songs like ${seedTitle} by ${seedArtist}`,
+    `more songs like ${seedTitle} by ${seedArtist}`,
+  ];
+  if (_autoFlowSettings.discoveryLevel !== "chill") base.push(`${seedArtist} adjacent tracks like ${seedTitle}`);
+  if (_autoFlowSettings.discoveryLevel === "discovery") {
+    base.push(`${seedTitle} ${seedArtist} similar vibe deep cuts`);
+    base.push(`unexpected songs blending with ${seedArtist} and ${seedTitle}`);
+  }
+  return base;
+}
+function _scoreCandidate(args: {
+  title: string; artist: string; explicit?: boolean | null;
+  seedArtist: string; existing: Set<string>; recentHistory: Set<string>; recentArtists: string[];
+}) {
+  const key = _normalizeTrackKey(args.title, args.artist);
+  if (!args.title || !args.artist) return -999;
+  if (args.existing.has(key) || args.recentHistory.has(key)) return -999;
+  if (_autoFlowSettings.skipRemixLive && /\b(remix|live|acoustic|karaoke|instrumental|sped up|slowed)\b/i.test(args.title)) return -999;
+  if (_autoFlowSettings.explicitFilter === "cleanOnly" && args.explicit === true) return -999;
+  if (_autoFlowSettings.explicitFilter === "explicitOnly" && args.explicit === false) return -999;
+
+  let score = 100;
+  const artistLower = args.artist.toLowerCase();
+  const seedLower = args.seedArtist.toLowerCase();
+  if (artistLower.includes(seedLower) || seedLower.includes(artistLower)) score += 8;
+  const artistFreq = args.recentArtists.filter(a => a === artistLower).length;
+  score -= artistFreq * 12;
+  if (_autoFlowSettings.discoveryLevel === "discovery") score += 6;
+  if (_autoFlowSettings.discoveryLevel === "chill" && artistFreq > 0) score += 5;
+  return score;
+}
+
+async function _fetchAndQueueSimilar(title: string, artist: string, source: QueueItem["source"] = "auto", desiredCount?: number) {
   const startedAt = (typeof performance !== "undefined" ? performance.now() : Date.now());
   try {
     if (_queue.length >= AUTO_POOL_CAP) return;
 
-    // prevent refill spam / duplicate in-flight jobs
     const nowMs = Date.now();
     if (_autoRefillInFlight) return;
     if (nowMs - _lastAutoRefillAt < AUTO_REFILL_COOLDOWN_MS) return;
     _autoRefillInFlight = true;
     _lastAutoRefillAt = nowMs;
+    _setAutoFlowStatus({ state: "refilling", added: 0, lastError: "" });
 
     const token = localStorage.getItem("token") || "";
-    const prompts = [
-      `songs like ${title} by ${artist}`,
-      `more songs like ${title} by ${artist}`,
-      `${artist} adjacent tracks like ${title}`,
-      `${title} ${artist} similar vibe deep cuts`,
-    ];
+    const seeds = _autoFlowSettings.seedMode === "blend"
+      ? [{ title, artist }, ..._history.slice(-5).reverse().map(h => ({ title: h.title, artist: h.artist }))]
+      : [{ title, artist }];
 
+    const plan = _refillPlan(_queue.length, _autoFlowSettings.refillSize);
     const spaceLeft = Math.max(0, AUTO_POOL_CAP - _queue.length);
-    const target = Math.min(desiredCount, spaceLeft);
-    if (target <= 0) return;
-
-    const collected: QueueItem[] = [];
-    const seen = new Set<string>();
-    const existing = new Set(_queue.map(q => `${(q.title||"").toLowerCase()}::${(q.artist||"").toLowerCase()}`));
-
-    for (const p of prompts) {
-      if (collected.length >= target) break;
-      const tracks = await _fetchSimilarPrompt(p, token);
-      for (const t of tracks) {
-        const ti = t.name || t.title || "";
-        const ar = t.artists?.map((a: any) => a.name).join(", ") || t.artist || "";
-        if (!ti || !ar) continue;
-        const key = `${ti.toLowerCase()}::${ar.toLowerCase()}`;
-        if (seen.has(key) || existing.has(key)) continue;
-        seen.add(key);
-        collected.push({
-          title: ti,
-          artist: ar,
-          artwork: t.album?.images?.[0]?.url || t.image || "",
-          source: source || "auto",
-        });
-        if (collected.length >= target) break;
-      }
+    const target = Math.min(desiredCount ?? plan.desired, spaceLeft);
+    if (target <= 0) {
+      _setAutoFlowStatus({ state: "idle", added: 0 });
+      return;
     }
 
-    if (collected.length > 0) addManyToQueue(collected);
+    const existing = new Set(_queue.map(q => _normalizeTrackKey(q.title || "", q.artist || "")));
+    const recentHistory = new Set(_history.slice(-80).map(h => _normalizeTrackKey(h.title || "", h.artist || "")));
+    const recentArtists = _history.slice(-20).map(h => (h.artist || "").toLowerCase());
+
+    const prompts = seeds.flatMap(seed => _buildAutoFlowPrompts(seed.title, seed.artist));
+    const settled = await Promise.allSettled(prompts.map(p => _fetchSimilarPrompt(p, token)));
+
+    const candidates: Array<{ item: QueueItem; score: number; key: string }> = [];
+    const seen = new Set<string>();
+    let fulfilled = 0;
+
+    settled.forEach((res, idx) => {
+      if (res.status !== "fulfilled") return;
+      fulfilled += 1;
+      const prompt = prompts[idx] || "";
+      const promptSeed = seeds.find(se => prompt.toLowerCase().includes((se.title || "").toLowerCase())) || { title, artist };
+      for (const t of res.value || []) {
+        const ti = t.name || t.title || "";
+        const ar = t.artists?.map((a: any) => a.name).join(", ") || t.artist || "";
+        const key = _normalizeTrackKey(ti, ar);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const score = _scoreCandidate({
+          title: ti,
+          artist: ar,
+          explicit: typeof t.explicit === "boolean" ? t.explicit : null,
+          seedArtist: promptSeed.artist,
+          existing,
+          recentHistory,
+          recentArtists,
+        });
+        if (score <= -999) continue;
+        candidates.push({
+          key,
+          score,
+          item: {
+            title: ti,
+            artist: ar,
+            artwork: t.album?.images?.[0]?.url || t.image || "",
+            source: source || "auto",
+          }
+        });
+      }
+    });
+
+    if (fulfilled === 0) {
+      _setAutoFlowStatus({ state: "error", added: 0, lastError: "No sources responded" });
+      return;
+    }
+
+    candidates.sort((a, b) => b.score - a.score);
+    const collected = candidates.slice(0, target).map(c => c.item);
+
+    if (collected.length > 0) {
+      addManyToQueue(collected);
+      _setAutoFlowStatus({ state: "added", added: collected.length, lastError: "" });
+    } else {
+      _setAutoFlowStatus({ state: "nomatches", added: 0, lastError: "" });
+    }
+
     if (typeof window !== "undefined") {
       const dur = (typeof performance !== "undefined" ? performance.now() : Date.now()) - startedAt;
       if (dur > 250) console.debug(`[auto-flow] refill +${collected.length} in ${Math.round(dur)}ms (queue=${_queue.length})`);
     }
-  } catch {}
+  } catch (err: any) {
+    _setAutoFlowStatus({ state: "error", added: 0, lastError: err?.message || "Refill failed" });
+  }
   finally {
     _autoRefillInFlight = false;
+    setTimeout(() => {
+      if (_autoFlowStatus.state === "refilling") _setAutoFlowStatus({ state: "idle", added: 0, lastError: "" });
+    }, 300);
   }
 }
 
@@ -450,11 +604,14 @@ async function _playNextInQueue() {
     await _searchAndPlay(next.title, next.artist, next.artwork);
   }
 
-  // Keep auto station feeling endless: refill in the background before queue runs dry
-  if (_autoStationEnabled && _queue.length < AUTO_REFILL_WHEN_BELOW) {
-    const now = loadState();
-    if (now?.title && now?.artist) {
-      void _fetchAndQueueSimilar(now.title, now.artist, "auto", AUTO_REFILL_TARGET_ADD);
+  // Keep auto station feeling endless: two-stage refill strategy
+  if (_autoStationEnabled) {
+    const plan = _refillPlan(_queue.length, _autoFlowSettings.refillSize);
+    if (plan.desired > 0) {
+      const now = loadState();
+      if (now?.title && now?.artist) {
+        void _fetchAndQueueSimilar(now.title, now.artist, "auto", plan.desired);
+      }
     }
   }
 }

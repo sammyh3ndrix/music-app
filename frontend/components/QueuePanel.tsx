@@ -1,8 +1,8 @@
 "use client";
 
-import React, { memo, useCallback } from "react";
+import React, { memo, useCallback, useMemo, useState } from "react";
 import type { QueueItem } from "./MiniPlayer";
-import { playInMiniPlayer, removeFromQueue, moveInQueue, clearQueue, _queue, _saveQueue, toggleAutoStationModule, _fetchAndQueueSimilar, _searchAndPlay, loadState, AUTO_REFILL_WHEN_BELOW, AUTO_REFILL_TARGET_ADD } from "./MiniPlayer";
+import { playInMiniPlayer, removeFromQueue, moveInQueue, clearQueue, _queue, _saveQueue, toggleAutoStationModule, _fetchAndQueueSimilar, _searchAndPlay, loadState, getAutoFlowSettings, updateAutoFlowSettings, getAutoFlowStatus, type AutoFlowSettings } from "./MiniPlayer";
 
 interface QueuePanelProps {
   queue: QueueItem[];
@@ -59,6 +59,8 @@ QueueItemRow.displayName = "QueueItemRow";
 
 const QueuePanel = memo(({ queue, state, playing, autoStationEnabled, onClose, onQueueChange, onAutoStationChange, onPlayTrack }: QueuePanelProps) => {
   const filteredQueue = queue.filter(q => !q.title.startsWith("__FETCH"));
+  const [settings, setSettings] = useState<AutoFlowSettings>(() => getAutoFlowSettings());
+  const status = useMemo(() => getAutoFlowStatus(), [queue.length, autoStationEnabled, settings]);
 
   const handleClear = useCallback(() => { clearQueue(); onQueueChange(); }, [onQueueChange]);
   const handleRemove = useCallback((i: number) => { removeFromQueue(i); onQueueChange(); }, [onQueueChange]);
@@ -66,13 +68,19 @@ const QueuePanel = memo(({ queue, state, playing, autoStationEnabled, onClose, o
   const handleToggleAuto = useCallback(() => {
     const newVal = toggleAutoStationModule();
     onAutoStationChange(newVal);
-    if (newVal && _queue.length < AUTO_REFILL_WHEN_BELOW) {
+    if (newVal) {
       const now = loadState();
       if (now?.title && now?.artist) {
-        void _fetchAndQueueSimilar(now.title, now.artist, "auto", AUTO_REFILL_TARGET_ADD);
+        void _fetchAndQueueSimilar(now.title, now.artist, "auto");
       }
     }
   }, [onAutoStationChange]);
+
+  const updateSetting = useCallback(<K extends keyof AutoFlowSettings>(key: K, value: AutoFlowSettings[K]) => {
+    const next = updateAutoFlowSettings({ [key]: value } as Partial<AutoFlowSettings>);
+    setSettings(next);
+    onQueueChange();
+  }, [onQueueChange]);
 
   return (
     <div className="fixed right-0 top-0 bottom-[100px] z-[9998] w-[360px] flex flex-col"
@@ -160,6 +168,59 @@ const QueuePanel = memo(({ queue, state, playing, autoStationEnabled, onClose, o
           </button>
         </div>
       </div>
+
+      {/* Auto-flow controls */}
+      {autoStationEnabled && (
+        <div className="px-4 pb-3 space-y-2" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+          <div className="text-[11px] font-bold tracking-widest pt-2" style={{ color: "rgba(255,255,255,0.35)" }}>AUTO-FLOW STATUS</div>
+          <div className="text-[12px]" style={{ color: status.state === "error" ? "#f87171" : "rgba(255,255,255,0.7)" }}>
+            {status.state === "idle" && "Idle"}
+            {status.state === "refilling" && "Refilling..."}
+            {status.state === "added" && `Added ${status.added} tracks`}
+            {status.state === "nomatches" && "No matches found"}
+            {status.state === "error" && `Error: ${status.lastError || "refill failed"}`}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-[11px]" style={{ color: "rgba(255,255,255,0.55)" }}>Discovery
+              <select className="w-full mt-1 text-[12px] rounded px-2 py-1 bg-black/30" value={settings.discoveryLevel}
+                onChange={(e) => updateSetting("discoveryLevel", e.target.value as any)}>
+                <option value="chill">Chill</option>
+                <option value="balanced">Balanced</option>
+                <option value="discovery">Discovery</option>
+              </select>
+            </label>
+            <label className="text-[11px]" style={{ color: "rgba(255,255,255,0.55)" }}>Refill size
+              <select className="w-full mt-1 text-[12px] rounded px-2 py-1 bg-black/30" value={settings.refillSize}
+                onChange={(e) => updateSetting("refillSize", e.target.value as any)}>
+                <option value="small">Small</option>
+                <option value="medium">Medium</option>
+                <option value="large">Large</option>
+              </select>
+            </label>
+            <label className="text-[11px]" style={{ color: "rgba(255,255,255,0.55)" }}>Seed mode
+              <select className="w-full mt-1 text-[12px] rounded px-2 py-1 bg-black/30" value={settings.seedMode}
+                onChange={(e) => updateSetting("seedMode", e.target.value as any)}>
+                <option value="current">Current only</option>
+                <option value="blend">Blend recent</option>
+              </select>
+            </label>
+            <label className="text-[11px]" style={{ color: "rgba(255,255,255,0.55)" }}>Explicit
+              <select className="w-full mt-1 text-[12px] rounded px-2 py-1 bg-black/30" value={settings.explicitFilter}
+                onChange={(e) => updateSetting("explicitFilter", e.target.value as any)}>
+                <option value="allow">Allow all</option>
+                <option value="cleanOnly">Clean only</option>
+                <option value="explicitOnly">Explicit only</option>
+              </select>
+            </label>
+          </div>
+
+          <label className="flex items-center gap-2 text-[12px]" style={{ color: "rgba(255,255,255,0.6)" }}>
+            <input type="checkbox" checked={settings.skipRemixLive} onChange={(e) => updateSetting("skipRemixLive", e.target.checked)} />
+            Skip remix/live/acoustic edits
+          </label>
+        </div>
+      )}
     </div>
   );
 });
