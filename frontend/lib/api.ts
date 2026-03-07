@@ -27,6 +27,7 @@ class ApiClient {
   private token: string | null = null;
   private cache = new Map<string, CacheEntry>();
   private inflight = new Map<string, Promise<any>>();
+  private refreshPromise: Promise<boolean> | null = null;
 
   setToken(token: string) {
     this.token = token;
@@ -34,6 +35,19 @@ class ApiClient {
       localStorage.setItem("token", token);
     }
     this.clearCache();
+  }
+
+  setRefreshToken(token: string) {
+    if (typeof window !== "undefined") {
+      localStorage.setItem("refresh_token", token);
+    }
+  }
+
+  getRefreshToken(): string | null {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("refresh_token");
+    }
+    return null;
   }
 
   getToken(): string | null {
@@ -48,8 +62,36 @@ class ApiClient {
     this.token = null;
     if (typeof window !== "undefined") {
       localStorage.removeItem("token");
+      localStorage.removeItem("refresh_token");
     }
     this.clearCache();
+  }
+
+  private async attemptTokenRefresh(): Promise<boolean> {
+    if (this.refreshPromise) return this.refreshPromise;
+
+    this.refreshPromise = (async () => {
+      const refreshToken = this.getRefreshToken();
+      if (!refreshToken) return false;
+      try {
+        const res = await fetch(`${API_BASE}/auth/refresh`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: refreshToken }),
+        });
+        if (!res.ok) return false;
+        const data = await res.json();
+        this.setToken(data.access_token);
+        if (data.refresh_token) this.setRefreshToken(data.refresh_token);
+        return true;
+      } catch {
+        return false;
+      } finally {
+        this.refreshPromise = null;
+      }
+    })();
+
+    return this.refreshPromise;
   }
 
   clearCache(prefix?: string) {
@@ -100,16 +142,22 @@ class ApiClient {
         clearTimeout(timeoutId);
       }
 
-      if (res.status === 401) {
-        const shouldLogout = path.startsWith("/auth") || path.startsWith("/users/me") || path.startsWith("/onboarding");
-        if (shouldLogout) {
-          this.clearToken();
-          if (typeof window !== "undefined") {
-            window.dispatchEvent(new CustomEvent("app:error", { detail: { message: "Session expired. Please log in again." } }));
-            window.location.href = "/login";
-          }
-        } else if (typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("app:error", { detail: { message: "Provider authorization expired. Reconnect integration if needed." } }));
+      if (res.status === 401 && !path.startsWith("/auth/refresh")) {
+        const refreshed = await this.attemptTokenRefresh();
+        if (refreshed) {
+          const retryHeaders: Record<string, string> = {
+            "Content-Type": "application/json",
+            ...(options.headers as Record<string, string>),
+          };
+          const newToken = this.getToken();
+          if (newToken) retryHeaders["Authorization"] = `Bearer ${newToken}`;
+          const retryRes = await fetch(`${API_BASE}${path}`, { ...options, headers: retryHeaders });
+          if (retryRes.ok) return retryRes.json();
+        }
+        this.clearToken();
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("app:error", { detail: { message: "Session expired. Please log in again." } }));
+          window.location.href = "/login";
         }
         throw new Error("Unauthorized");
       }
@@ -172,6 +220,7 @@ class ApiClient {
       body: JSON.stringify({ email, username, password }),
     });
     this.setToken(data.access_token);
+    if (data.refresh_token) this.setRefreshToken(data.refresh_token);
     return data;
   }
 
@@ -181,6 +230,7 @@ class ApiClient {
       body: JSON.stringify({ email, password }),
     });
     this.setToken(data.access_token);
+    if (data.refresh_token) this.setRefreshToken(data.refresh_token);
     return data;
   }
 

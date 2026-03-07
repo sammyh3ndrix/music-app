@@ -2,8 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import User
-from app.auth import hash_password, verify_password, create_access_token, get_current_user
+from app.auth import hash_password, verify_password, create_access_token, create_refresh_token, verify_refresh_token, get_current_user
 from app.schemas import RegisterRequest, LoginRequest, TokenResponse
+from pydantic import BaseModel
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -26,8 +27,9 @@ def register(req: RegisterRequest, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(user)
 
-    token = create_access_token({"sub": user.id})
-    return TokenResponse(access_token=token, user_id=user.id, username=user.username)
+    access = create_access_token({"sub": user.id})
+    refresh = create_refresh_token({"sub": user.id})
+    return TokenResponse(access_token=access, refresh_token=refresh, user_id=user.id, username=user.username)
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -36,12 +38,24 @@ def login(req: LoginRequest, db: Session = Depends(get_db)):
     if not user or not verify_password(req.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
-    token = create_access_token({"sub": user.id})
-    return TokenResponse(access_token=token, user_id=user.id, username=user.username)
+    access = create_access_token({"sub": user.id})
+    refresh = create_refresh_token({"sub": user.id})
+    return TokenResponse(access_token=access, refresh_token=refresh, user_id=user.id, username=user.username)
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
 
 
 @router.post("/refresh", response_model=TokenResponse)
-def refresh_token(user: User = Depends(get_current_user)):
-    """Issue a fresh JWT for an authenticated user (token must still be valid)."""
-    token = create_access_token({"sub": user.id})
-    return TokenResponse(access_token=token, user_id=user.id, username=user.username)
+def refresh_token_endpoint(body: RefreshRequest, db: Session = Depends(get_db)):
+    """Issue a fresh access + refresh token using a valid refresh token."""
+    user_id = verify_refresh_token(body.refresh_token)
+    if user_id is None:
+        raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+    access = create_access_token({"sub": user.id})
+    refresh = create_refresh_token({"sub": user.id})
+    return TokenResponse(access_token=access, refresh_token=refresh, user_id=user.id, username=user.username)
