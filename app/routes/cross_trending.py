@@ -31,6 +31,19 @@ def _normalize(s: str) -> str:
     return re.sub(r"[^a-z0-9]", "", s.lower())
 
 
+def _canonical_platform(raw: str | None) -> str | None:
+    v = (raw or "").strip().lower()
+    if not v:
+        return None
+    if v in {"spotify", "sp", "spotify_music"}:
+        return "spotify"
+    if v in {"apple", "apple_music", "applemusic", "itunes"}:
+        return "apple_music"
+    if v in {"youtube", "youtube_music", "youtubemusic", "yt"}:
+        return "youtube"
+    return None
+
+
 async def _get_spotify_token():
     """Get a client credentials token for Spotify API."""
     if not SPOTIFY_CLIENT_ID:
@@ -166,8 +179,12 @@ def _merge_and_score(spotify, apple, youtube):
         return f"{t[:30]}:{a[:20]}"
 
     def _add(track, weight_base):
+        platform = _canonical_platform(track.get("platform"))
+        if not platform:
+            return
+
         key = _key(track["title"], track["artist"])
-        
+
         # Try fuzzy match against existing keys
         matched_key = None
         for existing_key in merged:
@@ -196,14 +213,14 @@ def _merge_and_score(spotify, apple, youtube):
             }
 
         entry = merged[use_key]
-        if track["platform"] not in entry["platforms"]:
-            entry["platforms"].append(track["platform"])
+        if platform not in entry["platforms"]:
+            entry["platforms"].append(platform)
 
         # Real scoring based on chart position and popularity
         chart_pos = track.get("chart_position", 50)
         pos_score = max(0, 50 - chart_pos)  # Higher score for lower position (1st = 49pts)
 
-        if track["platform"] == "spotify":
+        if platform == "spotify":
             pop = track.get("popularity", 50)
             entry["heat_score"] += pos_score + (pop * 0.5)  # Chart pos + Spotify popularity
             entry["popularity"] = max(entry["popularity"], pop)
@@ -215,16 +232,16 @@ def _merge_and_score(spotify, apple, youtube):
                 entry["album_id"] = track["album_id"]
             if track.get("preview_url"):
                 entry["preview_url"] = track["preview_url"]
-        elif track["platform"] == "apple_music":
+        elif platform == "apple_music":
             entry["heat_score"] += pos_score * 1.2  # Apple chart = strong signal
-        elif track["platform"] == "youtube":
+        elif platform == "youtube":
             views = track.get("views", 0)
             view_score = min(30, views / 1_000_000)  # Up to 30pts for 30M+ views
             entry["heat_score"] += pos_score + view_score
             entry["views"] = max(entry["views"], views)
 
         entry["best_chart_pos"] = min(entry["best_chart_pos"], chart_pos)
-        entry["urls"][track["platform"]] = track.get("url")
+        entry["urls"][platform] = track.get("url")
         if track.get("artwork") and not entry["artwork"]:
             entry["artwork"] = track["artwork"]
 
