@@ -7,6 +7,7 @@ import dynamic from "next/dynamic";
 const LyricsPanelComponent = dynamic(() => import("./LyricsPanel"), { ssr: false });
 import QueuePanelComponent from "./QueuePanel";
 import StashPanelComponent from "./StashPanel";
+import VinylRecord from "./VinylRecord";
 
 interface MiniPlayerState {
   videoId: string;
@@ -1114,15 +1115,16 @@ export default function MiniPlayer() {
 
           {/* Main content */}
           <div className="np-full-content flex-1 flex items-center justify-center px-12 gap-16 overflow-hidden">
-            {/* Album art */}
+            {/* Vinyl Record */}
             <div className="shrink-0">
-              {state.artwork ? (
-                <img src={state.artwork} alt="" className="np-full-art rounded-3xl shadow-2xl cursor-pointer hover:brightness-90 transition-all" onClick={() => setNowPlayingFull(false)} title="Back to mini player" style={{ width: "min(420px, 38vw)", height: "min(420px, 38vw)", objectFit: "cover", boxShadow: "0 24px 80px rgba(0,0,0,0.6), 0 0 140px rgba(168,85,247,0.1)" }} />
-              ) : (
-                <div className="np-full-art rounded-3xl flex items-center justify-center cursor-pointer hover:brightness-110 transition-all" onClick={() => setNowPlayingFull(false)} title="Back to mini player" style={{ width: "min(420px, 38vw)", height: "min(420px, 38vw)", background: "linear-gradient(135deg, rgba(168,85,247,0.15), rgba(139,92,246,0.08))" }}>
-                  <svg width="90" height="90" viewBox="0 0 24 24" fill="none" stroke="#a855f7" strokeWidth="1.5"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-                </div>
-              )}
+              <VinylRecord
+                artwork={state.artwork}
+                playing={ps.playing}
+                progress={progress}
+                onSeek={(pct) => seek(pct)}
+                onClick={() => setNowPlayingFull(false)}
+                size="min(420px, 38vw)"
+              />
             </div>
 
             {/* Right side */}
