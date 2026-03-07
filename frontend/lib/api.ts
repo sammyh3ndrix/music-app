@@ -318,19 +318,19 @@ class ApiClient {
   }
 
   async audioFeatures(trackId: string) {
-    return this.request(`/api/spotify/audio-features/${trackId}`);
+    return this.request(`/spotify/audio-features/${trackId}`);
   }
 
   async audioFeaturesBatch(ids: string[]) {
-    return this.request(`/api/spotify/audio-features-batch?ids=${ids.join(",")}`);
+    return this.request(`/spotify/audio-features-batch?ids=${ids.join(",")}`);
   }
 
   async playlistDna(playlistId: string) {
-    return this.request(`/api/spotify/playlist/${playlistId}/dna`);
+    return this.request(`/spotify/playlist/${playlistId}/dna`);
   }
 
   async artistNetwork(artistId: string) {
-    return this.request(`/api/spotify/artist/${artistId}/network`);
+    return this.request(`/spotify/artist/${artistId}/network`);
   }
 
   async searchLyrics(artist: string, title: string) {

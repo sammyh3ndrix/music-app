@@ -79,12 +79,26 @@ function FeatureResultsView({ results, onPlay, onSearch }: { results: any; onPla
   // --- MOOD PLAYLIST ---
   if (intent === "mood_playlist") {
     const tracks = results.mood_tracks || [];
+    const isLoadingMood = !!results.loading;
     return (
       <div className="animate-fade-up p-6">
-        <h2 className="text-3xl font-bold mb-1">{(results.mood_label || "Chill").charAt(0).toUpperCase() + (results.mood_label || "chill").slice(1)} Playlist</h2>
-        <p className="text-sm mb-6" style={{ color: "rgba(255,255,255,0.5)" }}>{tracks.length} tracks generated for your mood</p>
+        <div className="flex items-center justify-between gap-3 mb-1">
+          <h2 className="text-3xl font-bold">{(results.mood_label || "Chill").charAt(0).toUpperCase() + (results.mood_label || "chill").slice(1)} Playlist</h2>
+          {!!results.source && <span className="text-[10px] px-2 py-1 rounded-full" style={{ background: "rgba(168,85,247,0.12)", border: "1px solid rgba(168,85,247,0.25)", color: "rgba(168,85,247,0.9)" }}>{results.source}</span>}
+        </div>
+        <p className="text-sm mb-6" style={{ color: "rgba(255,255,255,0.5)" }}>{isLoadingMood ? "Mixing tracks..." : `${tracks.length} tracks generated for your mood`}</p>
         <div className="space-y-2">
-          {tracks.map((t: any, i: number) => (
+          {isLoadingMood && Array.from({ length: 8 }).map((_, i) => (
+            <div key={`mood-sk-${i}`} className="flex items-center gap-3 px-4 py-3 rounded-xl animate-pulse" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)" }}>
+              <div className="w-6 h-3 rounded" style={{ background: "rgba(255,255,255,0.08)" }} />
+              <div className="w-11 h-11 rounded-lg" style={{ background: "rgba(255,255,255,0.08)" }} />
+              <div className="flex-1">
+                <div className="h-3 rounded mb-2" style={{ background: "rgba(255,255,255,0.1)", width: "65%" }} />
+                <div className="h-2 rounded" style={{ background: "rgba(255,255,255,0.08)", width: "40%" }} />
+              </div>
+            </div>
+          ))}
+          {!isLoadingMood && tracks.map((t: any, i: number) => (
             <div key={`mood-${i}`} className="flex items-center gap-3 px-4 py-3 rounded-xl transition-all hover:bg-white/5 cursor-pointer group" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)" }}
               onClick={() => onPlay?.({ id: t.spotify_id, title: t.title, artist: t.artist, artwork: t.artwork, preview_url: t.preview_url })}>
               <span className="text-sm font-bold w-6 text-center" style={{ color: "rgba(255,255,255,0.3)" }}>{i + 1}</span>
@@ -949,6 +963,26 @@ function pickRandomSuggestions(pool: string[], count: number, exclude: string[] 
   return picked;
 }
 
+type QuickMoodKey = "Chill" | "Hype" | "Focus" | "Sad" | "Party" | "Rage";
+type EnergyFilter = "low" | "med" | "high";
+type QuickMoodSettings = {
+  count: 12 | 24 | 40;
+  energy: EnergyFilter;
+  explicit: "all" | "clean";
+};
+
+type QuickMoodCacheEntry = {
+  ts: number;
+  tracks: any[];
+  source: string;
+};
+
+const QUICK_MOOD_CACHE_KEY = "quick_mood_cache_v2";
+const QUICK_MOOD_USAGE_KEY = "quick_mood_usage_v1";
+const QUICK_MOOD_PREFS_KEY = "quick_mood_prefs_v1";
+const QUICK_MOOD_TTL_MS = 10 * 60 * 1000;
+const QUICK_MOOD_SWr_MS = 40 * 60 * 1000;
+
 
 const TypingHero = () => {
   const phrases = ["What are you in the mood for?", "Discover something new today", "Who's blowing up right now?", "Ask me anything about music"];
@@ -1247,6 +1281,12 @@ function SearchPageInner() {
   const analysisCacheRef = useRef<Map<string, any>>(new Map());
   const searchCacheRef = useRef<Map<string, { ts: number; results: any; spotifyResults: any[] }>>(new Map());
   const typeaheadCacheRef = useRef<Map<string, { ts: number; data: TypeaheadItem[] }>>(new Map());
+  const quickMoodCacheRef = useRef<Map<string, QuickMoodCacheEntry>>(new Map());
+  const [quickMoodSettings, setQuickMoodSettings] = useState<QuickMoodSettings>({ count: 24, energy: "med", explicit: "all" });
+  const [quickMoodLoading, setQuickMoodLoading] = useState(false);
+  const [quickMoodLoadingMood, setQuickMoodLoadingMood] = useState<QuickMoodKey | null>(null);
+  const [quickMoodUsage, setQuickMoodUsage] = useState<Record<string, number>>({});
+  const [quickMoodSource, setQuickMoodSource] = useState<string>("");
   const router = useRouter();
 
   const searchParams = useSearchParams();
@@ -2241,6 +2281,39 @@ function SearchPageInner() {
     }
   }, []);
   
+  useEffect(() => {
+    try {
+      const cached = JSON.parse(localStorage.getItem(QUICK_MOOD_CACHE_KEY) || "{}");
+      Object.entries(cached || {}).forEach(([k, v]: any) => {
+        if (v?.tracks?.length) quickMoodCacheRef.current.set(k, v as QuickMoodCacheEntry);
+      });
+      const usage = JSON.parse(localStorage.getItem(QUICK_MOOD_USAGE_KEY) || "{}");
+      setQuickMoodUsage(usage || {});
+      const prefs = JSON.parse(localStorage.getItem(QUICK_MOOD_PREFS_KEY) || "null");
+      if (prefs?.count && prefs?.energy && prefs?.explicit) setQuickMoodSettings(prefs);
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    try { localStorage.setItem(QUICK_MOOD_PREFS_KEY, JSON.stringify(quickMoodSettings)); } catch {}
+  }, [quickMoodSettings]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const preload = () => {
+      ["Chill", "Hype", "Focus"].forEach((m) => {
+        handleQuickMood(m as QuickMoodKey, { prefetch: true });
+      });
+    };
+    const idle = (window as any).requestIdleCallback;
+    if (typeof idle === "function") {
+      const id = idle(preload, { timeout: 2500 });
+      return () => (window as any).cancelIdleCallback?.(id);
+    }
+    const t = setTimeout(preload, 1200);
+    return () => clearTimeout(t);
+  }, [quickMoodSettings]);
+
   // Fetch Taste DNA on mount
   useEffect(() => {
     (async () => {
@@ -2645,29 +2718,137 @@ function SearchPageInner() {
 
     useEffect(() => { if (telemetryOpen) refreshTelemetryStats(); }, [telemetryOpen]);
 
-  const handleQuickMood = async (mood: string) => {
-    setLoading(true);
-    setResults(null);
-    setArtistProfile(null);
-    setQuery(`mood ${mood}`);
+  const buildQuickMoodCacheKey = (mood: string, settings: QuickMoodSettings) => `${mood.toLowerCase()}::${settings.count}::${settings.energy}::${settings.explicit}`;
+
+  const applyMoodFilters = (tracks: any[], settings: QuickMoodSettings) => {
+    const energyRange = settings.energy === "low" ? [0, 0.38] : settings.energy === "med" ? [0.33, 0.72] : [0.68, 1];
+    const withScore = (tracks || []).map((t: any, i: number) => {
+      const feat = audioFeatures[t.spotify_id || t.id] || {};
+      const energy = Number(t.energy ?? feat.energy ?? 0.5);
+      const explicit = t.explicit;
+      const popularity = Number(t.popularity ?? 35);
+      const sourceScore = String(t._source || "").includes("mood") ? 10 : 0;
+      const diversityPenalty = i > 0 && String(t.artist || "").toLowerCase() === String((tracks[i - 1]?.artist || "")).toLowerCase() ? 8 : 0;
+      const inEnergy = energy >= energyRange[0] && energy <= energyRange[1];
+      const explicitOk = settings.explicit === "all" || explicit == null || explicit === false;
+      return {
+        ...t,
+        _rank: (inEnergy ? 18 : -5) + (100 - Math.abs(energy - ((energyRange[0] + energyRange[1]) / 2)) * 100) * 0.35 + popularity * 0.25 + sourceScore - diversityPenalty,
+        _energy: energy,
+        _explicitOk: explicitOk,
+      };
+    });
+
+    const filtered = withScore.filter((t: any) => t._explicitOk);
+    const ranked = filtered.sort((a: any, b: any) => (b._rank || 0) - (a._rank || 0));
+
+    const seenTrack = new Set<string>();
+    const artistCounts = new Map<string, number>();
+    const diverse: any[] = [];
+    for (const t of ranked) {
+      const key = `${String(t.title || t.name || "").toLowerCase()}::${String(t.artist || "").toLowerCase()}`;
+      if (seenTrack.has(key)) continue;
+      const artist = String(t.artist || "").toLowerCase();
+      const c = artistCounts.get(artist) || 0;
+      if (artist && c >= 2) continue;
+      seenTrack.add(key);
+      artistCounts.set(artist, c + 1);
+      diverse.push(t);
+      if (diverse.length >= settings.count) break;
+    }
+
+    return diverse.slice(0, settings.count);
+  };
+
+  const persistQuickMoodCache = () => {
     try {
-      const pl: any = await api.moodPlaylist(mood.toLowerCase(), 24);
-      let tracks = pl?.tracks || [];
-      if (!tracks.length) {
-        const sr: any = await api.spotifySearch(`genre:${mood.toLowerCase()}`, "track", 20).catch(() => null);
-        tracks = (sr?.tracks?.items || sr?.items || []).map((t: any) => ({
-          spotify_id: t.id,
-          title: t.name,
-          artist: (t.artists || []).map((a: any) => a.name).join(", "),
-          artwork: t.album?.images?.[0]?.url,
-          preview_url: t.preview_url,
-        }));
+      const obj: Record<string, QuickMoodCacheEntry> = {};
+      quickMoodCacheRef.current.forEach((v, k) => { obj[k] = v; });
+      localStorage.setItem(QUICK_MOOD_CACHE_KEY, JSON.stringify(obj));
+    } catch {}
+  };
+
+  const trackQuickMoodUsage = (mood: QuickMoodKey) => {
+    setQuickMoodUsage((prev) => {
+      const next = { ...prev, [mood]: (prev[mood] || 0) + 1 };
+      try { localStorage.setItem(QUICK_MOOD_USAGE_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+    logSearchTelemetry("quick_mood_use", { mood, ...quickMoodSettings });
+  };
+
+  const handleQuickMood = async (mood: QuickMoodKey, options?: { fresh?: boolean; prefetch?: boolean }) => {
+    const settings = quickMoodSettings;
+    const cacheKey = buildQuickMoodCacheKey(mood, settings);
+    const cached = quickMoodCacheRef.current.get(cacheKey);
+    const now = Date.now();
+    const useFresh = !!options?.fresh;
+
+    if (!options?.prefetch) {
+      setQuickMoodLoading(true);
+      setQuickMoodLoadingMood(mood);
+      setLoading(true);
+      setResults({ intent: "mood_playlist", mood_label: mood.toLowerCase(), mood_tracks: [], loading: true, source: "loading" });
+      setArtistProfile(null);
+      setQuery(`mood ${mood}`);
+      trackQuickMoodUsage(mood);
+    }
+
+    if (!useFresh && cached && now - cached.ts < QUICK_MOOD_TTL_MS) {
+      if (!options?.prefetch) {
+        setQuickMoodSource(cached.source || "cache");
+        setResults({ intent: "mood_playlist", mood_label: mood.toLowerCase(), mood_tracks: cached.tracks, source: cached.source || "cache" });
+        setQuickMoodLoading(false);
+        setQuickMoodLoadingMood(null);
+        setLoading(false);
       }
-      setResults({ intent: "mood_playlist", mood_label: mood.toLowerCase(), mood_tracks: tracks });
+      return;
+    }
+
+    const resolveTracks = async () => {
+      const [pl, sr] = await Promise.all([
+        api.moodPlaylist(mood.toLowerCase(), Math.max(settings.count, 24)).catch(() => null),
+        api.spotifySearch(`genre:${mood.toLowerCase()}`, "track", Math.max(settings.count, 24)).catch(() => null),
+      ]);
+      const fromMood = (pl?.tracks || []).map((t: any) => ({ ...t, _source: "mood" }));
+      const fromSearch = (sr?.tracks?.items || sr?.items || []).map((t: any) => ({
+        spotify_id: t.id,
+        title: t.name,
+        artist: (t.artists || []).map((a: any) => a.name).join(", "),
+        artwork: t.album?.images?.[0]?.url,
+        preview_url: t.preview_url,
+        explicit: t.explicit,
+        popularity: t.popularity,
+        _source: "search",
+      }));
+
+      const merged = [...fromMood, ...fromSearch];
+      return applyMoodFilters(merged, settings);
+    };
+
+    try {
+      if (!useFresh && cached && now - cached.ts < QUICK_MOOD_SWr_MS && !options?.prefetch) {
+        setQuickMoodSource("cache-stale");
+        setResults({ intent: "mood_playlist", mood_label: mood.toLowerCase(), mood_tracks: cached.tracks, source: "cache-stale" });
+      }
+
+      const tracks = await resolveTracks();
+      const source = options?.prefetch ? "prefetch" : "fresh";
+      quickMoodCacheRef.current.set(cacheKey, { ts: Date.now(), tracks, source });
+      persistQuickMoodCache();
+
+      if (!options?.prefetch) {
+        setQuickMoodSource(source);
+        setResults({ intent: "mood_playlist", mood_label: mood.toLowerCase(), mood_tracks: tracks, source });
+      }
     } catch (e: any) {
-      setSearchError(e?.message || "Could not generate mood playlist");
+      if (!options?.prefetch) setSearchError(e?.message || "Could not generate mood playlist");
     } finally {
-      setLoading(false);
+      if (!options?.prefetch) {
+        setQuickMoodLoading(false);
+        setQuickMoodLoadingMood(null);
+        setLoading(false);
+      }
     }
   };
 
@@ -2899,7 +3080,11 @@ const runSearch = async (q: string) => {
     }
     logSearchTelemetry("query", { q, mode: searchMode });
 
-    if (!q.trim()) return;
+    if (!q.trim()) {
+      searchInFlightRef.current = false;
+      setLoading(false);
+      return;
+    }
 
     // ── SESSION CONTEXT: enrich follow-up queries ──
     const sessionCtx = getSessionContext();
@@ -4025,22 +4210,49 @@ return (
                       <span className="text-[14px] font-bold tracking-wide" style={{ color: "rgba(168,85,247,0.62)" }}>QUICK MOODS</span>
                       <div className="flex-1 h-px" style={{ background: "rgba(168,85,247,0.12)" }} />
                     </div>
+                    <div className="grid grid-cols-2 gap-1.5 mb-2">
+                      <button
+                        disabled={quickMoodLoading}
+                        onClick={() => {
+                          const topMood = (Object.entries(quickMoodUsage).sort((a, b) => (b[1] as number) - (a[1] as number))[0]?.[0] || "Chill") as QuickMoodKey;
+                          handleQuickMood(topMood, { fresh: true });
+                        }}
+                        className="col-span-2 px-3 py-2 rounded-lg text-xs font-bold transition-all hover:brightness-125"
+                        style={{ background: "rgba(168,85,247,0.14)", border: "1px solid rgba(168,85,247,0.28)", color: "rgba(168,85,247,0.95)", opacity: quickMoodLoading ? 0.7 : 1 }}
+                      >
+                        Fresh Mix {quickMoodSource ? `• ${quickMoodSource}` : ""}
+                      </button>
+
+                      <select value={quickMoodSettings.count} onChange={(e) => setQuickMoodSettings((p) => ({ ...p, count: Number(e.target.value) as 12 | 24 | 40 }))}
+                        className="px-2 py-2 rounded-lg text-xs font-bold" style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)" }}>
+                        <option value={12}>12</option><option value={24}>24</option><option value={40}>40</option>
+                      </select>
+                      <select value={quickMoodSettings.energy} onChange={(e) => setQuickMoodSettings((p) => ({ ...p, energy: e.target.value as EnergyFilter }))}
+                        className="px-2 py-2 rounded-lg text-xs font-bold" style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)" }}>
+                        <option value="low">Energy: Low</option><option value="med">Energy: Med</option><option value="high">Energy: High</option>
+                      </select>
+                      <select value={quickMoodSettings.explicit} onChange={(e) => setQuickMoodSettings((p) => ({ ...p, explicit: e.target.value as "all" | "clean" }))}
+                        className="col-span-2 px-2 py-2 rounded-lg text-xs font-bold" style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)" }}>
+                        <option value="all">Explicit: Include all</option>
+                        <option value="clean">Explicit: Clean only (when available)</option>
+                      </select>
+                    </div>
                     <div className="grid grid-cols-2 gap-1.5">
                       {[
-                        { mood: "Chill", color: "59,130,246", q: "give me a chill playlist", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></svg> },
-                        { mood: "Hype", color: "239,68,68", q: "give me a hype playlist", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> },
-                        { mood: "Focus", color: "16,185,129", q: "give me a focus playlist", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg> },
-                        { mood: "Sad", color: "168,85,247", q: "give me a sad playlist", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 16s-1.5-2-4-2-4 2-4 2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg> },
-                        { mood: "Party", color: "245,158,11", q: "give me a party playlist", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5.8 11.3L2 22l10.7-3.79"/><path d="M4 3h.01"/><path d="M22 8h.01"/><path d="M15 2h.01"/><path d="M22 20h.01"/></svg> },
-                        { mood: "Rage", color: "220,38,38", q: "give me a rage playlist", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg> },
-                      ].map((m) => (
-                        <button key={m.mood} onClick={() => handleQuickMood(m.mood)}
+                        { mood: "Chill", color: "59,130,246", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></svg> },
+                        { mood: "Hype", color: "239,68,68", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> },
+                        { mood: "Focus", color: "16,185,129", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg> },
+                        { mood: "Sad", color: "168,85,247", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 16s-1.5-2-4-2-4 2-4 2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg> },
+                        { mood: "Party", color: "245,158,11", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5.8 11.3L2 22l10.7-3.79"/><path d="M4 3h.01"/><path d="M22 8h.01"/><path d="M15 2h.01"/><path d="M22 20h.01"/></svg> },
+                        { mood: "Rage", color: "220,38,38", icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg> },
+                      ].sort((a, b) => (quickMoodUsage[b.mood as QuickMoodKey] || 0) - (quickMoodUsage[a.mood as QuickMoodKey] || 0)).map((m) => (
+                        <button key={m.mood} onClick={() => handleQuickMood(m.mood as QuickMoodKey)}
                           className="flex items-center gap-2 px-4 py-3.5 rounded-xl text-base font-bold transition-all hover:scale-[1.03] hover:brightness-125 text-left"
-                          style={{ background: `rgba(${m.color},0.08)`, border: `1px solid rgba(${m.color},0.15)`, color: `rgba(${m.color},0.85)` }}>
+                          style={{ background: `rgba(${m.color},0.08)`, border: `1px solid rgba(${m.color},0.15)`, color: `rgba(${m.color},0.85)`, opacity: quickMoodLoadingMood && quickMoodLoadingMood !== m.mood ? 0.7 : 1 }}>
                           <span style={{ opacity: 0.7 }}>{m.icon}</span>
                           <div>
                             <div>{m.mood}</div>
-                            <div className="text-[12px] font-semibold mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }}>Generate tracks</div>
+                            <div className="text-[12px] font-semibold mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }}>{quickMoodLoadingMood === m.mood ? "Mixing..." : `Generate tracks • ${quickMoodUsage[m.mood as QuickMoodKey] || 0}`}</div>
                           </div>
                         </button>
                       ))}
