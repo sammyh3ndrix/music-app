@@ -82,7 +82,7 @@ const NAV_ITEMS = [
   { href: "/underground", label: "Underground", icon: <UndergroundIcon /> },
   { href: "/stats", label: "Stats", icon: <StatsIcon /> },
   { href: "/compare", label: "Compare", icon: <CompareIcon /> },
-  { href: "/playlists", label: "Library", icon: <PlaylistIcon /> },
+  { href: "/library", label: "Library", icon: <PlaylistIcon /> },
   { href: "/sync", label: "Sync", icon: <SyncIcon /> },
   { href: "/labs", label: "Labs", icon: (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">

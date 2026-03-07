@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { playTrackGlobal } from "@/components/PlayableTrack";
 import { api } from "@/lib/api";
 import Nav from "@/components/Nav";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { applyInterfaceSettings, defaultInterfaceSettings } from "@/lib/interfaceSettings";
 
 type Section = "profile" | "preferences" | "discovery" | "appearance" | "privacy" | "apps" | "artist";
@@ -97,6 +97,102 @@ export default function ProfilePage() {
 
   const genres = ["Rap", "R&B", "Trap", "Pop", "Alt", "Drill", "Afrobeats", "Electronic", "Rock", "Latin"];
 
+  const searchParams = useSearchParams();
+
+  const ConnectedAppsSection = () => {
+    const [statuses, setStatuses] = useState<Record<string, any>>({});
+    const [loading, setLoading] = useState(true);
+    const [actionProvider, setActionProvider] = useState<string | null>(null);
+
+    const providers = [
+      { key: "spotify", name: "Spotify", color: "#1DB954" },
+      { key: "soundcloud", name: "SoundCloud", color: "#ff5500" },
+      { key: "apple_music", name: "Apple Music", color: "#fc3c44" },
+    ];
+
+    const fetchStatus = async () => {
+      setLoading(true);
+      try {
+        const data = await api.integrationsStatus();
+        setStatuses(data || {});
+      } catch {} finally { setLoading(false); }
+    };
+
+    useEffect(() => { fetchStatus(); }, []);
+
+    useEffect(() => {
+      const provider = searchParams.get("provider");
+      const status = searchParams.get("status");
+      if (provider && status === "connected") {
+        fetchStatus();
+        window.history.replaceState({}, "", "/profile");
+        setActive("apps");
+      }
+    }, [searchParams]);
+
+    const connect = async (provider: string) => {
+      try {
+        setActionProvider(provider);
+        const data = await api.integrationConnect(provider);
+        if (data?.auth_url) { window.location.href = data.auth_url; return; }
+      } catch (e: any) {
+        window.dispatchEvent(new CustomEvent("app:error", { detail: { message: e?.message || `Could not connect ${provider}` } }));
+      } finally { setActionProvider(null); }
+    };
+
+    const disconnect = async (provider: string) => {
+      try {
+        setActionProvider(provider);
+        await api.disconnectIntegration(provider);
+        await fetchStatus();
+      } catch (e: any) {
+        window.dispatchEvent(new CustomEvent("app:error", { detail: { message: e?.message || `Could not disconnect ${provider}` } }));
+      } finally { setActionProvider(null); }
+    };
+
+    return (
+      <div className="space-y-4">
+        <h2 className={sectionTitle}>Connected apps</h2>
+        <p className="text-[13px] -mt-2" style={{ color: "rgba(255,255,255,0.4)" }}>Link your music accounts to sync listening history and playlists.</p>
+        {loading ? (
+          <div className="flex justify-center py-10"><div className="w-6 h-6 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" /></div>
+        ) : (
+          <div className="space-y-3">
+            {providers.map(({ key, name, color }) => {
+              const info = statuses[key] || {};
+              const connected = !!info.connected;
+              const busy = actionProvider === key;
+              return (
+                <div key={key} className="flex items-center justify-between py-4 px-5 rounded-xl transition-colors" style={{ background: connected ? color + "08" : "rgba(255,255,255,0.025)", border: `1px solid ${connected ? color + "30" : "rgba(255,255,255,0.07)"}` }}>
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-9 h-9 rounded-lg flex items-center justify-center" style={{ background: color + "18" }}>
+                      <div className="w-3 h-3 rounded-full" style={{ background: color, boxShadow: connected ? `0 0 8px ${color}60` : "none" }} />
+                    </div>
+                    <div>
+                      <span className="text-[14px] font-medium block">{name}</span>
+                      <span className="text-[11px]" style={{ color: connected ? color : "rgba(255,255,255,0.35)" }}>
+                        {connected ? "Connected" : "Not connected"}
+                      </span>
+                    </div>
+                  </div>
+                  {connected ? (
+                    <button type="button" disabled={busy} onClick={() => disconnect(key)} className="px-4 py-2 rounded-lg text-[12px] font-medium transition-all" style={{ background: "rgba(239,68,68,0.08)", color: "#fca5a5", border: "1px solid rgba(239,68,68,0.18)" }}>
+                      {busy ? "..." : "Disconnect"}
+                    </button>
+                  ) : (
+                    <button type="button" disabled={busy} onClick={() => connect(key)} className="px-4 py-2 rounded-lg text-[12px] font-medium transition-all" style={{ background: color + "15", color, border: `1px solid ${color}30` }}>
+                      {busy ? "..." : "Connect"}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   if (!profile || !form.listening_identity) {
     return <div className="min-h-screen" style={{ background: "var(--bg)" }}><Nav /><div className="h-[70vh] flex items-center justify-center"><div className="w-8 h-8 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" /></div></div>;
   }
@@ -118,21 +214,19 @@ export default function ProfilePage() {
   return (
     <div className="min-h-screen text-white" style={{ background: "var(--bg, #060910)" }}>
       <Nav />
-      <div className="w-full px-4 md:px-10 pt-2 pb-6 md:pt-2 md:pb-8">
-        <div className="mb-3 text-center md:text-left">
+      <div className="w-full max-w-5xl mx-auto px-4 md:px-8 pt-4 pb-8 md:pt-6 md:pb-10">
+        <div className="mb-5 text-center md:text-left">
           <h1 className="text-xl font-semibold">Settings</h1>
           <p className="text-sm mt-0.5" style={{ color: "rgba(255,255,255,0.45)" }}>Profile and preferences</p>
         </div>
 
-        {/* Grid: cards right under nav */}
-        <div className="flex flex-col md:grid md:grid-cols-[1fr_minmax(0,32rem)_1fr] md:items-start gap-4 md:gap-6">
-          {/* Sidebar: in first column */}
-          <aside className="flex md:flex-col gap-0.5 overflow-x-auto md:overflow-visible shrink-0 rounded-xl p-2 w-fit md:w-auto md:justify-self-end" style={cardStyle}>
+        <div className="flex flex-col md:flex-row md:items-start gap-4 md:gap-6">
+          <aside className="flex md:flex-col gap-0.5 overflow-x-auto md:overflow-visible shrink-0 rounded-xl p-2 w-fit md:w-48" style={cardStyle}>
             {navSections.map(({ id, label }) => (
               <button
                 key={id}
                 onClick={() => setActive(id)}
-                className="text-left px-3 py-2.5 rounded-lg text-[13px] font-medium whitespace-nowrap transition-colors w-full md:w-auto"
+                className="text-left px-3 py-2.5 rounded-lg text-[13px] font-medium whitespace-nowrap transition-colors w-full"
                 style={{
                   background: active === id ? "rgba(139,92,246,0.12)" : "transparent",
                   color: active === id ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.5)",
@@ -143,8 +237,7 @@ export default function ProfilePage() {
             ))}
           </aside>
 
-          {/* Card: middle column — center of card = center of page/nav */}
-          <main className="w-full min-w-0 rounded-xl px-5 py-5 md:px-6 md:py-6 md:col-start-2" style={cardStyle}>
+          <main className="flex-1 min-w-0 rounded-xl px-5 py-5 md:px-7 md:py-6" style={cardStyle}>
             {active === "profile" && (
               <div className="space-y-4">
                 <h2 className={sectionTitle}>Account</h2>
@@ -228,16 +321,7 @@ export default function ProfilePage() {
               </div>
             )}
 
-            {active === "apps" && (
-              <div className="space-y-3">
-                <h2 className={sectionTitle}>Connected apps</h2>
-                {["Spotify", "Apple Music", "SoundCloud"].map((name, i) => {
-                  const key = name.toLowerCase().replace(" ", "_") as "spotify" | "apple_music" | "soundcloud";
-                  const checked = form.connected_apps[key];
-                  return <label key={name} className="flex items-center justify-between py-2.5 px-3 rounded-lg cursor-pointer" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}><span className="text-sm font-medium">{name}</span><input type="checkbox" checked={checked} onChange={(e) => setForm({ ...form, connected_apps: { ...form.connected_apps, [key]: e.target.checked } })} /></label>;
-                })}
-              </div>
-            )}
+            {active === "apps" && <ConnectedAppsSection />}
 
             {active === "artist" && (
               <div className="space-y-4">

@@ -6,7 +6,7 @@ import Nav from "@/components/Nav";
 import WebGLBackground from "@/components/WebGLBackground";
 import { useRouter } from "next/navigation";
 
-type Platform = "all" | "spotify" | "deezer";
+type Platform = "all" | "spotify" | "deezer" | "soundcloud";
 type ViewMode = "search" | "charts" | "related";
 
 function RowSkeleton({ rows = 6 }: { rows?: number }) {
@@ -318,7 +318,7 @@ export default function PlatformSyncPage() {
     { id: "spotify" as Platform, label: "Spotify", active: platform === "spotify", clickable: true, glow: "#1DB954" },
     { id: "deezer" as Platform, label: "Deezer", active: platform === "deezer", clickable: true, glow: "#A855F7" },
     { id: "soon", label: "Apple Music (soon)", active: false, clickable: false, glow: "#f59e0b" },
-    { id: "soon2", label: "SoundCloud (soon)", active: false, clickable: false, glow: "#38bdf8" },
+    { id: "soundcloud" as Platform, label: "SoundCloud", active: platform === "soundcloud", clickable: true, glow: "#38bdf8" },
     { id: "soon3", label: "Audiomack (soon)", active: false, clickable: false, glow: "#22d3ee" },
     { id: "soon4", label: "Prime Music (soon)", active: false, clickable: false, glow: "#eab308" },
   ] as any[];

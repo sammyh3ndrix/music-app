@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import ToastHost from "@/components/ToastHost";
 import MiniPlayerMount from "@/components/MiniPlayerMount";
+import SoundCloudPlayer from "@/components/SoundCloudPlayer";
+import SpotifyPlayer from "@/components/SpotifyPlayer";
 import InterfaceBootstrap from "@/components/InterfaceBootstrap";
 import ServiceWorkerRegistrar from "@/components/ServiceWorkerRegistrar";
 import GoogleOAuthWrapper from "@/components/GoogleOAuthWrapper";
@@ -47,6 +49,8 @@ export default function RootLayout({
           {children}
           <ToastHost />
           <MiniPlayerMount />
+          <SoundCloudPlayer />
+          <SpotifyPlayer />
         </GoogleOAuthWrapper>
       </body>
     </html>

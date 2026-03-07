@@ -4000,11 +4000,11 @@ return (
                   <div className="px-3 pt-3 pb-1">
                     <div className="grid grid-cols-2 gap-2">
                       {[
-                        { label: "Playlists", count: "12", href: "/playlists", grad: "linear-gradient(135deg, rgba(168,85,247,0.18), rgba(168,85,247,0.05))", accent: "rgba(168,85,247,0.7)" },
-                        { label: "Events", count: "Live", href: "/playlists?tab=events", grad: "linear-gradient(135deg, rgba(239,68,68,0.15), rgba(239,68,68,0.04))", accent: "rgba(239,68,68,0.7)" },
+                        { label: "Playlists", count: "12", href: "/library", grad: "linear-gradient(135deg, rgba(168,85,247,0.18), rgba(168,85,247,0.05))", accent: "rgba(168,85,247,0.7)" },
+                        { label: "Events", count: "Live", href: "/library?tab=events", grad: "linear-gradient(135deg, rgba(239,68,68,0.15), rgba(239,68,68,0.04))", accent: "rgba(239,68,68,0.7)" },
                         { label: "Artists", count: String(dailyArtists.length), href: "/artists", grad: "linear-gradient(135deg, rgba(59,130,246,0.15), rgba(59,130,246,0.04))", accent: "rgba(59,130,246,0.7)" },
-                        { label: "Albums", count: String(dailyAlbums.length), href: "/playlists?tab=albums", grad: "linear-gradient(135deg, rgba(16,185,129,0.15), rgba(16,185,129,0.04))", accent: "rgba(16,185,129,0.7)" },
-                        { label: "Likes", count: String(likedTracks.length), href: "/playlists?tab=likes", grad: "linear-gradient(135deg, rgba(244,114,182,0.16), rgba(244,114,182,0.04))", accent: "rgba(244,114,182,0.82)" },
+                        { label: "Albums", count: String(dailyAlbums.length), href: "/library?tab=albums", grad: "linear-gradient(135deg, rgba(16,185,129,0.15), rgba(16,185,129,0.04))", accent: "rgba(16,185,129,0.7)" },
+                        { label: "Likes", count: String(likedTracks.length), href: "/library?tab=likes", grad: "linear-gradient(135deg, rgba(244,114,182,0.16), rgba(244,114,182,0.04))", accent: "rgba(244,114,182,0.82)" },
                       ].map((tile) => (
                         <a key={tile.label} href={tile.href}
                           className="rounded-xl px-3 py-2.5 transition-all hover:scale-[1.03] hover:brightness-125"

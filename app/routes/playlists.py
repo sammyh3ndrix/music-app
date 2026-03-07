@@ -49,8 +49,19 @@ def spotify_synced_playlists(user: User = Depends(get_current_user), db: Session
         headers={"Authorization": f"Bearer {user.spotify_access_token}"},
         timeout=15,
     )
+    # Auto-refresh expired token and retry
+    if r.status_code == 401 and user.spotify_refresh_token:
+        from app.routes.spotify import refresh_spotify_token
+        if refresh_spotify_token(user, db):
+            r = httpx.get(
+                "https://api.spotify.com/v1/me/playlists?limit=25",
+                headers={"Authorization": f"Bearer {user.spotify_access_token}"},
+                timeout=15,
+            )
     if r.status_code != 200:
-        return {"connected": True, "results": [], "error": "spotify_fetch_failed", "status_code": r.status_code}
+        import logging
+        logging.warning(f"Spotify playlists fetch failed: status={r.status_code} body={r.text[:500]}")
+        return {"connected": True, "results": [], "error": "spotify_fetch_failed", "status_code": r.status_code, "detail": r.text[:200]}
 
     items = r.json().get("items", [])
     results = [
