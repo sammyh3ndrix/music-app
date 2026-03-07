@@ -5,6 +5,7 @@ import { playTrackGlobal } from "@/components/PlayableTrack";
 import { api } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import Nav from "@/components/Nav";
+import { addToQueue } from "@/components/MiniPlayer";
 
 const timeRanges = [
   { value: "short_term", label: "4 Weeks" },
@@ -20,6 +21,10 @@ export default function DashboardPage() {
   const [timeRange, setTimeRange] = useState("medium_term");
   const [loading, setLoading] = useState(true);
   const [ringsReady, setRingsReady] = useState(false);
+  const [recentlyPlayed, setRecentlyPlayed] = useState<any[]>([]);
+  const [continueTracks, setContinueTracks] = useState<any[]>([]);
+  const [patterns, setPatterns] = useState<any>(null);
+  const [hoveredRecent, setHoveredRecent] = useState<number | null>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -28,6 +33,28 @@ export default function DashboardPage() {
       return;
     }
     loadData();
+    // Load history data
+    api.getHistory({ limit: 12 }).then((d) => setRecentlyPlayed(d.items || [])).catch(() => {});
+    api.getHistoryPatterns().then(setPatterns).catch(() => {});
+    // Load incomplete tracks for "Continue Listening"
+    const twoDaysAgo = new Date(Date.now() - 48 * 3600 * 1000).toISOString();
+    api.getHistory({ limit: 20, date_from: twoDaysAgo }).then((d) => {
+      const incomplete = (d.items || []).filter((t: any) => {
+        if (t.event_type !== "skip") return false;
+        if (!t.track_duration || t.track_duration <= 0) return false;
+        const ratio = t.duration_listened / t.track_duration;
+        return ratio >= 0.2 && ratio < 0.85;
+      });
+      // Dedupe by track title
+      const seen = new Set<string>();
+      const deduped = incomplete.filter((t: any) => {
+        const key = `${t.track_title}::${t.artist}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      setContinueTracks(deduped.slice(0, 5));
+    }).catch(() => {});
   }, [timeRange]);
 
   useEffect(() => {
@@ -265,6 +292,159 @@ export default function DashboardPage() {
               ))}
             </div>
           </section>
+
+          {/* ── TASK 13: Continue Listening ── */}
+          {continueTracks.length > 0 && (
+            <section className="col-span-12 rounded-3xl p-6" style={cardBase}>
+              <h2 className="text-3xl font-black mb-4">Continue Listening</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5 gap-3">
+                {continueTracks.map((t, i) => {
+                  const stoppedAt = Math.floor(t.duration_listened);
+                  const totalDur = Math.floor(t.track_duration);
+                  const stopMin = Math.floor(stoppedAt / 60);
+                  const stopSec = stoppedAt % 60;
+                  const totMin = Math.floor(totalDur / 60);
+                  const totSec = totalDur % 60;
+                  return (
+                    <div key={i} className="flex items-center gap-3 p-4 rounded-xl transition-all hover:-translate-y-0.5 cursor-pointer" style={{ background: "rgba(255,255,255,0.03)" }}
+                      onClick={() => {
+                        const ev = new CustomEvent("play-track", { detail: { videoId: t.video_id, title: t.track_title, artist: t.artist, artwork: t.artwork, seekTo: stoppedAt } });
+                        window.dispatchEvent(ev);
+                      }}
+                    >
+                      <div className="relative shrink-0">
+                        {t.artwork ? <img src={t.artwork} alt="" className="w-14 h-14 rounded-xl object-cover" /> : <div className="w-14 h-14 rounded-xl" style={{ background: "rgba(168,85,247,0.2)" }} />}
+                        <div className="absolute inset-0 flex items-center justify-center bg-black/40 rounded-xl">
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="white"><polygon points="8,4 21,12 8,20"/></svg>
+                        </div>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-base font-bold truncate">{t.track_title}</p>
+                        <p className="text-sm truncate" style={{ color: "var(--text-dim)" }}>{t.artist}</p>
+                        <p className="text-xs mt-1" style={{ color: "#f97316" }}>Stopped at {stopMin}:{String(stopSec).padStart(2, "0")} / {totMin}:{String(totSec).padStart(2, "0")}</p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* ── TASKS 11-12: Recently Played ── */}
+          {recentlyPlayed.length > 0 && (
+            <section className="col-span-12 rounded-3xl p-6" style={cardBase}>
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-3xl font-black">Recently Played</h2>
+                <button onClick={() => router.push("/history")} className="text-sm font-bold transition-all hover:text-white" style={{ color: "var(--accent)" }}>View All</button>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
+                {recentlyPlayed.slice(0, 8).map((t, i) => {
+                  const pct = t.track_duration > 0 ? Math.min((t.duration_listened / t.track_duration) * 100, 100) : 0;
+                  const r = 28;
+                  const c = 2 * Math.PI * r;
+                  const dash = (pct / 100) * c;
+                  const diff = Date.now() / 1000 - t.played_at;
+                  const ago = diff < 60 ? "just now" : diff < 3600 ? `${Math.floor(diff / 60)}m ago` : diff < 86400 ? `${Math.floor(diff / 3600)}h ago` : `${Math.floor(diff / 86400)}d ago`;
+                  const hovered = hoveredRecent === i;
+
+                  return (
+                    <div
+                      key={t.id}
+                      className="relative p-4 rounded-xl transition-all duration-200 hover:-translate-y-1 group cursor-pointer"
+                      style={{ background: "rgba(255,255,255,0.03)" }}
+                      onMouseEnter={() => setHoveredRecent(i)}
+                      onMouseLeave={() => setHoveredRecent(null)}
+                      onClick={() => {
+                        const ev = new CustomEvent("play-track", { detail: { videoId: t.video_id, title: t.track_title, artist: t.artist, artwork: t.artwork } });
+                        window.dispatchEvent(ev);
+                      }}
+                    >
+                      <div className="flex items-center gap-4">
+                        {/* Album art with progress ring */}
+                        <div className="relative shrink-0 w-16 h-16">
+                          <svg viewBox="0 0 64 64" className="absolute inset-0 w-full h-full -rotate-90">
+                            <circle cx="32" cy="32" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="3" />
+                            <circle cx="32" cy="32" r={r} fill="none" stroke="#a855f7" strokeWidth="3" strokeLinecap="round" strokeDasharray={`${dash} ${c}`} style={{ transition: "stroke-dasharray 800ms ease", filter: "drop-shadow(0 0 4px rgba(168,85,247,0.4))" }} />
+                          </svg>
+                          <div className="absolute inset-[4px] rounded-lg overflow-hidden">
+                            {t.artwork ? <img src={t.artwork} alt="" className="w-full h-full object-cover" /> : <div className="w-full h-full" style={{ background: "rgba(168,85,247,0.15)" }} />}
+                          </div>
+                          {/* Hover overlay with actions */}
+                          {hovered && (
+                            <div className="absolute inset-[4px] rounded-lg bg-black/60 flex items-center justify-center gap-1.5 z-10">
+                              <button onClick={(e) => { e.stopPropagation(); const ev = new CustomEvent("play-track", { detail: { videoId: t.video_id, title: t.track_title, artist: t.artist, artwork: t.artwork } }); window.dispatchEvent(ev); }} className="w-8 h-8 rounded-full flex items-center justify-center bg-white/20 hover:bg-white/30" title="Play">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="white"><polygon points="8,4 21,12 8,20"/></svg>
+                              </button>
+                              <button onClick={(e) => { e.stopPropagation(); addToQueue({ videoId: t.video_id, title: t.track_title, artist: t.artist, artwork: t.artwork, source: "user" }); }} className="w-8 h-8 rounded-full flex items-center justify-center bg-white/20 hover:bg-white/30" title="Add to queue">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-lg font-bold truncate">{t.track_title}</p>
+                          <p className="text-sm truncate" style={{ color: "var(--text-dim)" }}>{t.artist}</p>
+                          <div className="flex items-center gap-2 mt-1">
+                            <span className="text-xs" style={{ color: "var(--text-dim)" }}>{ago}</span>
+                            {t.play_count_week > 1 && (
+                              <span className="text-xs px-2 py-0.5 rounded-full font-bold" style={{ background: "rgba(168,85,247,0.15)", color: "#c084fc" }}>
+                                {t.play_count_week}x
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* ── TASK 14: Listening Patterns ── */}
+          {patterns?.time_of_day && (
+            <section className="col-span-12 xl:col-span-8 rounded-3xl p-6" style={cardBase}>
+              <h2 className="text-3xl font-black mb-4">Your Listening Patterns</h2>
+              {(() => {
+                const h = new Date().getHours();
+                const currentBucket = h >= 6 && h < 12 ? "morning" : h >= 12 && h < 17 ? "afternoon" : h >= 17 && h < 22 ? "evening" : "night";
+                const currentGenre = patterns.time_of_day[currentBucket]?.top_genre;
+                const buckets = [
+                  { key: "morning", label: "Morning", emoji: "\u{1F305}", range: "6am-12pm" },
+                  { key: "afternoon", label: "Afternoon", emoji: "\u2600\uFE0F", range: "12pm-5pm" },
+                  { key: "evening", label: "Evening", emoji: "\u{1F319}", range: "5pm-10pm" },
+                  { key: "night", label: "Night", emoji: "\u{1F30C}", range: "10pm-6am" },
+                ];
+                const maxCount = Math.max(...buckets.map(b => patterns.time_of_day[b.key]?.count || 0), 1);
+                return (
+                  <>
+                    {currentGenre && (
+                      <p className="text-lg mb-5" style={{ color: "var(--text-mid)" }}>
+                        Right now you usually listen to: <strong className="text-white">{currentGenre}</strong>
+                      </p>
+                    )}
+                    <div className="space-y-3">
+                      {buckets.map((b) => {
+                        const data = patterns.time_of_day[b.key] || { count: 0, top_genre: "" };
+                        const pct = (data.count / maxCount) * 100;
+                        return (
+                          <div key={b.key} className="flex items-center gap-3">
+                            <span className="text-xl w-8">{b.emoji}</span>
+                            <span className="text-sm font-bold w-24" style={{ color: b.key === currentBucket ? "white" : "var(--text-dim)" }}>{b.label}</span>
+                            <div className="flex-1 h-6 rounded-full overflow-hidden relative" style={{ background: "rgba(255,255,255,0.06)" }}>
+                              <div className="h-full rounded-full" style={{ width: `${pct}%`, background: b.key === currentBucket ? "linear-gradient(90deg, #a855f7, #7c3aed)" : "rgba(168,85,247,0.3)", transition: "width 800ms ease" }} />
+                              {data.count > 0 && <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-bold">{data.count}</span>}
+                            </div>
+                            <span className="text-xs w-20 text-right" style={{ color: "var(--text-dim)" }}>{data.top_genre || "—"}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                );
+              })()}
+            </section>
+          )}
         </div>
       </div>
     </div>
