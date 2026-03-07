@@ -1,21 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent, type ChangeEvent } from "react";
+import { api } from "@/lib/api";
 import Nav from "@/components/Nav";
-
-/* ─── placeholder data ─── */
-const SIDEBAR_LINKS = [
-  "Dashboard", "Upload Track", "Manage Tracks", "Albums & Projects",
-  "Audience", "Royalties", "Collabs", "Labs",
-];
-
-const TAB_CHIPS = ["My Tracks", "Upload", "Albums", "Sound Identity", "Performance"];
+import ArtistSidebar from "@/components/ArtistSidebar";
+import { useRouter } from "next/navigation";
 
 const STATS = [
-  { label: "Streams", value: "0", delta: "0%", sub: "Past 30 days" },
-  { label: "Followers", value: "0", delta: "0", sub: "Past 30 days" },
-  { label: "Saves", value: "0", delta: "0%", sub: "Past 30 days" },
-  { label: "Est. Revenue", value: "$0.00", delta: "$0.00", sub: "Past 30 days" },
+  { label: "Streams", value: "0", delta: "0%", sub: "Past 30 days", icon: "M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" },
+  { label: "Followers", value: "0", delta: "0", sub: "Past 30 days", icon: "M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197" },
+  { label: "Saves", value: "0", delta: "0%", sub: "Past 30 days", icon: "M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" },
+  { label: "Est. Revenue", value: "$0.00", delta: "$0.00", sub: "Past 30 days", icon: "M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" },
 ];
 
 const TRACKS = [
@@ -45,159 +40,387 @@ const MOOD_BARS = [
   { mood: "Chill", pct: 0 },
 ];
 
-/* ─── component ─── */
-export default function ForArtistsPage() {
-  const [activeTab, setActiveTab] = useState("My Tracks");
-  const [activeSidebar, setActiveSidebar] = useState("Dashboard");
+const GROWTH_TOOLS = ["Boost with AI", "Playlist Pitch", "Polish Track Details"];
+
+const cardStyle = {
+  background: "rgba(255,255,255,0.02)",
+  border: "1px solid rgba(255,255,255,0.06)",
+};
+
+function MyTracksView({ user }: { user: any }) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const [uploadSuccess, setUploadSuccess] = useState("");
+
+  const handleFiles = useCallback(async (files: FileList | null) => {
+    if (!files || files.length === 0 || !user?.id) return;
+    const file = files[0];
+    if (!file.type.startsWith("audio/")) {
+      setUploadError("Please upload an audio file (MP3, WAV, FLAC, etc.)");
+      return;
+    }
+    setUploadError("");
+    setUploadSuccess("");
+    setUploading(true);
+    try {
+      await api.uploadTrack(file, { user_id: user.id });
+      setUploadSuccess(`"${file.name}" uploaded successfully!`);
+    } catch (err: any) {
+      setUploadError(err.message || "Upload failed");
+    } finally {
+      setUploading(false);
+    }
+  }, [user]);
+
+  const onDrop = useCallback((e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragging(false);
+    handleFiles(e.dataTransfer.files);
+  }, [handleFiles]);
+
+  const onDragOver = useCallback((e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragging(true);
+  }, []);
+
+  const onDragLeave = useCallback(() => setDragging(false), []);
+
+  const onFileChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
+    handleFiles(e.target.files);
+    e.target.value = "";
+  }, [handleFiles]);
 
   return (
-    <div className="min-h-screen text-white relative" style={{ background: "#060910" }}>
-      {/* Radial gradient backdrop */}
-      <div className="fixed inset-0 pointer-events-none" style={{
-        background: "radial-gradient(ellipse 80% 60% at 20% 10%, rgba(139,92,246,0.12), transparent), radial-gradient(ellipse 60% 50% at 80% 80%, rgba(168,85,247,0.08), transparent), radial-gradient(ellipse 50% 40% at 50% 50%, rgba(236,72,153,0.06), transparent)",
-      }} />
-      {/* Dot grid overlay */}
-      <div className="fixed inset-0 pointer-events-none opacity-[0.06]" style={{
-        backgroundImage: "radial-gradient(circle, rgba(255,255,255,0.8) 1px, transparent 1px)",
-        backgroundSize: "24px 24px",
-      }} />
+    <div>
+      <div className="mb-10">
+        <h2 className="text-xl font-bold mb-1">My Tracks</h2>
+        <p className="text-sm" style={{ color: "var(--text-dim, rgba(255,255,255,0.4))" }}>
+          Upload and manage your music.
+        </p>
+      </div>
 
-      {/* Nav */}
+      {/* Upload zone */}
+      <div
+        onDrop={onDrop}
+        onDragOver={onDragOver}
+        onDragLeave={onDragLeave}
+        onClick={() => fileInputRef.current?.click()}
+        className="rounded-xl cursor-pointer transition-all duration-200 flex flex-col items-center justify-center gap-3 mb-8"
+        style={{
+          border: dragging ? "2px dashed var(--accent, #8b5cf6)" : "2px dashed rgba(255,255,255,0.1)",
+          background: dragging ? "rgba(139,92,246,0.08)" : "rgba(255,255,255,0.02)",
+          padding: "48px 24px",
+          transition: "border-color 0.2s, background 0.2s",
+        }}
+      >
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="audio/*"
+          className="hidden"
+          onChange={onFileChange}
+        />
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: dragging ? "var(--accent, #8b5cf6)" : "rgba(255,255,255,0.25)" }}>
+          <path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+        </svg>
+        {uploading ? (
+          <p className="text-sm font-medium" style={{ color: "var(--accent, #8b5cf6)" }}>Uploading...</p>
+        ) : (
+          <>
+            <p className="text-sm font-medium" style={{ color: "rgba(255,255,255,0.6)" }}>
+              Drag & drop your track here, or <span style={{ color: "var(--accent, #8b5cf6)" }}>click to browse</span>
+            </p>
+            <p className="text-[11px]" style={{ color: "rgba(255,255,255,0.25)" }}>
+              MP3, WAV, FLAC, OGG — max 50MB
+            </p>
+          </>
+        )}
+      </div>
+
+      {uploadError && (
+        <p className="text-sm mb-4 px-1" style={{ color: "#ef4444" }}>{uploadError}</p>
+      )}
+      {uploadSuccess && (
+        <p className="text-sm mb-4 px-1" style={{ color: "#22c55e" }}>{uploadSuccess}</p>
+      )}
+
+      {/* Tracks list */}
+      <div>
+        <h3 className="text-sm font-semibold mb-4" style={{ color: "var(--text-dim, rgba(255,255,255,0.5))" }}>Your Releases</h3>
+        <div className="rounded-xl overflow-x-auto" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)" }}>
+          <table className="w-full text-sm min-w-[500px]">
+            <thead>
+              <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+                <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wider font-medium" style={{ color: "var(--text-dim, rgba(255,255,255,0.35))" }}>Track</th>
+                <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wider font-medium" style={{ color: "var(--text-dim, rgba(255,255,255,0.35))" }}>Streams</th>
+                <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wider font-medium" style={{ color: "var(--text-dim, rgba(255,255,255,0.35))" }}>Saves</th>
+                <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wider font-medium" style={{ color: "var(--text-dim, rgba(255,255,255,0.35))" }}>Revenue</th>
+              </tr>
+            </thead>
+            <tbody>
+              {TRACKS.map((t, i) => (
+                <tr key={i} style={{ borderBottom: i < TRACKS.length - 1 ? "1px solid rgba(255,255,255,0.04)" : "none" }}>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-md shrink-0" style={{ background: "rgba(139,92,246,0.15)" }} />
+                      <div>
+                        <p className="text-sm font-medium">{t.title}</p>
+                        <p className="text-[11px]" style={{ color: "var(--text-dim, rgba(255,255,255,0.3))" }}>{t.sub}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3" style={{ color: "rgba(255,255,255,0.5)" }}>{t.streams}</td>
+                  <td className="px-4 py-3" style={{ color: "rgba(255,255,255,0.5)" }}>{t.saves}</td>
+                  <td className="px-4 py-3" style={{ color: "rgba(255,255,255,0.5)" }}>{t.revenue}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const LISTEN_GRAPH = [
+  { day: "Mon", value: 12 }, { day: "Tue", value: 28 }, { day: "Wed", value: 18 },
+  { day: "Thu", value: 42 }, { day: "Fri", value: 35 }, { day: "Sat", value: 55 }, { day: "Sun", value: 40 },
+];
+
+const AUDIENCE_STATS = [
+  { label: "Total Listeners", value: "0", change: "+0%", sub: "All time" },
+  { label: "New Followers", value: "0", change: "+0", sub: "This week" },
+  { label: "Avg. Listen Time", value: "0:00", change: "+0s", sub: "Per session" },
+  { label: "Return Rate", value: "0%", change: "+0%", sub: "Repeat listeners" },
+];
+
+const DEMOGRAPHICS = [
+  { label: "18–24", pct: 0 },
+  { label: "25–34", pct: 0 },
+  { label: "35–44", pct: 0 },
+  { label: "45+", pct: 0 },
+];
+
+function AudienceView() {
+  const maxVal = Math.max(...LISTEN_GRAPH.map(d => d.value), 1);
+
+  return (
+    <div className="pt-4">
+      {/* Header */}
+      <div className="mb-16">
+        <h2 className="text-2xl font-bold mb-2">Audience</h2>
+        <p className="text-sm" style={{ color: "var(--text-dim, rgba(255,255,255,0.4))" }}>
+          Understand who&#39;s listening and how they engage.
+        </p>
+      </div>
+
+      {/* Follower growth — hero card */}
+      <div className="rounded-xl p-6 mb-14" style={cardStyle}>
+        <div className="flex items-center justify-between mb-4">
+          <p className="text-xs font-semibold" style={{ color: "var(--text-dim, rgba(255,255,255,0.5))" }}>Follower Growth</p>
+          <span className="text-[11px] font-medium" style={{ color: "var(--accent, #8b5cf6)" }}>+0 this week</span>
+        </div>
+        <div className="flex items-baseline gap-3 mb-4">
+          <span className="text-4xl font-bold">0</span>
+          <span className="text-sm" style={{ color: "rgba(255,255,255,0.3)" }}>total followers</span>
+        </div>
+        <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.06)" }}>
+          <div className="h-full rounded-full" style={{ width: "0%", background: "var(--accent, #8b5cf6)" }} />
+        </div>
+        <p className="text-[11px] mt-3" style={{ color: "rgba(255,255,255,0.2)" }}>
+          Share your profile to start growing your audience.
+        </p>
+      </div>
+
+      {/* Stat cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 mb-14">
+        {AUDIENCE_STATS.map((s) => (
+          <div key={s.label} className="rounded-xl p-5" style={cardStyle}>
+            <p className="text-[11px] font-medium mb-3" style={{ color: "var(--text-dim, rgba(255,255,255,0.4))" }}>{s.label}</p>
+            <p className="text-2xl font-bold mb-1.5">{s.value}</p>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-medium" style={{ color: "var(--accent, #8b5cf6)" }}>{s.change}</span>
+              <span className="text-[10px]" style={{ color: "rgba(255,255,255,0.25)" }}>{s.sub}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Listens graph */}
+      <div className="rounded-xl p-6 mb-14" style={cardStyle}>
+        <p className="text-xs font-semibold mb-6" style={{ color: "var(--text-dim, rgba(255,255,255,0.5))" }}>Listens This Week</p>
+        <div className="flex items-end gap-4" style={{ height: 160 }}>
+          {LISTEN_GRAPH.map((d) => (
+            <div key={d.day} className="flex-1 flex flex-col items-center gap-3">
+              <div
+                className="w-full rounded-t-md transition-all duration-300"
+                style={{
+                  height: `${(d.value / maxVal) * 100}%`,
+                  minHeight: 4,
+                  background: "var(--accent, #8b5cf6)",
+                  opacity: 0.6,
+                }}
+              />
+              <span className="text-[10px]" style={{ color: "rgba(255,255,255,0.3)" }}>{d.day}</span>
+            </div>
+          ))}
+        </div>
+        <p className="text-[11px] mt-5 text-center" style={{ color: "rgba(255,255,255,0.2)" }}>
+          Placeholder data — upload tracks to see real analytics
+        </p>
+      </div>
+
+      {/* Location + Demographics side by side */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-10 mb-14">
+        <div className="rounded-xl p-6" style={cardStyle}>
+          <p className="text-xs font-semibold mb-5" style={{ color: "var(--text-dim, rgba(255,255,255,0.5))" }}>Top Locations</p>
+          <div className="flex flex-col gap-4">
+            {TOP_CITIES.map((c, i) => (
+              <div key={i} className="flex items-center gap-3">
+                <span className="text-[12px] font-medium w-12" style={{ color: "rgba(255,255,255,0.5)" }}>{c.city}</span>
+                <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.06)" }}>
+                  <div className="h-full rounded-full" style={{ width: `${c.pct}%`, background: "var(--accent, #8b5cf6)" }} />
+                </div>
+                <span className="text-[11px] w-8 text-right" style={{ color: "rgba(255,255,255,0.3)" }}>{c.pct}%</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-xl p-6" style={cardStyle}>
+          <p className="text-xs font-semibold mb-5" style={{ color: "var(--text-dim, rgba(255,255,255,0.5))" }}>Age Demographics</p>
+          <div className="flex flex-col gap-4">
+            {DEMOGRAPHICS.map((d) => (
+              <div key={d.label} className="flex items-center gap-3">
+                <span className="text-[12px] font-medium w-12" style={{ color: "rgba(255,255,255,0.5)" }}>{d.label}</span>
+                <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.06)" }}>
+                  <div className="h-full rounded-full" style={{ width: `${d.pct}%`, background: "var(--accent, #8b5cf6)" }} />
+                </div>
+                <span className="text-[11px] w-8 text-right" style={{ color: "rgba(255,255,255,0.3)" }}>{d.pct}%</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function ForArtistsPage() {
+  const [user, setUser] = useState<any>(null);
+  const [activeSection, setActiveSection] = useState("Dashboard");
+  const router = useRouter();
+
+  useEffect(() => {
+    api.getMe().then(setUser).catch(() => router.push("/login"));
+  }, [router]);
+
+  const displayName = user?.display_name || user?.username?.split("@")[0] || "Artist";
+
+  return (
+    <div className="min-h-screen text-white relative" style={{ background: "var(--bg, #060910)" }}>
       <div className="relative z-30">
         <Nav />
       </div>
 
       <div className="relative z-10 flex" style={{ minHeight: "calc(100vh - 80px)" }}>
-        {/* ─── SIDEBAR ─── */}
-        <aside className="hidden md:flex w-72 2xl:w-80 shrink-0 sticky top-[80px] self-start overflow-y-auto p-6 2xl:p-7 flex-col gap-7" style={{ borderRight: "1px solid rgba(255,255,255,0.06)", maxHeight: "calc(100vh - 80px)" }}>
-          {/* Profile card */}
-          <div className="rounded-3xl p-6 flex flex-col items-center gap-4 border border-white/15 bg-white/10 backdrop-blur-xl shadow-[0_14px_36px_rgba(0,0,0,0.28)]">
-            <div className="w-20 h-20 rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center text-3xl font-bold shadow-[0_10px_28px_rgba(168,85,247,0.35)]">S</div>
-            <div className="text-center">
-              <p className="font-bold text-2xl">Samuel</p>
-              <p className="text-base text-white/55">Creator HQ</p>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5 w-full">
-              <button className="h-11 rounded-xl text-sm font-bold border border-white/15 bg-white/10 hover:bg-white/15 transition-all duration-200 hover:scale-[1.02]">Share Profile</button>
-              <button className="h-11 rounded-xl text-sm font-bold bg-gradient-to-r from-violet-500/85 to-fuchsia-500/85 hover:from-violet-500 hover:to-fuchsia-500 transition-all duration-200 hover:scale-[1.02] shadow-[0_8px_20px_rgba(168,85,247,0.3)]">Upload</button>
-            </div>
-          </div>
-
-          {/* Shortcuts nav */}
-          <nav className="flex flex-col gap-2.5">
-            {SIDEBAR_LINKS.map((link) => (
-              <button
-                key={link}
-                onClick={() => setActiveSidebar(link)}
-                className="text-left px-5 py-3.5 rounded-2xl text-base font-semibold transition-all duration-200 backdrop-blur-xl hover:scale-[1.02]"
-                style={{
-                  background: activeSidebar === link
-                    ? "linear-gradient(135deg, rgba(139,92,246,0.26), rgba(217,70,239,0.16))"
-                    : "rgba(255,255,255,0.06)",
-                  color: activeSidebar === link ? "#ddd6fe" : "rgba(255,255,255,0.78)",
-                  border: activeSidebar === link ? "1px solid rgba(168,85,247,0.45)" : "1px solid rgba(255,255,255,0.12)",
-                  boxShadow: activeSidebar === link
-                    ? "0 0 0 1px rgba(168,85,247,0.24), 0 14px 32px rgba(139,92,246,0.24)"
-                    : "0 8px 24px rgba(0,0,0,0.20)",
-                }}
-              >
-                {link}
-              </button>
-            ))}
-          </nav>
-        </aside>
+        <ArtistSidebar displayName={displayName} active={activeSection} onSelect={setActiveSection} />
 
         {/* ─── MAIN CONTENT ─── */}
-        <main className="flex-1 min-w-0 p-6 md:p-8 2xl:p-12">
-          {/* Hero */}
-          <section className="mb-10">
-            <p className="text-xs font-bold tracking-[0.2em] text-violet-400 mb-2">CREATOR HQ</p>
-            <h1 className="text-4xl md:text-5xl 2xl:text-6xl font-bold mb-3">Welcome, Samuel</h1>
-            <p className="text-white/50 mb-7 max-w-3xl text-base md:text-lg">Your creative command center. Track performance, manage releases, and grow your audience — all in one place.</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6 max-w-[620px]">
-              <button className="h-14 px-6 rounded-2xl text-base font-bold border border-white/15 bg-white/10 hover:bg-white/15 transition-all duration-200 backdrop-blur-xl shadow-[0_10px_30px_rgba(0,0,0,0.25)] text-center hover:scale-[1.03] hover:border-violet-300/40 hover:shadow-[0_0_0_1px_rgba(168,85,247,0.35),0_16px_36px_rgba(168,85,247,0.22)]">Export Data</button>
-              <button className="h-14 px-6 rounded-2xl text-base font-bold border border-violet-400/35 bg-gradient-to-r from-violet-500/30 to-fuchsia-500/30 hover:from-violet-500/40 hover:to-fuchsia-500/40 transition-all duration-200 backdrop-blur-xl shadow-[0_10px_30px_rgba(139,92,246,0.25)] text-center hover:scale-[1.03] hover:border-violet-200/60 hover:shadow-[0_0_0_1px_rgba(192,132,252,0.45),0_16px_36px_rgba(168,85,247,0.30)]">Upload Track</button>
-            </div>
-            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
-              {TAB_CHIPS.map((tab) => (
-                <button
-                  key={tab}
-                  onClick={() => setActiveTab(tab)}
-                  className="h-14 px-5 rounded-2xl text-[15px] font-semibold transition-all duration-200 text-center backdrop-blur-xl shadow-[0_10px_30px_rgba(0,0,0,0.22)] hover:scale-[1.03]"
-                  style={{
-                    background: activeTab === tab ? "linear-gradient(135deg, rgba(139,92,246,0.30), rgba(217,70,239,0.22))" : "rgba(255,255,255,0.08)",
-                    border: activeTab === tab ? "1px solid rgba(139,92,246,0.45)" : "1px solid rgba(255,255,255,0.14)",
-                    color: activeTab === tab ? "#ddd6fe" : "rgba(255,255,255,0.78)",
-                    boxShadow: activeTab === tab
-                      ? "0 0 0 1px rgba(168,85,247,0.28), 0 14px 34px rgba(139,92,246,0.20)"
-                      : "0 10px 30px rgba(0,0,0,0.22)",
-                  }}
-                  onMouseEnter={(e) => {
-                    const el = e.currentTarget;
-                    if (activeTab !== tab) {
-                      el.style.borderColor = "rgba(168,85,247,0.40)";
-                      el.style.boxShadow = "0 0 0 1px rgba(168,85,247,0.30), 0 16px 34px rgba(168,85,247,0.22)";
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    const el = e.currentTarget;
-                    if (activeTab !== tab) {
-                      el.style.borderColor = "rgba(255,255,255,0.14)";
-                      el.style.boxShadow = "0 10px 30px rgba(0,0,0,0.22)";
-                    }
-                  }}
-                >
-                  {tab}
-                </button>
-              ))}
-            </div>
-          </section>
+        <main className="flex-1 min-w-0 px-6 md:px-10 pt-12 pb-8" style={{ maxWidth: 1200, margin: "0 auto" }}>
 
-          <div className="flex flex-col min-h-[calc(100vh-260px)]">
-            {/* Stat cards */}
-            <section className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-5 2xl:gap-6 mb-10">
-              {STATS.map((s) => (
-                <div key={s.label} className="rounded-2xl p-6 2xl:p-7 border border-white/10 bg-white/5 min-h-[130px]">
-                  <p className="text-sm text-white/45 mb-1">{s.label}</p>
-                  <p className="text-3xl 2xl:text-4xl font-bold mb-1">{s.value}</p>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white/10 text-white/65">{s.delta}</span>
-                    <span className="text-xs text-white/30">{s.sub}</span>
-                  </div>
+          {activeSection === "My Tracks" && <MyTracksView user={user} />}
+          {activeSection === "Audience" && <AudienceView />}
+
+          {activeSection === "Dashboard" && <>
+          {/* Header */}
+          <div className="mb-14">
+            <h1 className="text-2xl font-bold mb-2">
+              Welcome, <span style={{ color: "var(--accent, #8b5cf6)" }}>{displayName}</span>
+            </h1>
+            <p className="text-sm" style={{ color: "var(--text-dim, rgba(255,255,255,0.4))" }}>
+              Track performance, manage releases, and grow your audience.
+            </p>
+          </div>
+
+          {/* Stat cards */}
+          <div className="flex flex-wrap gap-4 mb-10">
+            {STATS.map((s) => (
+              <div
+                key={s.label}
+                className="rounded-xl cursor-default"
+                style={{
+                  position: "relative",
+                  ...cardStyle,
+                  padding: "14px 18px",
+                  width: "fit-content",
+                  minWidth: 160,
+                  transition: "all 0.25s cubic-bezier(0.4,0,0.2,1)",
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = "rgba(255,255,255,0.05)";
+                  e.currentTarget.style.borderColor = "rgba(139,92,246,0.25)";
+                  e.currentTarget.style.transform = "translateY(-2px)";
+                  e.currentTarget.style.boxShadow = "0 4px 16px rgba(139,92,246,0.1)";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = "rgba(255,255,255,0.02)";
+                  e.currentTarget.style.borderColor = "rgba(255,255,255,0.06)";
+                  e.currentTarget.style.transform = "translateY(0)";
+                  e.currentTarget.style.boxShadow = "none";
+                }}
+              >
+                <div style={{ position: "absolute", top: 10, left: 10 }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--accent, #8b5cf6)", opacity: 0.5 }}>
+                    <path d={s.icon} />
+                  </svg>
                 </div>
-              ))}
-            </section>
+                <div className="text-center w-full" style={{ paddingTop: 14 }}>
+                  <p className="text-xl font-bold leading-none mb-1" style={{ letterSpacing: "-0.02em" }}>{s.value}</p>
+                  <span className="text-[11px] font-medium block" style={{ color: "var(--text-dim, rgba(255,255,255,0.4))" }}>{s.label}</span>
+                  <span className="text-[10px] block mt-0.5" style={{ color: "var(--text-dim, rgba(255,255,255,0.4))", opacity: 0.7 }}>{s.sub}</span>
+                </div>
+              </div>
+            ))}
+          </div>
 
-            {/* Two-column layout */}
-            <div className="grid grid-cols-12 gap-6 2xl:gap-8 flex-1">
-            {/* LEFT — primary content */}
-            <div className="col-span-12 xl:col-span-9 flex flex-col gap-6 2xl:gap-8 h-full">
+          {/* Two-column layout */}
+          <div className="grid grid-cols-12 gap-5">
+            {/* LEFT */}
+            <div className="col-span-12 xl:col-span-8 flex flex-col gap-5">
               {/* Tracks table */}
-              <div className="rounded-3xl border border-white/10 bg-white/5 overflow-x-auto mt-6">
-                <table className="w-full text-base min-w-[760px]">
+              <div className="rounded-xl overflow-x-auto" style={cardStyle}>
+                <table className="w-full text-sm min-w-[600px]">
                   <thead>
-                    <tr className="text-left text-white/30 text-xs uppercase tracking-wider">
-                      <th className="px-5 py-4">Track</th>
-                      <th className="px-5 py-4">Streams</th>
-                      <th className="px-5 py-4">Saves</th>
-                      <th className="px-5 py-4">Revenue</th>
-                      <th className="px-5 py-4">Last Played</th>
+                    <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+                      <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wider font-medium" style={{ color: "var(--text-dim, rgba(255,255,255,0.35))" }}>Track</th>
+                      <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wider font-medium" style={{ color: "var(--text-dim, rgba(255,255,255,0.35))" }}>Streams</th>
+                      <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wider font-medium" style={{ color: "var(--text-dim, rgba(255,255,255,0.35))" }}>Saves</th>
+                      <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wider font-medium" style={{ color: "var(--text-dim, rgba(255,255,255,0.35))" }}>Revenue</th>
+                      <th className="text-left px-4 py-3 text-[11px] uppercase tracking-wider font-medium" style={{ color: "var(--text-dim, rgba(255,255,255,0.35))" }}>Last Played</th>
                     </tr>
                   </thead>
                   <tbody>
                     {TRACKS.map((t, i) => (
-                      <tr key={i} className="border-t border-white/5 hover:bg-white/[0.03] transition">
-                        <td className="px-5 py-4 flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-violet-600/40 to-fuchsia-600/40 shrink-0" />
-                          <div>
-                            <p className="font-semibold">{t.title}</p>
-                            <p className="text-xs text-white/30">{t.sub}</p>
+                      <tr key={i} className="transition-colors duration-150" style={{ borderBottom: i < TRACKS.length - 1 ? "1px solid rgba(255,255,255,0.04)" : "none" }}
+                        onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.02)"; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
+                      >
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <div className="w-8 h-8 rounded-md shrink-0" style={{ background: "rgba(139,92,246,0.15)" }} />
+                            <div>
+                              <p className="text-sm font-medium">{t.title}</p>
+                              <p className="text-[11px]" style={{ color: "var(--text-dim, rgba(255,255,255,0.3))" }}>{t.sub}</p>
+                            </div>
                           </div>
                         </td>
-                        <td className="px-5 py-4 text-white/60">{t.streams}</td>
-                        <td className="px-5 py-4 text-white/60">{t.saves}</td>
-                        <td className="px-5 py-4 text-white/60">{t.revenue}</td>
-                        <td className="px-5 py-4 text-white/30">{t.lastPlayed}</td>
+                        <td className="px-4 py-3" style={{ color: "rgba(255,255,255,0.5)" }}>{t.streams}</td>
+                        <td className="px-4 py-3" style={{ color: "rgba(255,255,255,0.5)" }}>{t.saves}</td>
+                        <td className="px-4 py-3" style={{ color: "rgba(255,255,255,0.5)" }}>{t.revenue}</td>
+                        <td className="px-4 py-3" style={{ color: "rgba(255,255,255,0.3)" }}>{t.lastPlayed}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -205,118 +428,107 @@ export default function ForArtistsPage() {
               </div>
 
               {/* Tip bar */}
-              <div className="rounded-2xl px-5 py-3 border border-violet-500/20 bg-violet-500/5 text-sm text-white/50">
+              <div className="rounded-lg px-4 py-2.5 text-[12px]" style={{ background: "rgba(139,92,246,0.06)", border: "1px solid rgba(139,92,246,0.12)", color: "rgba(255,255,255,0.5)" }}>
                 No performance data yet. Upload your first track to start seeing insights.
               </div>
 
               {/* Action Center */}
-              <div className="rounded-3xl border border-white/10 bg-white/5 p-6 flex-1 min-h-[420px]">
-                <h3 className="font-bold text-lg mb-4 text-center">Action Center</h3>
-                <div className="grid grid-cols-2 gap-4 h-full">
-                  {/* Tools & Opportunities */}
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 h-full flex flex-col">
-                    <p className="font-semibold mb-3 text-white/80 text-center">Growth Tools</p>
-                    <div className="flex flex-col gap-3 flex-1">
-                      {["Boost with AI", "Playlist Pitch", "Polish Track Details"].map((tool) => (
-                        <button key={tool} className="text-center px-4 py-3.5 rounded-xl text-base border border-white/8 bg-white/[0.03] hover:bg-white/[0.06] transition-all duration-200 text-white/70 hover:text-white/90 hover:scale-[1.01]">
-                          {tool}
-                        </button>
-                      ))}
-                      <div className="flex-1" />
-                    </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="rounded-xl p-4" style={cardStyle}>
+                  <p className="text-xs font-semibold mb-3" style={{ color: "var(--text-dim, rgba(255,255,255,0.5))" }}>Growth Tools</p>
+                  <div className="flex flex-col gap-2">
+                    {GROWTH_TOOLS.map((tool) => (
+                      <button
+                        key={tool}
+                        className="text-left px-3 py-2.5 rounded-lg text-[13px] font-medium transition-all duration-200"
+                        style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)", color: "rgba(255,255,255,0.6)" }}
+                        onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.06)"; e.currentTarget.style.color = "rgba(255,255,255,0.85)"; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.03)"; e.currentTarget.style.color = "rgba(255,255,255,0.6)"; }}
+                      >
+                        {tool}
+                      </button>
+                    ))}
                   </div>
-                  {/* Collab Invites */}
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 h-full flex flex-col">
-                    <p className="font-semibold mb-3 text-white/80 text-center">Collab Invites</p>
-                    <div className="flex flex-col gap-3 flex-1">
-                      {COLLABS.map((c) => (
-                        <div key={c.name} className="flex items-center gap-3 px-4 py-3.5 rounded-xl border border-white/8 bg-white/[0.03]">
-                          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-fuchsia-500/40 to-violet-500/40 shrink-0" />
-                          <div className="min-w-0">
-                            <p className="text-base font-medium">{c.name}</p>
-                            <p className="text-sm text-white/35">{c.overlap}</p>
-                          </div>
+                </div>
+
+                <div className="rounded-xl p-4" style={cardStyle}>
+                  <p className="text-xs font-semibold mb-3" style={{ color: "var(--text-dim, rgba(255,255,255,0.5))" }}>Collab Invites</p>
+                  <div className="flex flex-col gap-2">
+                    {COLLABS.map((c, i) => (
+                      <div key={i} className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}>
+                        <div className="w-7 h-7 rounded-full shrink-0" style={{ background: "rgba(139,92,246,0.15)" }} />
+                        <div className="min-w-0">
+                          <p className="text-[13px] font-medium" style={{ color: "rgba(255,255,255,0.6)" }}>{c.name}</p>
+                          <p className="text-[11px]" style={{ color: "rgba(255,255,255,0.3)" }}>{c.overlap}</p>
                         </div>
-                      ))}
-                      <div className="flex-1" />
-                    </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>
             </div>
 
             {/* RIGHT — insights */}
-            <div className="col-span-12 xl:col-span-3 flex flex-col gap-6 2xl:gap-8 h-full">
-              {/* Track Performance */}
-              <div className="rounded-3xl border border-white/10 bg-white/5 p-6">
-                <p className="font-bold mb-4">Track Performance</p>
-                <div className="flex items-center gap-4 mb-2">
-                  <span className="text-3xl font-bold">0</span>
-                  <span className="text-sm text-white/30">/ 100</span>
+            <div className="col-span-12 xl:col-span-4 flex flex-col gap-5">
+              <div className="rounded-xl p-5" style={cardStyle}>
+                <p className="text-xs font-semibold mb-4" style={{ color: "var(--text-dim, rgba(255,255,255,0.5))" }}>Track Performance</p>
+                <div className="flex items-baseline gap-1.5 mb-3">
+                  <span className="text-2xl font-bold">0</span>
+                  <span className="text-xs" style={{ color: "rgba(255,255,255,0.3)" }}>/ 100</span>
                 </div>
-                <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
-                  <div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500" style={{ width: "0%" }} />
+                <div className="w-full h-1 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.06)" }}>
+                  <div className="h-full rounded-full" style={{ width: "0%", background: "var(--accent, #8b5cf6)" }} />
                 </div>
-                <p className="text-xs text-white/30 mt-2">No data yet — release music to unlock performance scoring</p>
+                <p className="text-[11px] mt-2" style={{ color: "rgba(255,255,255,0.3)" }}>Release music to unlock performance scoring</p>
               </div>
 
-              {/* Sound Identity */}
-              <div className="rounded-3xl border border-white/10 bg-white/5 p-6">
-                <p className="font-bold mb-4">Sound Identity</p>
-                {/* Donut placeholder */}
-                <div className="flex items-center gap-4 mb-5">
-                  <div className="relative w-20 h-20">
-                    <svg viewBox="0 0 36 36" className="w-20 h-20 -rotate-90">
-                      <circle cx="18" cy="18" r="14" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="4" />
-                      <circle cx="18" cy="18" r="14" fill="none" stroke="url(#donutGrad)" strokeWidth="4" strokeDasharray="0 88" strokeLinecap="round" />
-                      <defs>
-                        <linearGradient id="donutGrad" x1="0" y1="0" x2="1" y2="1">
-                          <stop offset="0%" stopColor="#8b5cf6" />
-                          <stop offset="100%" stopColor="#d946ef" />
-                        </linearGradient>
-                      </defs>
+              <div className="rounded-xl p-5" style={cardStyle}>
+                <p className="text-xs font-semibold mb-4" style={{ color: "var(--text-dim, rgba(255,255,255,0.5))" }}>Sound Identity</p>
+                <div className="flex items-center gap-3 mb-5">
+                  <div className="relative w-14 h-14">
+                    <svg viewBox="0 0 36 36" className="w-14 h-14 -rotate-90">
+                      <circle cx="18" cy="18" r="15" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="3" />
+                      <circle cx="18" cy="18" r="15" fill="none" stroke="var(--accent, #8b5cf6)" strokeWidth="3" strokeDasharray="0 94" strokeLinecap="round" opacity="0.6" />
                     </svg>
-                    <span className="absolute inset-0 flex items-center justify-center text-xs font-bold">0%</span>
+                    <span className="absolute inset-0 flex items-center justify-center text-[11px] font-bold" style={{ color: "rgba(255,255,255,0.5)" }}>0%</span>
                   </div>
                   <div>
-                    <p className="text-sm font-semibold">N/A</p>
-                    <p className="text-xs text-white/30">Primary genre</p>
+                    <p className="text-sm font-medium">N/A</p>
+                    <p className="text-[11px]" style={{ color: "rgba(255,255,255,0.3)" }}>Primary genre</p>
                   </div>
                 </div>
-                {/* Mood bars */}
                 <div className="flex flex-col gap-3">
                   {MOOD_BARS.map((m) => (
                     <div key={m.mood}>
-                      <div className="flex justify-between text-xs mb-1">
-                        <span className="text-white/50">{m.mood}</span>
-                        <span className="text-white/30">{m.pct}%</span>
+                      <div className="flex justify-between text-[11px] mb-1">
+                        <span style={{ color: "rgba(255,255,255,0.45)" }}>{m.mood}</span>
+                        <span style={{ color: "rgba(255,255,255,0.25)" }}>{m.pct}%</span>
                       </div>
-                      <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
-                        <div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500" style={{ width: `${m.pct}%` }} />
+                      <div className="w-full h-1 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.06)" }}>
+                        <div className="h-full rounded-full" style={{ width: `${m.pct}%`, background: "var(--accent, #8b5cf6)" }} />
                       </div>
                     </div>
                   ))}
                 </div>
               </div>
 
-              {/* Audience */}
-              <div className="rounded-3xl border border-white/10 bg-white/5 p-6">
-                <p className="font-bold mb-4">Audience</p>
+              <div className="rounded-xl p-5" style={cardStyle}>
+                <p className="text-xs font-semibold mb-4" style={{ color: "var(--text-dim, rgba(255,255,255,0.5))" }}>Audience</p>
                 <div className="flex flex-col gap-3">
-                  {TOP_CITIES.map((c) => (
-                    <div key={c.city} className="flex items-center gap-3">
-                      <span className="text-sm font-medium w-16">{c.city}</span>
-                      <div className="flex-1 h-2 rounded-full bg-white/10 overflow-hidden">
-                        <div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500" style={{ width: `${c.pct}%` }} />
+                  {TOP_CITIES.map((c, i) => (
+                    <div key={i} className="flex items-center gap-3">
+                      <span className="text-[12px] font-medium w-10" style={{ color: "rgba(255,255,255,0.5)" }}>{c.city}</span>
+                      <div className="flex-1 h-1 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.06)" }}>
+                        <div className="h-full rounded-full" style={{ width: `${c.pct}%`, background: "var(--accent, #8b5cf6)" }} />
                       </div>
-                      <span className="text-xs text-white/40 w-8 text-right">{c.pct}%</span>
+                      <span className="text-[11px] w-7 text-right" style={{ color: "rgba(255,255,255,0.3)" }}>{c.pct}%</span>
                     </div>
                   ))}
                 </div>
               </div>
             </div>
-            </div>
           </div>
+          </>}
         </main>
       </div>
     </div>

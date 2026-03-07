@@ -103,7 +103,10 @@ export default function NotificationBell() {
     fetchUnread();
   };
 
-  if (!api.getToken()) return null;
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+
+  if (!mounted || !api.getToken()) return null;
 
   return (
     <div className="relative" ref={panelRef}>
