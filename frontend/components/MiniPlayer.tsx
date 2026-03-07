@@ -618,6 +618,7 @@ export default function MiniPlayer() {
   const [autoStationEnabled, setAutoStationEnabled] = useState(_autoStationEnabled);
   const [renderTick, setRenderTick] = useState(0);
   const renderTickRef = useRef(0);
+  const wasPlayingBeforeScrubRef = useRef(false);
   const [liked, setLiked] = useState(false);
   const [vol, setVol] = useState(80);
   const [miniMenu, setMiniMenu] = useState(false);
@@ -1415,7 +1416,10 @@ export default function MiniPlayer() {
                 artwork={state.artwork}
                 playing={ps.playing}
                 progress={progress}
+                duration={ps.duration || 0}
                 onSeek={(pct) => seek(pct)}
+                onScrubStart={() => { wasPlayingBeforeScrubRef.current = ps.playing; if (ps.playing && _player) try { _player.pauseVideo(); } catch {} }}
+                onScrubEnd={() => { if (wasPlayingBeforeScrubRef.current && _player) try { _player.playVideo(); } catch {} }}
                 onClick={() => setNowPlayingFull(false)}
                 size="min(420px, 38vw)"
               />
