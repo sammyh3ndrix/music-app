@@ -774,6 +774,29 @@ class ApiClient {
     return this.request("/events/track", { method: "POST", body: JSON.stringify(event) }, { suppressErrors: true }).catch(() => {});
   }
 
+  // Listening History
+  async getHistory(params: { page?: number; limit?: number; artist?: string; genre?: string; date_from?: string; date_to?: string; completed_only?: boolean; search?: string } = {}) {
+    const qs = new URLSearchParams();
+    if (params.page) qs.set("page", String(params.page));
+    if (params.limit) qs.set("limit", String(params.limit));
+    if (params.artist) qs.set("artist", params.artist);
+    if (params.genre) qs.set("genre", params.genre);
+    if (params.date_from) qs.set("date_from", params.date_from);
+    if (params.date_to) qs.set("date_to", params.date_to);
+    if (params.completed_only !== undefined) qs.set("completed_only", String(params.completed_only));
+    if (params.search) qs.set("search", params.search);
+    return this.request(`/history?${qs}`, {}, { skipCache: true });
+  }
+  async getHistoryStats(period = "today") {
+    return this.request(`/history/stats?period=${period}`, {}, { skipCache: true });
+  }
+  async getHistoryPatterns() {
+    return this.request("/history/patterns", {}, { cacheTtlMs: 60_000 });
+  }
+  async recordHistoryEvent(event: { event_type: string; track_id?: string; track_title?: string; artist?: string; artwork?: string; duration_listened?: number; track_duration?: number; spotify_id?: string; video_id?: string; genre?: string }) {
+    return this.request("/history/events", { method: "POST", body: JSON.stringify(event) }, { suppressErrors: true }).catch(() => {});
+  }
+
   async personalizedRecommendations(limit = 20) {
     return this.request(`/recommendations/personalized?limit=${limit}`, {}, { cacheTtlMs: 60_000 });
   }
