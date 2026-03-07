@@ -544,6 +544,14 @@ function injectCSS() {
     @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
     .animate-slide-up { animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
     @keyframes artistCardIn { from { opacity: 0; transform: translateY(10px) scale(0.96);} to { opacity: 1; transform: translateY(0) scale(1);} }
+    @keyframes npAmbientShift { 0% { transform: translate(0,0) scale(1); } 33% { transform: translate(30px,-20px) scale(1.1); } 66% { transform: translate(-20px,30px) scale(0.95); } 100% { transform: translate(0,0) scale(1); } }
+    @keyframes npAmbientShift2 { 0% { transform: translate(0,0) scale(1.05); } 50% { transform: translate(-40px,20px) scale(0.9); } 100% { transform: translate(0,0) scale(1.05); } }
+    @keyframes npAmbientShift3 { 0% { transform: translate(10px,10px) scale(0.95); } 50% { transform: translate(25px,-25px) scale(1.1); } 100% { transform: translate(10px,10px) scale(0.95); } }
+    @keyframes npDustFloat { 0% { transform: translateY(0) translateX(0); opacity: 0; } 10% { opacity: var(--dust-opacity, 0.2); } 90% { opacity: var(--dust-opacity, 0.2); } 100% { transform: translateY(calc(-100vh - 20px)) translateX(var(--dust-drift, 20px)); opacity: 0; } }
+    @keyframes npHeartBurst { 0% { transform: scale(0); opacity: 1; } 30% { transform: scale(1.3); opacity: 1; } 60% { transform: scale(1); opacity: 1; } 100% { transform: scale(0); opacity: 0; } }
+    @keyframes npGlowPulse { 0%, 100% { transform: scale(1); opacity: 0.5; } 50% { transform: scale(1.08); opacity: 0.8; } }
+    @keyframes npCrossfadePulse { 0%, 100% { opacity: 0.7; } 50% { opacity: 1; } }
+    @keyframes npFadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
   `;
   document.head.appendChild(s);
 }
@@ -721,8 +729,11 @@ export default function MiniPlayer() {
         case "KeyR":
           if (!e.ctrlKey && !e.metaKey) { e.preventDefault(); setRepeat(cycleRepeat()); }
           break;
+        case "KeyL":
+          if (!e.ctrlKey && !e.metaKey) { e.preventDefault(); toggleLikeCurrent(); }
+          break;
         case "Escape":
-          setShowQueue(false); setMiniMenu(false); setStashOpen(false); setShowHistory(false); setShowArtistPicker(false);
+          setShowQueue(false); setMiniMenu(false); setStashOpen(false); setShowHistory(false); setShowArtistPicker(false); setShowShortcuts(false);
           break;
         case "ArrowUp":
           if (e.shiftKey) { e.preventDefault(); changeVolume(Math.min(vol + 10, 100)); }
@@ -730,6 +741,11 @@ export default function MiniPlayer() {
         case "ArrowDown":
           if (e.shiftKey) { e.preventDefault(); changeVolume(Math.max(vol - 10, 0)); }
           break;
+      }
+      // '?' key for shortcut overlay (Shift+/ or Shift+?)
+      if ((e.key === "?" || (e.shiftKey && e.code === "Slash")) && nowPlayingFull) {
+        e.preventDefault();
+        setShowShortcuts(prev => !prev);
       }
     };
     window.addEventListener("keydown", handleKey);
@@ -739,12 +755,91 @@ export default function MiniPlayer() {
   const [showArtistPicker, setShowArtistPicker] = useState(false);
   const [artistImages, setArtistImages] = useState<Record<string, string>>({});
 
+  // ── TASK 1: Extract dominant colors from album art ──
+  const [dominantColors, setDominantColors] = useState<string[]>([]);
+  const lastArtworkRef = useRef<string>("");
+  useEffect(() => {
+    const artUrl = state?.artwork;
+    if (!artUrl || artUrl === lastArtworkRef.current) return;
+    lastArtworkRef.current = artUrl;
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 64;
+        canvas.height = 64;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, 64, 64);
+        const data = ctx.getImageData(0, 0, 64, 64).data;
+        // Sample regions: top-left, center, bottom-right
+        const regions = [
+          { x: 8, y: 8 }, { x: 32, y: 32 }, { x: 52, y: 52 }
+        ];
+        const colors = regions.map(({ x, y }) => {
+          let r = 0, g = 0, b = 0, count = 0;
+          for (let dy = -4; dy <= 4; dy++) {
+            for (let dx = -4; dx <= 4; dx++) {
+              const px = Math.max(0, Math.min(63, x + dx));
+              const py = Math.max(0, Math.min(63, y + dy));
+              const idx = (py * 64 + px) * 4;
+              r += data[idx]; g += data[idx + 1]; b += data[idx + 2];
+              count++;
+            }
+          }
+          return `${Math.round(r / count)}, ${Math.round(g / count)}, ${Math.round(b / count)}`;
+        });
+        setDominantColors(colors);
+      } catch { setDominantColors([]); }
+    };
+    img.onerror = () => setDominantColors([]);
+    img.src = artUrl;
+  }, [state?.artwork]);
+
+  // ── TASK 6: Double-tap to like (state only, handler defined after toggleLikeCurrent) ──
+  const [showHeartBurst, setShowHeartBurst] = useState(false);
+  const lastTapRef = useRef(0);
+
+  // ── TASK 7: Swipe down to dismiss state ──
+  const [swipeDownY, setSwipeDownY] = useState(0);
+  const swipeDownStartRef = useRef<{ y: number; time: number } | null>(null);
+
+  // ── TASK 5: Swipe left/right to skip state ──
+  const [swipeX, setSwipeX] = useState(0);
+  const swipeStartRef = useRef<{ x: number; y: number; time: number; isVinyl: boolean } | null>(null);
+
+  // ── TASK 10: Share toast ──
+  const [shareToast, setShareToast] = useState(false);
+
+  // ── TASK 13: Keyboard shortcut overlay ──
+  const [showShortcuts, setShowShortcuts] = useState(false);
+
+  // ── TASK 3: Waveform animation tick ──
+  const [waveformTick, setWaveformTick] = useState(0);
+  const waveformRef = useRef<number>(0);
+  const waveformPlayingRef = useRef(false);
+
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const ps = useMemo(() => getPlayerState(), [renderTick]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const queue = useMemo(() => getQueue(), [renderTick, queueVersion]);
 
   // syncLiked defined below with useCallback
+
+  // ── TASK 3: Waveform animation (must be after ps) ──
+  waveformPlayingRef.current = ps.playing;
+  useEffect(() => {
+    if (!nowPlayingFull) return;
+    let running = true;
+    const animate = () => {
+      if (!running) return;
+      if (waveformPlayingRef.current) setWaveformTick(t => t + 1);
+      waveformRef.current = requestAnimationFrame(animate);
+    };
+    waveformRef.current = requestAnimationFrame(animate);
+    return () => { running = false; cancelAnimationFrame(waveformRef.current); };
+  }, [nowPlayingFull]);
 
   const toggleLikeCurrent = () => {
     if (!state) return;
@@ -763,6 +858,19 @@ export default function MiniPlayer() {
     _saveLikedTracks(next);
     setLiked(!exists);
   };
+
+  // ── TASK 6: Double-tap handler (must be after toggleLikeCurrent) ──
+  const handleVinylDoubleTap = useCallback(() => {
+    const now = Date.now();
+    if (now - lastTapRef.current < 350) {
+      toggleLikeCurrent();
+      setShowHeartBurst(true);
+      setTimeout(() => setShowHeartBurst(false), 850);
+      lastTapRef.current = 0;
+    } else {
+      lastTapRef.current = now;
+    }
+  }, [toggleLikeCurrent]);
 
   // Parse artists from comma/& separated string
   const parseArtists = (artistStr: string): string[] => {
@@ -1070,10 +1178,154 @@ export default function MiniPlayer() {
   if (nowPlayingFull) {
     const history = getHistory();
     const isFullVideo = mode === "video";
+    const nextInQueue = queue.length > 0 ? queue[0] : null;
+    const timeRemaining = ps.duration > 0 ? ps.duration - ps.currentTime : Infinity;
+    const showCrossfade = timeRemaining <= 15 && timeRemaining > 0 && nextInQueue !== null;
+
+    // Swipe handlers for the full-screen container
+    const handleFullPointerDown = (e: React.PointerEvent) => {
+      // Ignore if on vinyl record (check class)
+      const target = e.target as HTMLElement;
+      const isVinyl = !!target.closest(".vinyl-record-container");
+      swipeStartRef.current = { x: e.clientX, y: e.clientY, time: Date.now(), isVinyl };
+      swipeDownStartRef.current = { y: e.clientY, time: Date.now() };
+    };
+    const handleFullPointerMove = (e: React.PointerEvent) => {
+      if (!swipeStartRef.current) return;
+      if (swipeStartRef.current.isVinyl) return;
+      const dx = e.clientX - swipeStartRef.current.x;
+      const dy = e.clientY - (swipeDownStartRef.current?.y || swipeStartRef.current.y);
+      // Horizontal swipe
+      if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 10) {
+        setSwipeX(dx);
+        setSwipeDownY(0);
+      }
+      // Vertical swipe down
+      if (dy > 10 && Math.abs(dy) > Math.abs(dx)) {
+        setSwipeDownY(Math.max(0, dy));
+        setSwipeX(0);
+      }
+    };
+    const handleFullPointerUp = () => {
+      const start = swipeStartRef.current;
+      if (start && !start.isVinyl) {
+        const elapsed = Date.now() - start.time;
+        const velocity = swipeDownY / Math.max(elapsed, 1) * 1000;
+        // Swipe down to dismiss
+        if (swipeDownY > 100 || (swipeDownY > 40 && velocity > 600)) {
+          setNowPlayingFull(false);
+        }
+        // Horizontal swipe to skip
+        if (swipeX > 80) skipPrev();
+        if (swipeX < -80) skipNext();
+      }
+      setSwipeX(0);
+      setSwipeDownY(0);
+      swipeStartRef.current = null;
+      swipeDownStartRef.current = null;
+    };
+
     return (
       <>
         {artistPickerEl}
-        <div className="fixed inset-0 z-[10002] flex flex-col" style={{ background: "linear-gradient(180deg, rgba(12,8,24,1) 0%, rgba(6,4,14,1) 100%)" }}>
+        {/* TASK 13: Keyboard shortcut overlay */}
+        {showShortcuts && (
+          <div className="fixed inset-0 z-[10006] flex items-center justify-center" onClick={() => setShowShortcuts(false)}>
+            <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.75)", backdropFilter: "blur(8px)" }} />
+            <div className="relative z-10 rounded-2xl p-8 max-w-md w-full" style={{ background: "rgba(20,16,36,0.95)", border: "1px solid rgba(168,85,247,0.2)", boxShadow: "0 20px 60px rgba(0,0,0,0.5)" }} onClick={e => e.stopPropagation()}>
+              <h2 className="text-xl font-bold mb-6 text-center">Keyboard Shortcuts</h2>
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  ["Space", "Play / Pause"],
+                  ["\u2190 \u2192", "Seek \u00b110s"],
+                  ["N / P", "Next / Prev"],
+                  ["S", "Shuffle"],
+                  ["R", "Repeat"],
+                  ["M", "Mute"],
+                  ["L", "Like"],
+                  ["?", "This help"],
+                ].map(([key, desc]) => (
+                  <div key={key} className="flex items-center gap-3">
+                    <kbd className="px-2.5 py-1.5 rounded-lg text-sm font-mono font-bold shrink-0" style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)", color: "#c084fc", minWidth: 40, textAlign: "center" }}>{key}</kbd>
+                    <span className="text-sm" style={{ color: "rgba(255,255,255,0.6)" }}>{desc}</span>
+                  </div>
+                ))}
+              </div>
+              <p className="text-center mt-6 text-xs" style={{ color: "rgba(255,255,255,0.2)" }}>Press ? or Esc to close</p>
+            </div>
+          </div>
+        )}
+        <div
+          className="fixed inset-0 z-[10002] flex flex-col"
+          style={{
+            background: "linear-gradient(180deg, rgba(12,8,24,1) 0%, rgba(6,4,14,1) 100%)",
+            transform: swipeDownY > 0 ? `translateY(${swipeDownY}px)` : swipeX !== 0 ? `translateX(${swipeX * 0.3}px)` : undefined,
+            opacity: swipeDownY > 0 ? Math.max(0.3, 1 - swipeDownY / 400) : swipeX !== 0 ? Math.max(0.7, 1 - Math.abs(swipeX) / 500) : 1,
+            transition: (swipeDownY === 0 && swipeX === 0) ? "transform 0.3s ease, opacity 0.3s ease" : "none",
+          }}
+          onPointerDown={handleFullPointerDown}
+          onPointerMove={handleFullPointerMove}
+          onPointerUp={handleFullPointerUp}
+          onPointerCancel={handleFullPointerUp}
+        >
+          {/* TASK 12: Background video mode — blurred artwork backdrop */}
+          {isFullVideo && state.artwork && (
+            <div className="absolute inset-0 z-0 overflow-hidden">
+              <img src={state.artwork} alt="" className="w-full h-full object-cover" style={{ filter: "blur(60px) brightness(0.3)", transform: "scale(1.3)" }} />
+              <div className="absolute inset-0" style={{ background: "rgba(6,4,14,0.5)" }} />
+            </div>
+          )}
+
+          {/* TASK 1: Ambient color gradient blobs */}
+          {dominantColors.length >= 3 && !isFullVideo && (
+            <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
+              <div className="absolute rounded-full" style={{ width: "60vw", height: "60vw", top: "-10%", left: "-15%", background: `radial-gradient(circle, rgba(${dominantColors[0]}, 0.25) 0%, transparent 70%)`, animation: "npAmbientShift 12s ease-in-out infinite", filter: "blur(40px)" }} />
+              <div className="absolute rounded-full" style={{ width: "50vw", height: "50vw", bottom: "-5%", right: "-10%", background: `radial-gradient(circle, rgba(${dominantColors[1]}, 0.2) 0%, transparent 70%)`, animation: "npAmbientShift2 15s ease-in-out infinite", filter: "blur(50px)" }} />
+              <div className="absolute rounded-full" style={{ width: "40vw", height: "40vw", top: "30%", right: "20%", background: `radial-gradient(circle, rgba(${dominantColors[2]}, 0.15) 0%, transparent 70%)`, animation: "npAmbientShift3 18s ease-in-out infinite", filter: "blur(45px)" }} />
+            </div>
+          )}
+
+          {/* TASK 2: Dust particles + warm light source */}
+          <div className="absolute inset-0 z-[1] overflow-hidden pointer-events-none">
+            {/* Warm light glow from upper-left */}
+            <div className="absolute" style={{ top: "-5%", left: "-5%", width: "40%", height: "40%", background: "radial-gradient(circle, rgba(255,220,150,0.06) 0%, transparent 70%)", filter: "blur(30px)" }} />
+            {/* Dust particles */}
+            {Array.from({ length: 40 }, (_, i) => {
+              const size = 1 + (i % 3);
+              const left = (i * 2.5 + (i * 17) % 100) % 100;
+              const delay = (i * 0.7) % 15;
+              const dur = 15 + (i % 8) * 3;
+              const drift = -20 + (i * 7) % 40;
+              const opacity = 0.1 + (i % 4) * 0.08;
+              return (
+                <div key={`dust-${i}`} className="absolute rounded-full" style={{
+                  width: size, height: size,
+                  left: `${left}%`, bottom: `-${size + 5}px`,
+                  background: i % 3 === 0 ? "rgba(255,220,150,0.7)" : "rgba(255,255,255,0.6)",
+                  animation: `npDustFloat ${dur}s linear ${delay}s infinite`,
+                  ["--dust-opacity" as string]: opacity,
+                  ["--dust-drift" as string]: `${drift}px`,
+                }} />
+              );
+            })}
+          </div>
+
+          {/* TASK 3: Waveform visualizer (behind controls) */}
+          <div className="absolute bottom-0 left-0 right-0 z-[1] flex items-end justify-center gap-[2px] pointer-events-none" style={{ height: 80, padding: "0 10%", opacity: 0.3 }}>
+            {Array.from({ length: 40 }, (_, i) => {
+              const center = 20;
+              const dist = Math.abs(i - center) / center;
+              const t = waveformTick * 0.05;
+              const baseH = ps.playing ? (1 - dist * 0.7) * 50 + Math.sin(i * 0.8 + t) * 12 + Math.sin(i * 1.3 + t * 1.7) * 8 : 4;
+              return (
+                <div key={`bar-${i}`} className="flex-1 rounded-t-sm" style={{
+                  height: Math.max(3, baseH),
+                  background: `linear-gradient(to top, rgba(168,85,247,0.6), rgba(124,58,237,0.3))`,
+                  transition: ps.playing ? "height 0.15s ease" : "height 0.5s ease",
+                }} />
+              );
+            })}
+          </div>
           {/* Stash Panel overlay — renders above full screen */}
           {stashOpen && (
             <div className="fixed inset-0 z-[10003]">
@@ -1113,10 +1365,30 @@ export default function MiniPlayer() {
             </div>
           </div>
 
+          {/* TASK 8: Lyrics overlay (behind controls, over background) */}
+          {showLyrics && (
+            <div className="absolute inset-0 z-[2] flex items-center justify-center pointer-events-none">
+              <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.3)" }} />
+              <div className="relative text-center px-12 max-w-2xl" style={{ fontSize: "clamp(20px, 3vw, 36px)", fontWeight: 700, lineHeight: 1.6, color: "rgba(255,255,255,0.3)" }}>
+                <LyricsPanelComponent title={state.title} artist={state.artist} currentTime={ps.currentTime} duration={ps.duration} playing={ps.playing} onClose={() => setShowLyrics(false)} inline />
+              </div>
+            </div>
+          )}
+
           {/* Main content */}
-          <div className="np-full-content flex-1 flex items-center justify-center px-12 gap-16 overflow-hidden">
-            {/* Vinyl Record */}
-            <div className="shrink-0">
+          <div className="np-full-content flex-1 flex items-center justify-center px-12 gap-16 overflow-hidden relative z-[3]">
+            {/* TASK 4: Album art glow pulse + TASK 6: Double-tap + Vinyl Record */}
+            <div className="shrink-0 relative" onClick={handleVinylDoubleTap}>
+              {/* Glow pulse behind vinyl */}
+              <div className="absolute inset-0 rounded-full pointer-events-none" style={{
+                background: dominantColors.length > 0
+                  ? `radial-gradient(circle, rgba(${dominantColors[0]}, ${ps.playing ? 0.35 : 0.1}) 0%, transparent 70%)`
+                  : `radial-gradient(circle, rgba(168,85,247,${ps.playing ? 0.2 : 0.05}) 0%, transparent 70%)`,
+                transform: "scale(1.3)",
+                animation: ps.playing ? "npGlowPulse 3s ease-in-out infinite" : "none",
+                transition: "opacity 0.5s ease",
+                filter: "blur(20px)",
+              }} />
               <VinylRecord
                 artwork={state.artwork}
                 playing={ps.playing}
@@ -1125,6 +1397,14 @@ export default function MiniPlayer() {
                 onClick={() => setNowPlayingFull(false)}
                 size="min(420px, 38vw)"
               />
+              {/* TASK 6: Heart burst animation */}
+              {showHeartBurst && (
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
+                  <svg width="80" height="80" viewBox="0 0 24 24" fill="#a855f7" style={{ animation: "npHeartBurst 0.8s ease-out forwards" }}>
+                    <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                  </svg>
+                </div>
+              )}
             </div>
 
             {/* Right side */}
@@ -1252,12 +1532,29 @@ export default function MiniPlayer() {
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.4)" strokeWidth="2" strokeLinecap="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                       </button>
 
-                      {/* Share */}
-                      <button onClick={() => navigator.clipboard?.writeText(`${state.title} by ${state.artist}`)} className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/5 transition-all" title="Share">
+                      {/* TASK 10: Share button */}
+                      <button onClick={async () => {
+                        const shareText = `\uD83C\uDFB5 Listening to ${state.title} by ${state.artist}`;
+                        if (navigator.share) {
+                          try { await navigator.share({ title: state.title, text: shareText }); } catch {}
+                        } else {
+                          await navigator.clipboard?.writeText(shareText);
+                          setShareToast(true);
+                          setTimeout(() => setShareToast(false), 2000);
+                        }
+                      }} className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/5 transition-all" title="Share">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.4)" strokeWidth="2" strokeLinecap="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16,6 12,2 8,6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
                       </button>
                     </div>
                   </div>
+
+                  {/* TASK 11: Crossfade indicator */}
+                  {showCrossfade && nextInQueue && (
+                    <div className="mt-4 flex items-center gap-2 px-3 py-2 rounded-full w-fit" style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.15)", animation: "npCrossfadePulse 2s ease-in-out infinite, npFadeIn 0.5s ease" }}>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#a855f7" strokeWidth="2.5" strokeLinecap="round"><polygon points="13,19 22,12 13,5"/><polygon points="2,19 11,12 2,5"/></svg>
+                      <span className="text-xs font-semibold" style={{ color: "rgba(168,85,247,0.8)" }}>Up next: {nextInQueue.title}</span>
+                    </div>
+                  )}
 
                   {/* Keyboard hints */}
                   <div className="mt-8 flex flex-wrap gap-x-4 gap-y-1 text-[11px]" style={{ color: "rgba(255,255,255,0.12)" }}>
@@ -1267,12 +1564,39 @@ export default function MiniPlayer() {
                     <span>S: shuffle</span>
                     <span>R: repeat</span>
                     <span>M: mute</span>
-                    <span>Shift+↑↓: volume</span>
+                    <span>L: like</span>
+                    <span>?: shortcuts</span>
                   </div>
                 </>
               )}
             </div>
           </div>
+
+          {/* TASK 9: Up Next peek at bottom */}
+          {nextInQueue && (
+            <div
+              className="absolute bottom-0 left-0 right-0 z-[4] flex items-center justify-center pb-4 cursor-pointer group"
+              onClick={skipNext}
+              style={{ animation: "npFadeIn 0.5s ease" }}
+            >
+              <div className="flex items-center gap-3 px-5 py-3 rounded-2xl transition-all group-hover:translate-y-[-4px]" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.06)", backdropFilter: "blur(12px)" }}>
+                {nextInQueue.artwork ? <img src={nextInQueue.artwork} alt="" className="w-10 h-10 rounded-lg object-cover" /> : <div className="w-10 h-10 rounded-lg" style={{ background: "rgba(168,85,247,0.1)" }} />}
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold tracking-wider" style={{ color: "rgba(255,255,255,0.3)" }}>UP NEXT</p>
+                  <p className="text-sm font-semibold truncate max-w-[200px]">{nextInQueue.title}</p>
+                  <p className="text-xs truncate max-w-[200px]" style={{ color: "rgba(255,255,255,0.4)" }}>{nextInQueue.artist}</p>
+                </div>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth="2.5" strokeLinecap="round" className="ml-2"><polyline points="9,6 15,12 9,18"/></svg>
+              </div>
+            </div>
+          )}
+
+          {/* TASK 10: Share toast */}
+          {shareToast && (
+            <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[10005] px-5 py-2.5 rounded-xl text-sm font-bold" style={{ background: "rgba(34,197,94,0.2)", border: "1px solid rgba(34,197,94,0.3)", color: "#22c55e", animation: "npFadeIn 0.3s ease" }}>
+              Copied!
+            </div>
+          )}
         </div>
       </>
     );
