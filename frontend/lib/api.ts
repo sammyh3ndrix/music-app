@@ -354,6 +354,37 @@ class ApiClient {
     return this.request(`/concerts/events?${qs.toString()}`, {}, { cacheTtlMs: 60_000 });
   }
 
+  async eventIntelligence(params: {
+    city?: string;
+    stateCode?: string;
+    dateWindow?: "tonight" | "this_week" | "this_month" | "any";
+    maxDistanceKm?: number;
+    genre?: string;
+    maxPrice?: number;
+    venueSize?: "all" | "small" | "mid" | "large";
+    eventType?: "all" | "headline" | "festival" | "small_venue" | "club" | "arena";
+    onlyFollowed?: boolean;
+    discoveryMode?: "known" | "mix" | "discover";
+    q?: string;
+    size?: number;
+  } = {}) {
+    const qs = new URLSearchParams();
+    if (params.city) qs.set("city", params.city);
+    if (params.stateCode) qs.set("state_code", params.stateCode);
+    if (params.dateWindow) qs.set("date_window", params.dateWindow);
+    if (params.maxDistanceKm !== undefined) qs.set("max_distance_km", String(params.maxDistanceKm));
+    if (params.genre) qs.set("genre", params.genre);
+    if (params.maxPrice !== undefined) qs.set("max_price", String(params.maxPrice));
+    if (params.venueSize) qs.set("venue_size", params.venueSize);
+    if (params.eventType) qs.set("event_type", params.eventType);
+    if (params.onlyFollowed !== undefined) qs.set("only_followed", String(params.onlyFollowed));
+    if (params.discoveryMode) qs.set("discovery_mode", params.discoveryMode);
+    if (params.q) qs.set("q", params.q);
+    if (params.size !== undefined) qs.set("size", String(params.size));
+
+    return this.request(`/concerts/intelligence?${qs.toString()}`, {}, { cacheTtlMs: 30_000 });
+  }
+
   async breakoutScan() {
     return this.request("/signals/scan", { method: "POST" });
   }
