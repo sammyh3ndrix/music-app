@@ -1352,16 +1352,38 @@ export default function MiniPlayer() {
             </div>
           )}
           {/* Top bar */}
-          <div className="flex items-center justify-between px-8 py-5">
+          <div className="flex items-center justify-between px-8 pt-5 pb-2">
             <button onClick={() => setNowPlayingFull(false)} className="flex items-center gap-2 text-base font-bold hover:text-white transition-all" style={{ color: "rgba(255,255,255,0.5)" }}>
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><polyline points="6,9 12,15 18,9"/></svg>
               Now Playing
             </button>
-            <div className="flex items-center gap-3">
-              <button onClick={() => { setShowQueue(false); setShowHistory(false); setShowLyrics(false); }} className="px-4 py-2 rounded-full text-sm font-bold" style={{ background: !showQueue && !showHistory && !showLyrics ? "rgba(168,85,247,0.2)" : "rgba(255,255,255,0.06)", color: !showQueue && !showHistory && !showLyrics ? "#c084fc" : "rgba(255,255,255,0.5)" }}>Player</button>
-              <button onClick={() => { setShowLyrics(!showLyrics); setShowQueue(false); setShowHistory(false); }} className="px-4 py-2 rounded-full text-sm font-bold" style={{ background: showLyrics ? "rgba(168,85,247,0.2)" : "rgba(255,255,255,0.06)", color: showLyrics ? "#c084fc" : "rgba(255,255,255,0.5)" }}>Lyrics</button>
-              <button onClick={() => { setShowQueue(!showQueue); setShowHistory(false); setShowLyrics(false); }} className="px-4 py-2 rounded-full text-sm font-bold" style={{ background: showQueue ? "rgba(168,85,247,0.2)" : "rgba(255,255,255,0.06)", color: showQueue ? "#c084fc" : "rgba(255,255,255,0.5)" }}>Queue {queue.length > 0 ? `(${queue.length})` : ""}</button>
-              <button onClick={() => { setShowHistory(!showHistory); setShowQueue(false); setShowLyrics(false); }} className="px-4 py-2 rounded-full text-sm font-bold" style={{ background: showHistory ? "rgba(168,85,247,0.2)" : "rgba(255,255,255,0.06)", color: showHistory ? "#c084fc" : "rgba(255,255,255,0.5)" }}>History</button>
+          </div>
+          {/* Navigation tabs — centered, prominent */}
+          <div className="flex items-center justify-center gap-2 px-8 pb-4">
+            <div className="flex items-center gap-1 p-1.5 rounded-2xl" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.06)" }}>
+              {([
+                { id: "player", label: "Player", icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><polygon points="10,8 16,12 10,16" fill="currentColor" stroke="none"/></svg>, active: !showQueue && !showHistory && !showLyrics, onClick: () => { setShowQueue(false); setShowHistory(false); setShowLyrics(false); } },
+                { id: "lyrics", label: "Lyrics", icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>, active: showLyrics, onClick: () => { setShowLyrics(!showLyrics); setShowQueue(false); setShowHistory(false); } },
+                { id: "queue", label: `Queue${queue.length > 0 ? ` (${queue.length})` : ""}`, icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>, active: showQueue, onClick: () => { setShowQueue(!showQueue); setShowHistory(false); setShowLyrics(false); } },
+                { id: "history", label: "History", icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>, active: showHistory, onClick: () => { setShowHistory(!showHistory); setShowQueue(false); setShowLyrics(false); } },
+              ] as const).map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={tab.onClick}
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-[15px] font-bold transition-all hover:scale-[1.02] active:scale-95"
+                  style={{
+                    background: tab.active
+                      ? "linear-gradient(135deg, rgba(168,85,247,0.3), rgba(139,92,246,0.2))"
+                      : "transparent",
+                    color: tab.active ? "#c084fc" : "rgba(255,255,255,0.4)",
+                    border: tab.active ? "1px solid rgba(168,85,247,0.3)" : "1px solid transparent",
+                    boxShadow: tab.active ? "0 0 20px rgba(168,85,247,0.15)" : "none",
+                  }}
+                >
+                  <span style={{ opacity: tab.active ? 1 : 0.5 }}>{tab.icon}</span>
+                  {tab.label}
+                </button>
+              ))}
             </div>
           </div>
 
