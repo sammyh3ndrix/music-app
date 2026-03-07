@@ -57,7 +57,10 @@ export default function DiscoverFeed(props: DiscoverFeedProps) {
   const artistRailRef = useRef<HTMLDivElement>(null);
   const tryNewRailRef = useRef<HTMLDivElement>(null);
   const historyRailRef = useRef<HTMLDivElement>(null);
+  const youtubeRailRef = useRef<HTMLDivElement>(null);
   const [recentHistory, setRecentHistory] = useState<any[]>([]);
+  const [youtubeCanScrollLeft, setYoutubeCanScrollLeft] = useState(false);
+  const [youtubeCanScrollRight, setYoutubeCanScrollRight] = useState(false);
 
   // Poll history from MiniPlayer module
   useEffect(() => {
@@ -66,6 +69,60 @@ export default function DiscoverFeed(props: DiscoverFeedProps) {
     const iv = setInterval(update, 5000);
     return () => clearInterval(iv);
   }, []);
+
+  useEffect(() => {
+    const rail = youtubeRailRef.current;
+    if (!rail || youtubePreviews.length === 0) {
+      setYoutubeCanScrollLeft(false);
+      setYoutubeCanScrollRight(false);
+      return;
+    }
+
+    const updateScrollState = () => {
+      const maxLeft = rail.scrollWidth - rail.clientWidth;
+      setYoutubeCanScrollLeft(rail.scrollLeft > 4);
+      setYoutubeCanScrollRight(rail.scrollLeft < maxLeft - 4);
+    };
+
+    updateScrollState();
+    rail.addEventListener("scroll", updateScrollState, { passive: true });
+    window.addEventListener("resize", updateScrollState);
+
+    return () => {
+      rail.removeEventListener("scroll", updateScrollState);
+      window.removeEventListener("resize", updateScrollState);
+    };
+  }, [youtubePreviews]);
+
+  const normalizePlatformId = (raw: any): "spotify" | "apple_music" | "youtube" | null => {
+    const v = String(raw || "").trim().toLowerCase();
+    if (!v) return null;
+    if (["spotify", "sp", "spotify_music"].includes(v)) return "spotify";
+    if (["apple", "applemusic", "apple_music", "itunes"].includes(v)) return "apple_music";
+    if (["youtube", "yt", "youtube_music", "youtubemusic"].includes(v)) return "youtube";
+    return null;
+  };
+
+  const getTrackPlatforms = (track: any): Array<"spotify" | "apple_music" | "youtube"> => {
+    const direct = Array.isArray(track?.platforms) ? track.platforms : [];
+    const normalized = direct.map(normalizePlatformId).filter(Boolean) as Array<"spotify" | "apple_music" | "youtube">;
+
+    if (normalized.length > 0) return Array.from(new Set(normalized));
+
+    const inferred: Array<"spotify" | "apple_music" | "youtube"> = [];
+    const platformFromSingle = normalizePlatformId(track?.platform);
+    if (platformFromSingle) inferred.push(platformFromSingle);
+
+    const urls = track?.urls && typeof track.urls === "object" ? track.urls : {};
+    Object.keys(urls).forEach((k) => {
+      const p = normalizePlatformId(k);
+      if (p) inferred.push(p);
+    });
+
+    if (track?.spotify_id || track?.preview_url) inferred.push("spotify");
+
+    return Array.from(new Set(inferred));
+  };
 
   return (
     <div className="flex-1 h-full flex flex-col items-center justify-start px-12 py-10 text-center animate-fade-up">
@@ -591,7 +648,7 @@ export default function DiscoverFeed(props: DiscoverFeedProps) {
         ];
         const filtered = trendingPlatformFilter === "all"
           ? crossTrending.tracks
-          : crossTrending.tracks.filter((t: any) => (t.platforms || []).includes(trendingPlatformFilter));
+          : crossTrending.tracks.filter((t: any) => getTrackPlatforms(t).includes(trendingPlatformFilter as any));
         return (
         <div className="w-full mt-10 pt-7" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
           <div className="flex items-center justify-between mb-4 px-2">
@@ -615,6 +672,7 @@ export default function DiscoverFeed(props: DiscoverFeedProps) {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {filtered.slice(0, 10).map((t: any, i: number) => {
+              const platformsForTrack = getTrackPlatforms(t);
               const trackPayload = { id: t.spotify_id, spotify_id: t.spotify_id, title: t.title, name: t.title, artist: t.artist, artwork: t.artwork, preview_url: t.preview_url, album: { name: t.album_name, id: t.album_id } };
               const liked = isLikedTrack(trackPayload);
               return (
@@ -636,14 +694,14 @@ export default function DiscoverFeed(props: DiscoverFeedProps) {
                 </div>
                 {/* Platform badges */}
                 <div className="flex items-center gap-1 shrink-0">
-                  {(t.platforms || []).includes("spotify") && <span className="w-4 h-4 rounded-full flex items-center justify-center" style={{ background: "rgba(30,215,96,0.15)" }}><svg width="10" height="10" viewBox="0 0 24 24" fill="#1ed760"><circle cx="12" cy="12" r="10"/></svg></span>}
-                  {(t.platforms || []).includes("apple_music") && <span className="w-4 h-4 rounded-full flex items-center justify-center" style={{ background: "rgba(252,60,68,0.15)" }}><svg width="10" height="10" viewBox="0 0 24 24" fill="#fc3c44"><circle cx="12" cy="12" r="10"/></svg></span>}
-                  {(t.platforms || []).includes("youtube") && <span className="w-4 h-4 rounded-full flex items-center justify-center" style={{ background: "rgba(255,0,0,0.15)" }}><svg width="10" height="10" viewBox="0 0 24 24" fill="#ff0000"><circle cx="12" cy="12" r="10"/></svg></span>}
+                  {platformsForTrack.includes("spotify") && <span className="w-4 h-4 rounded-full flex items-center justify-center" style={{ background: "rgba(30,215,96,0.15)" }}><svg width="10" height="10" viewBox="0 0 24 24" fill="#1ed760"><circle cx="12" cy="12" r="10"/></svg></span>}
+                  {platformsForTrack.includes("apple_music") && <span className="w-4 h-4 rounded-full flex items-center justify-center" style={{ background: "rgba(252,60,68,0.15)" }}><svg width="10" height="10" viewBox="0 0 24 24" fill="#fc3c44"><circle cx="12" cy="12" r="10"/></svg></span>}
+                  {platformsForTrack.includes("youtube") && <span className="w-4 h-4 rounded-full flex items-center justify-center" style={{ background: "rgba(255,0,0,0.15)" }}><svg width="10" height="10" viewBox="0 0 24 24" fill="#ff0000"><circle cx="12" cy="12" r="10"/></svg></span>}
                 </div>
                 {/* Heat score */}
                 <div className="text-right shrink-0 w-10">
-                  <span className="text-xs font-bold" style={{ color: t.platform_count >= 3 ? "#22c55e" : t.platform_count >= 2 ? "#f59e0b" : "rgba(255,255,255,0.5)" }}>{t.heat_score}</span>
-                  <p className="text-[8px]" style={{ color: "rgba(255,255,255,0.25)" }}>{t.platform_count}x</p>
+                  <span className="text-xs font-bold" style={{ color: platformsForTrack.length >= 3 ? "#22c55e" : platformsForTrack.length >= 2 ? "#f59e0b" : "rgba(255,255,255,0.5)" }}>{t.heat_score}</span>
+                  <p className="text-[8px]" style={{ color: "rgba(255,255,255,0.25)" }}>{platformsForTrack.length || Number(t.platform_count || 0)}x</p>
                 </div>
                 {/* Heart */}
                 <button onClick={(e) => { e.stopPropagation(); onToggleLikeTrack(trackPayload); }}
@@ -672,12 +730,46 @@ export default function DiscoverFeed(props: DiscoverFeedProps) {
       {/* Trending Music Videos */}
       {youtubePreviews.length > 0 && (
         <div className="w-full mt-10 pt-7" style={{ borderTop: "1px solid rgba(255,255,255,0.10)" }}>
-          <div className="flex items-center justify-between mb-4 px-2">
-            <h3 className="text-xl font-bold" style={{ color: "rgba(255,255,255,0.82)" }}>Trending Music Videos</h3>
-            <div className="text-sm" style={{ color: "rgba(255,255,255,0.5)" }}>Explore what's hot on YouTube right now</div>
+          <div className="flex items-center justify-between mb-4 px-2 gap-3">
+            <div>
+              <h3 className="text-xl font-bold" style={{ color: "rgba(255,255,255,0.82)" }}>Trending Music Videos</h3>
+              <div className="text-sm" style={{ color: "rgba(255,255,255,0.5)" }}>Explore what's hot on YouTube right now</div>
+            </div>
+            <div className="flex gap-2 shrink-0">
+              <button
+                onClick={() => youtubeRailRef.current?.scrollBy({ left: -300, behavior: "smooth" })}
+                disabled={!youtubeCanScrollLeft}
+                aria-label="Scroll trending videos left"
+                className="w-8 h-8 rounded-full text-sm flex items-center justify-center transition-all"
+                style={{
+                  background: youtubeCanScrollLeft ? "rgba(168,85,247,0.18)" : "rgba(255,255,255,0.04)",
+                  border: youtubeCanScrollLeft ? "1px solid rgba(168,85,247,0.55)" : "1px solid rgba(255,255,255,0.12)",
+                  color: youtubeCanScrollLeft ? "#c084fc" : "rgba(255,255,255,0.35)",
+                  cursor: youtubeCanScrollLeft ? "pointer" : "not-allowed",
+                  opacity: youtubeCanScrollLeft ? 1 : 0.65,
+                }}
+              >
+                {"\u2039"}
+              </button>
+              <button
+                onClick={() => youtubeRailRef.current?.scrollBy({ left: 300, behavior: "smooth" })}
+                disabled={!youtubeCanScrollRight}
+                aria-label="Scroll trending videos right"
+                className="w-8 h-8 rounded-full text-sm flex items-center justify-center transition-all"
+                style={{
+                  background: youtubeCanScrollRight ? "rgba(168,85,247,0.18)" : "rgba(255,255,255,0.04)",
+                  border: youtubeCanScrollRight ? "1px solid rgba(168,85,247,0.55)" : "1px solid rgba(255,255,255,0.12)",
+                  color: youtubeCanScrollRight ? "#c084fc" : "rgba(255,255,255,0.35)",
+                  cursor: youtubeCanScrollRight ? "pointer" : "not-allowed",
+                  opacity: youtubeCanScrollRight ? 1 : 0.65,
+                }}
+              >
+                {"\u203A"}
+              </button>
+            </div>
           </div>
 
-          <div className="flex gap-3 overflow-x-auto pb-2 pretty-horizontal-scroll" style={{ scrollbarWidth: "thin" }}>
+          <div ref={youtubeRailRef} className="flex gap-3 overflow-x-auto pb-2 pretty-horizontal-scroll" style={{ scrollbarWidth: "thin", scrollBehavior: "smooth" }}>
             {youtubePreviews.map((v:any, i:number) => (
               <div key={`yt-${v.video_id}-${i}`}
                 className="shrink-0 w-[260px] rounded-xl p-3"
