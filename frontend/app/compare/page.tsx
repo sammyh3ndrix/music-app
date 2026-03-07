@@ -856,8 +856,8 @@ function ComparePageInner() {
 
                       {/* Genre overlap */}
                       {allProfiles.length >= 2 && allProfiles.every(p => p.genres?.length > 0) && (() => {
-                        const genreSets = allProfiles.map(p => new Set((p.genres || []).map((g: string) => g.toLowerCase())));
-                        const shared = [...genreSets[0]].filter(g => genreSets.slice(1).every(s => s.has(g)));
+                        const genreSets = allProfiles.map(p => new Set<string>((p.genres || []).map((g: string) => g.toLowerCase())));
+                        const shared = Array.from(genreSets[0]).filter(g => genreSets.slice(1).every(s => s.has(g)));
                         if (shared.length === 0) return null;
                         return (
                           <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.48s" }}>
@@ -885,7 +885,7 @@ function ComparePageInner() {
                                   <div className="space-y-1.5">
                                     {tracks.slice(0, 5).map((t: any, j: number) => (
                                       <div key={j} className="flex items-center gap-2 py-1.5 px-2 rounded-lg transition hover:bg-white/[0.04] cursor-pointer group"
-                                        onClick={() => t.preview_url && playTrackGlobal?.({ id: t.spotify_id, title: t.title, artist: t.artist, artwork: t.artwork, preview_url: t.preview_url })}>
+                                        onClick={() => t.preview_url && playTrackGlobal?.(t.title, t.artist, t.artwork)}>
                                         <span className="text-[10px] font-bold w-4 text-center" style={{ color: "rgba(255,255,255,0.3)" }}>{j + 1}</span>
                                         {t.artwork && <img src={t.artwork} alt="" className="w-8 h-8 rounded object-cover" loading="lazy" />}
                                         <div className="flex-1 min-w-0">

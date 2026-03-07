@@ -204,7 +204,7 @@ export default function PlaylistGeneratorPage() {
                   key={`${t.spotify_id}-${i}`}
                   className="flex items-center gap-3 px-4 py-3 rounded-xl transition hover:bg-white/[0.04] cursor-pointer group"
                   style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.04)" }}
-                  onClick={() => t.preview_url && playTrackGlobal?.({ id: t.spotify_id, title: t.title, artist: t.artist, artwork: t.artwork, preview_url: t.preview_url })}
+                  onClick={() => t.preview_url && playTrackGlobal?.(t.title, t.artist, t.artwork)}
                 >
                   <span className="text-xs font-bold w-6 text-center" style={{ color: "rgba(255,255,255,0.3)" }}>{i + 1}</span>
                   {t.artwork && <img src={t.artwork} alt="" className="w-10 h-10 rounded-lg object-cover" loading="lazy" />}
