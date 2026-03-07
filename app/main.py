@@ -104,6 +104,10 @@ app.include_router(ask_editorial.router)
 from app.routes import embeddings as embeddings_router
 app.include_router(embeddings_router.router)
 
+# User behavior events + personalized recs
+from app.routes import events as events_router
+app.include_router(events_router.router)
+
 # Leaderboard
 app.include_router(leaderboard.router)
 

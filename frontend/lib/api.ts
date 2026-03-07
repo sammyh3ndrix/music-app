@@ -726,6 +726,15 @@ class ApiClient {
     return this.request(`/features/taste-match`, {}, { cacheTtlMs: 120_000 });
   }
 
+  // Behavior Tracking
+  async trackEvent(event: { event_type: string; track_id?: string; artist_id?: string; query?: string; metadata?: any }) {
+    return this.request("/events/track", { method: "POST", body: JSON.stringify(event) }, { suppressErrors: true }).catch(() => {});
+  }
+
+  async personalizedRecommendations(limit = 20) {
+    return this.request(`/recommendations/personalized?limit=${limit}`, {}, { cacheTtlMs: 60_000 });
+  }
+
   // Onboarding
   async getGoals() {
     return this.request("/onboarding/goals", {}, { cacheTtlMs: 120_000 });
