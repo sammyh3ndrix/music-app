@@ -9,6 +9,16 @@ export default function WebGLBackground() {
   useEffect(() => {
     if (!containerRef.current) return;
 
+    // Disable WebGL on mobile — use CSS gradient fallback
+    const isMobile = window.innerWidth < 768 || navigator.maxTouchPoints > 1;
+    if (isMobile) {
+      containerRef.current.style.background = "linear-gradient(135deg, #0a0a1a 0%, #1a0a2e 50%, #0a0a1a 100%)";
+      containerRef.current.style.position = "fixed";
+      containerRef.current.style.inset = "0";
+      containerRef.current.style.zIndex = "-1";
+      return;
+    }
+
     const container = containerRef.current;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);

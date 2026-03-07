@@ -1,12 +1,26 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import ToastHost from "@/components/ToastHost";
 import MiniPlayerMount from "@/components/MiniPlayerMount";
 import InterfaceBootstrap from "@/components/InterfaceBootstrap";
+import ServiceWorkerRegistrar from "@/components/ServiceWorkerRegistrar";
 
 export const metadata: Metadata = {
   title: "Music Platform",
   description: "Discover, analyze, and explore music like never before.",
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "MusicApp",
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  themeColor: "#7c3aed",
 };
 
 export default function RootLayout({
@@ -27,6 +41,7 @@ export default function RootLayout({
       </head>
       <body className="antialiased">
         <InterfaceBootstrap />
+        <ServiceWorkerRegistrar />
         {children}
         <ToastHost />
         <MiniPlayerMount />
