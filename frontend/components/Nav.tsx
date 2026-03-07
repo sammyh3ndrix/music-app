@@ -126,7 +126,7 @@ export default function Nav() {
       background: "rgba(5,5,5,0.6)",
       backdropFilter: "blur(20px)",
     }}>
-      <div className="flex items-center gap-6 px-8">
+      <div className="flex items-center gap-6" style={{ padding: "0 40px" }}>
       <Link href="/" className="text-sm font-bold tracking-wide transition hover:text-white shrink-0" style={{ color: "var(--text-mid)" }}>
         <span style={{ color: "var(--accent)" }}>●</span>&nbsp;&nbsp;MUSIC PLATFORM
       </Link>
@@ -188,7 +188,7 @@ export default function Nav() {
         })}
       </div>
 
-      <div className="flex items-center gap-3 shrink-0 mr-16">
+      <div className="flex items-center gap-3 shrink-0">
         <NotificationBell />
         <div className="relative" ref={menuRef}>
           <button
