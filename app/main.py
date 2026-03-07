@@ -100,6 +100,10 @@ app.include_router(ask_analytics.router)
 app.include_router(ask_social.router)
 app.include_router(ask_editorial.router)
 
+# Embeddings (semantic search)
+from app.routes import embeddings as embeddings_router
+app.include_router(embeddings_router.router)
+
 # Leaderboard
 app.include_router(leaderboard.router)
 
