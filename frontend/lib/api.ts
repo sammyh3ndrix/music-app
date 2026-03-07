@@ -481,6 +481,17 @@ class ApiClient {
     return this.request(`/profiles/user/${username}/streams`, {}, { cacheTtlMs: 20_000 });
   }
 
+  // Social Graph
+  async socialFeed(limit = 30) {
+    return this.request(`/social/feed?limit=${limit}`, {}, { skipCache: true });
+  }
+  async friendRecommendations(limit = 10) {
+    return this.request(`/social/recommendations?limit=${limit}`, {}, { cacheTtlMs: 60_000 });
+  }
+  async mutualTaste(userId: number) {
+    return this.request(`/social/mutual/${userId}`, {}, { cacheTtlMs: 30_000 });
+  }
+
   // Dynamic Playlists
   async generatePlaylist(params: { mood?: string; genre?: string; era?: string; seed_artists?: string[]; seed_tracks?: string[]; track_count?: number; description?: string }) {
     return this.request("/playlists/dynamic/generate", {
