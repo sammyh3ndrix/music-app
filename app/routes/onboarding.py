@@ -4,6 +4,7 @@ from app.database import get_db
 from app.models import User
 from app.auth import get_current_user
 from app.schemas import OnboardingGoals, OnboardingGenres, UserResponse
+from pydantic import BaseModel
 
 router = APIRouter(prefix="/onboarding", tags=["onboarding"])
 
@@ -157,11 +158,20 @@ def set_genres(genres: OnboardingGenres, user: User = Depends(get_current_user),
     return user
 
 
-@router.post("/complete", response_model=UserResponse)
-def complete_onboarding(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    if not user.onboarding_goals:
-        raise HTTPException(status_code=400, detail="Set your goals first")
+class OnboardingComplete(BaseModel):
+    seed_tracks: list[str] = []
+    seed_genres: list[str] = []
+
+
+@router.post("/complete")
+def complete_onboarding(
+    body: OnboardingComplete = OnboardingComplete(),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     user.onboarding_complete = True
+    if body.seed_genres:
+        user.onboarding_genres = {"selected": body.seed_genres}
     db.commit()
     db.refresh(user)
-    return user
+    return {"status": "complete", "user_id": user.id, "seed_tracks": body.seed_tracks, "seed_genres": body.seed_genres}
