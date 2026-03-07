@@ -8,6 +8,7 @@ class RegisterRequest(BaseModel):
     email: str
     username: str
     password: str
+    display_name: Optional[str] = None
 
 
 class LoginRequest(BaseModel):
@@ -37,6 +38,7 @@ class UserResponse(BaseModel):
     id: int
     email: str
     username: str
+    display_name: Optional[str] = None
     avatar_url: Optional[str] = None
     onboarding_complete: bool = False
     spotify_linked: bool = False

@@ -227,10 +227,10 @@ class ApiClient {
   }
 
   // Auth
-  async register(email: string, username: string, password: string) {
+  async register(email: string, username: string, password: string, displayName?: string) {
     const data = await this.request("/auth/register", {
       method: "POST",
-      body: JSON.stringify({ email, username, password }),
+      body: JSON.stringify({ email, username, password, display_name: displayName || null }),
     });
     this.setToken(data.access_token);
     if (data.refresh_token) this.setRefreshToken(data.refresh_token);

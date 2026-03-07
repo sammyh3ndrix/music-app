@@ -22,6 +22,7 @@ def register(req: RegisterRequest, db: Session = Depends(get_db)):
         username=req.username,
         hashed_password=hash_password(req.password),
         auth_provider="email",
+        display_name=req.display_name,
     )
     db.add(user)
     db.commit()

@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import Nav from "@/components/Nav";
 import { addToQueue } from "@/components/MiniPlayer";
+import DashboardTour from "@/components/DashboardTour";
 
 const timeRanges = [
   { value: "short_term", label: "4 Weeks" },
@@ -100,9 +101,8 @@ export default function DashboardPage() {
   }, [topArtists, genres]);
 
   const cardBase: React.CSSProperties = {
-    background: "linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.015))",
-    border: "1px solid rgba(255,255,255,0.08)",
-    boxShadow: "0 8px 28px rgba(0,0,0,0.22)",
+    background: "rgba(255,255,255,0.025)",
+    border: "1px solid rgba(255,255,255,0.06)",
   };
 
   if (loading) {
@@ -127,113 +127,143 @@ export default function DashboardPage() {
   return (
     <div className="min-h-screen" style={{ background: "var(--bg)" }}>
       <Nav />
+      <DashboardTour />
 
-      <div className="max-w-[1850px] mx-auto px-8 py-8">
+      <div style={{ maxWidth: 1400, margin: "0 auto", padding: "32px 32px" }}>
         {/* Header */}
-        <div className="flex flex-col 2xl:flex-row 2xl:items-end 2xl:justify-between gap-4 mb-8">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-10">
           <div>
-            <h1 className="text-6xl font-black tracking-tight">Dashboard</h1>
-            <p className="text-xl mt-2" style={{ color: "var(--text-mid)" }}>
-              Welcome back, {user?.username}. Full-platform analytics at a glance.
+            <h1 className="text-2xl font-semibold tracking-tight" style={{ letterSpacing: "-0.02em" }}>
+              {(() => {
+                try { if (sessionStorage.getItem("just_registered")) { sessionStorage.removeItem("just_registered"); return <>Welcome, <span style={{ color: "var(--accent)" }}>{user?.display_name || user?.username}</span></>; } } catch {}
+                return <>Welcome back, <span style={{ color: "var(--accent)" }}>{user?.display_name || user?.username}</span></>;
+              })()}
+            </h1>
+            <p className="text-sm mt-1" style={{ color: "var(--text-dim)" }}>
+              Here&apos;s your music analytics.
             </p>
           </div>
           <button
+            data-tour="profile"
             onClick={() => router.push("/profile")}
-            className="inline-flex items-center gap-4 px-5 py-4 rounded-2xl transition-all duration-200 hover:-translate-y-0.5"
-            style={{ ...cardBase, borderColor: "rgba(168,85,247,0.25)" }}
+            className="inline-flex items-center gap-3 px-4 py-2.5 rounded-lg transition-all duration-200 hover:-translate-y-0.5"
+            style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}
           >
-            <div className="w-12 h-12 rounded-full flex items-center justify-center text-2xl font-black" style={{ background: "rgba(168,85,247,0.22)", color: "var(--accent)" }}>
-              {(user?.username || "?")[0].toUpperCase()}
+            <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold" style={{ background: "rgba(139,92,246,0.2)", color: "var(--accent)" }}>
+              {(user?.display_name || user?.username || "?")[0].toUpperCase()}
             </div>
             <div className="text-left leading-tight">
-              <p className="text-lg font-bold">My Profile</p>
-              <p className="text-sm" style={{ color: "var(--text-dim)" }}>Visibility, artist settings, identity</p>
+              <p className="text-sm font-medium">{user?.display_name || user?.username}</p>
+              <p className="text-[11px]" style={{ color: "var(--text-dim)" }}>Profile & settings</p>
             </div>
           </button>
         </div>
 
-        {/* Dashboard tabs */}
-        <div className="flex items-center gap-1 mb-8 p-1.5 rounded-2xl w-fit mx-auto" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
-          {([
-            { key: "overview" as const, label: "Overview", icon: "📊" },
-            { key: "history" as const, label: "History", icon: "🕐" },
-          ]).map((tab) => (
-            <button
-              key={tab.key}
-              onClick={() => setDashTab(tab.key)}
-              className="px-6 py-3 rounded-xl text-base font-bold transition-all duration-200 flex items-center gap-2"
-              style={{
-                background: dashTab === tab.key ? "rgba(168,85,247,0.18)" : "transparent",
-                color: dashTab === tab.key ? "white" : "var(--text-dim)",
-                boxShadow: dashTab === tab.key ? "0 0 18px rgba(168,85,247,0.15)" : "none",
-                border: dashTab === tab.key ? "1px solid rgba(168,85,247,0.3)" : "1px solid transparent",
-              }}
-            >
-              <span>{tab.icon}</span> {tab.label}
-            </button>
-          ))}
+        {/* Tabs + Time range in one row */}
+        <div className="flex items-center justify-between mb-8">
+          <div data-tour="tabs" className="flex items-center gap-4">
+            {([
+              { key: "overview" as const, label: "Overview" },
+              { key: "history" as const, label: "History" },
+            ]).map((tab) => (
+              <button
+                key={tab.key}
+                onClick={() => setDashTab(tab.key)}
+                className="text-sm font-medium transition-all duration-200"
+                style={{
+                  color: dashTab === tab.key ? "white" : "var(--text-dim)",
+                  borderBottom: dashTab === tab.key ? "1.5px solid var(--accent)" : "1.5px solid transparent",
+                  paddingBottom: 6,
+                  background: "none",
+                  border: "none",
+                  borderBlockEnd: dashTab === tab.key ? "1.5px solid var(--accent)" : "1.5px solid transparent",
+                  cursor: "pointer",
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {dashTab === "overview" && (
+            <div data-tour="time-range" className="flex items-center gap-3">
+              {timeRanges.map((t) => (
+                <button
+                  key={t.value}
+                  onClick={() => setTimeRange(t.value)}
+                  className="text-xs font-medium transition-all duration-200"
+                  style={{
+                    color: timeRange === t.value ? "var(--accent)" : "var(--text-dim)",
+                    background: "none",
+                    border: "none",
+                    cursor: "pointer",
+                  }}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* ═══ OVERVIEW TAB ═══ */}
         {dashTab === "overview" && (<>
-        {/* centered filters */}
-        <div className="flex justify-center items-center gap-4 mb-8">
-          {timeRanges.map((t) => (
-            <button
-              key={t.value}
-              onClick={() => setTimeRange(t.value)}
-              className="px-8 py-3 rounded-full text-lg font-bold transition-all duration-200 hover:-translate-y-0.5"
-              style={{
-                background: timeRange === t.value ? "rgba(168,85,247,0.18)" : "rgba(255,255,255,0.04)",
-                border: `1px solid ${timeRange === t.value ? "rgba(168,85,247,0.4)" : "rgba(255,255,255,0.12)"}`,
-                color: timeRange === t.value ? "white" : "var(--text-mid)",
-                boxShadow: timeRange === t.value ? "0 0 18px rgba(168,85,247,0.2)" : "none",
-              }}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
 
-        {/* 12-col analytics grid */}
+        {/* Stats cards */}
         <div className="grid grid-cols-12 gap-5">
-          {/* top stats row */}
-          <div className="col-span-12 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+          <div data-tour="stats" className="col-span-12 flex flex-wrap gap-3">
             {[
-              { label: "Tracked Artists", value: topArtists.length, pct: Math.min(topArtists.length * 5, 100) },
-              { label: "Tracked Tracks", value: topTracks.length, pct: Math.min(topTracks.length * 5, 100) },
-              { label: "Avg Popularity", value: `${stats.avgPopularity}/100`, pct: stats.avgPopularity },
-              { label: "Audience Reach", value: fmt(stats.totalFollowers), pct: Math.min(Math.round(stats.totalFollowers / 1_000_000), 100) },
-            ].map((m, i) => (
-              <div key={m.label} className="rounded-3xl p-6 transition-all duration-200 hover:-translate-y-1" style={cardBase}>
-                <p className="text-sm font-semibold mb-2" style={{ color: "var(--text-dim)" }}>{m.label}</p>
-                <p className="text-4xl font-black mb-4">{m.value}</p>
-                <div className="h-2.5 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.08)" }}>
-                  <div className="h-full rounded-full" style={{ width: `${m.pct}%`, background: "linear-gradient(135deg,#a855f7,#7c3aed)", transition: "width 900ms ease" }} />
+              { label: "Tracked Artists", value: topArtists.length, desc: "Connected platforms", icon: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" },
+              { label: "Tracked Tracks", value: topTracks.length, desc: "Songs in your library", icon: "M9 18V5l12-2v13" },
+              { label: "Avg Popularity", value: `${stats.avgPopularity}%`, desc: "Across your taste", icon: "M13 2L3 14h9l-1 8 10-12h-9l1-8" },
+              { label: "Audience Reach", value: fmt(stats.totalFollowers), desc: "Total artist followers", icon: "M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" },
+            ].map((m) => (
+              <div key={m.label} className="rounded-xl cursor-default" style={{
+                position: "relative",
+                background: "rgba(255,255,255,0.02)",
+                border: "1px solid rgba(255,255,255,0.08)",
+                padding: "14px 18px",
+                width: "fit-content",
+                minWidth: 160,
+                transition: "all 0.25s cubic-bezier(0.4,0,0.2,1)",
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.05)"; e.currentTarget.style.borderColor = "rgba(139,92,246,0.25)"; e.currentTarget.style.transform = "translateY(-2px)"; e.currentTarget.style.boxShadow = "0 4px 16px rgba(139,92,246,0.1)"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.02)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.08)"; e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = "none"; }}
+              >
+                <div style={{ position: "absolute", top: 10, left: 10 }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--accent)", opacity: 0.5 }}>
+                    <path d={m.icon} />
+                  </svg>
+                </div>
+                <div className="text-center w-full" style={{ paddingTop: 14 }}>
+                  <p className="text-xl font-bold leading-none mb-1" style={{ letterSpacing: "-0.02em" }}>{m.value}</p>
+                  <span className="text-[11px] font-medium block" style={{ color: "var(--text-dim)" }}>{m.label}</span>
+                  <span className="text-[10px] block mt-0.5" style={{ color: "var(--text-dim)", opacity: 0.7 }}>{m.desc}</span>
                 </div>
               </div>
             ))}
           </div>
 
           {/* left stack */}
-          <section className="col-span-12 xl:col-span-8 rounded-3xl p-6 min-h-[38vh]" style={cardBase}>
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-4xl font-black">Top Tracks</h2>
-              <span className="text-lg" style={{ color: "var(--text-dim)" }}>{topTracks.length}</span>
+          <section data-tour="top-tracks" className="col-span-12 xl:col-span-8 rounded-2xl p-6 min-h-[38vh]" style={cardBase}>
+            <div className="flex items-center justify-between mb-5">
+              <div>
+                <h2 className="text-lg font-semibold" style={{ letterSpacing: "-0.01em" }}>Top Tracks</h2>
+              </div>
+              <span className="text-xs font-medium px-2.5 py-1 rounded-md" style={{ background: "rgba(255,255,255,0.05)", color: "var(--text-dim)" }}>{topTracks.length} tracks</span>
             </div>
-            <div className="grid grid-cols-1 2xl:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 2xl:grid-cols-2 gap-1.5">
               {topTracks.slice(0, 12).map((t, i) => (
                 <button
                   key={t.spotify_id || i}
                   onClick={() => router.push(`/search?q=${encodeURIComponent(`analyze ${t.title} by ${t.artist}`)}`)}
-                  className="w-full text-left flex items-center gap-3 p-4 rounded-xl transition-all duration-200 hover:-translate-y-0.5"
-                  style={{ background: "rgba(255,255,255,0.03)" }}
+                  className="w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-150 hover:bg-white/[0.04]"
                 >
-                  <span className="w-9 text-base font-mono text-right" style={{ color: "var(--text-dim)" }}>{String(i + 1).padStart(2, "0")}</span>
-                  {t.artwork ? <img src={t.artwork} alt="" className="w-14 h-14 rounded-xl object-cover" loading="lazy" /> : <div className="w-14 h-14 rounded-xl" style={{ background: "rgba(168,85,247,0.2)" }} />}
+                  <span className="w-6 text-xs font-mono text-right" style={{ color: "var(--text-dim)" }}>{String(i + 1).padStart(2, "0")}</span>
+                  {t.artwork ? <img src={t.artwork} alt="" className="w-10 h-10 rounded-lg object-cover" loading="lazy" /> : <div className="w-10 h-10 rounded-lg" style={{ background: "rgba(139,92,246,0.15)" }} />}
                   <div className="min-w-0 flex-1">
-                    <p className="text-xl font-black truncate">{t.title}</p>
-                    <p className="text-base truncate" style={{ color: "var(--text-dim)" }}>{t.artist}</p>
+                    <p className="text-sm font-medium truncate">{t.title}</p>
+                    <p className="text-xs truncate" style={{ color: "var(--text-dim)" }}>{t.artist}</p>
                   </div>
                 </button>
               ))}
@@ -241,79 +271,79 @@ export default function DashboardPage() {
           </section>
 
           {/* right insights spans both rows */}
-          <aside className="col-span-12 xl:col-span-4 xl:row-span-2 rounded-3xl p-6 min-h-[78vh]" style={cardBase}>
-            <h2 className="text-4xl font-black mb-2">Insights</h2>
-            <p className="text-lg mb-5" style={{ color: "var(--text-dim)" }}>
-              Core style: <strong style={{ color: "var(--accent)" }}>{stats.topGenre}</strong>
-            </p>
+          <aside data-tour="insights" className="col-span-12 xl:col-span-4 xl:row-span-2 rounded-2xl p-6 min-h-[78vh]" style={cardBase}>
+            <div className="mb-6">
+              <h2 className="text-lg font-semibold mb-1" style={{ letterSpacing: "-0.01em" }}>Insights</h2>
+              <p className="text-xs" style={{ color: "var(--text-dim)" }}>
+                Core style: <span style={{ color: "var(--accent)" }}>{stats.topGenre}</span>
+              </p>
+            </div>
 
-            <h3 className="text-2xl font-black mb-3">Genre DNA</h3>
-            <div className="space-y-3 mb-6">
+            <p className="text-[11px] font-medium uppercase tracking-widest mb-3" style={{ color: "var(--text-dim)", letterSpacing: "0.1em" }}>Genre DNA</p>
+            <div className="space-y-2 mb-8">
               {genres.slice(0, 6).map((g, i) => {
                 const pct = Math.min(g.percentage || 0, 100);
-                const r = 22;
+                const r = 18;
                 const c = 2 * Math.PI * r;
                 const dash = ringsReady ? (pct / 100) * c : 0;
                 return (
-                  <div key={g.genre || i} className="flex items-center gap-3 p-3 rounded-xl" style={{ background: "rgba(255,255,255,0.03)" }}>
-                    <div className="relative w-14 h-14 shrink-0">
-                      <svg viewBox="0 0 56 56" className="w-full h-full -rotate-90">
-                        <circle cx="28" cy="28" r={r} fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="5" />
+                  <div key={g.genre || i} className="flex items-center gap-3 px-3 py-2.5 rounded-lg" style={{ background: "rgba(255,255,255,0.025)" }}>
+                    <div className="relative w-10 h-10 shrink-0">
+                      <svg viewBox="0 0 44 44" className="w-full h-full -rotate-90">
+                        <circle cx="22" cy="22" r={r} fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="3" />
                         <circle
-                          cx="28"
-                          cy="28"
-                          r={r}
-                          fill="none"
-                          stroke="#a855f7"
-                          strokeWidth="5"
-                          strokeLinecap="round"
+                          cx="22" cy="22" r={r}
+                          fill="none" stroke="rgba(139,92,246,0.7)" strokeWidth="3" strokeLinecap="round"
                           strokeDasharray={`${dash} ${c}`}
-                          style={{ transition: "stroke-dasharray 1200ms ease", filter: "drop-shadow(0 0 8px rgba(168,85,247,0.45))" }}
+                          style={{ transition: "stroke-dasharray 1200ms ease" }}
                         />
                       </svg>
-                      <div className="absolute inset-0 flex items-center justify-center text-[10px] font-black">{pct}%</div>
+                      <div className="absolute inset-0 flex items-center justify-center text-[9px] font-semibold" style={{ color: "var(--text-dim)" }}>{pct}%</div>
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-lg font-black truncate">{g.genre}</p>
-                      <p className="text-sm" style={{ color: "var(--text-dim)" }}>Style contribution</p>
+                      <p className="text-sm font-medium truncate">{g.genre}</p>
                     </div>
                   </div>
                 );
               })}
             </div>
 
-            <h3 className="text-2xl font-black mb-3">Profile Summary</h3>
-            <ul className="text-lg space-y-2" style={{ color: "var(--text-mid)" }}>
-              <li>- Listener profile: <strong>{stats.avgPopularity >= 65 ? "Mainstream" : stats.avgPopularity >= 45 ? "Balanced" : "Underground"}</strong></li>
-              <li>- Avg popularity: <strong>{stats.avgPopularity}/100</strong></li>
-              <li>- Top genre cluster: <strong>{genres.slice(0, 3).map((g) => g.genre).join(", ") || "N/A"}</strong></li>
-            </ul>
+            <p className="text-[11px] font-medium uppercase tracking-widest mb-3" style={{ color: "var(--text-dim)", letterSpacing: "0.1em" }}>Profile Summary</p>
+            <div className="space-y-3 mb-8">
+              {[
+                { label: "Listener profile", value: stats.avgPopularity >= 65 ? "Mainstream" : stats.avgPopularity >= 45 ? "Balanced" : "Underground" },
+                { label: "Avg popularity", value: `${stats.avgPopularity}/100` },
+                { label: "Top genres", value: genres.slice(0, 3).map((g) => g.genre).join(", ") || "N/A" },
+              ].map((item) => (
+                <div key={item.label} className="flex items-center justify-between">
+                  <span className="text-xs" style={{ color: "var(--text-dim)" }}>{item.label}</span>
+                  <span className="text-xs font-medium">{item.value}</span>
+                </div>
+              ))}
+            </div>
 
-            <p className="text-sm mt-6 mb-2" style={{ color: "var(--text-dim)" }}>
-              Manage your identity, preferences, and discovery intelligence.
-            </p>
             <button
               onClick={() => router.push("/profile")}
-              className="w-full mt-2 px-6 py-4 rounded-xl text-lg font-black transition-all duration-200 hover:-translate-y-0.5"
-              style={{ background: "linear-gradient(135deg, #a855f7, #7c3aed)", color: "white" }}
+              className="w-full px-4 py-2.5 rounded-lg text-xs font-medium transition-all duration-200 hover:-translate-y-0.5"
+              style={{ background: "rgba(139,92,246,0.15)", border: "1px solid rgba(139,92,246,0.2)", color: "var(--accent)" }}
             >
-              Open Profile Settings
+              Profile Settings
             </button>
           </aside>
 
-          <section className="col-span-12 xl:col-span-8 rounded-3xl p-6 min-h-[38vh]" style={cardBase}>
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-4xl font-black">Top Artists</h2>
-              <span className="text-lg" style={{ color: "var(--text-dim)" }}>{topArtists.length}</span>
+          <section className="col-span-12 xl:col-span-8 rounded-2xl p-6 min-h-[38vh]" style={cardBase}>
+            <div className="flex items-center justify-between mb-5">
+              <h2 className="text-lg font-semibold" style={{ letterSpacing: "-0.01em" }}>Top Artists</h2>
+              <span className="text-xs font-medium px-2.5 py-1 rounded-md" style={{ background: "rgba(255,255,255,0.05)", color: "var(--text-dim)" }}>{topArtists.length} artists</span>
             </div>
-            <div className="grid grid-cols-1 2xl:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 2xl:grid-cols-2 gap-1.5">
               {topArtists.slice(0, 12).map((a, i) => (
-                <div key={a.rank || i} className="flex items-center gap-3 p-4 rounded-xl" style={{ background: "rgba(255,255,255,0.03)" }}>
-                  <span className="w-9 text-base font-mono text-right" style={{ color: "var(--text-dim)" }}>{String(i + 1).padStart(2, "0")}</span>
-                  {a.image ? <img src={a.image} alt="" className="w-14 h-14 rounded-full object-cover" loading="lazy" /> : <div className="w-14 h-14 rounded-full" style={{ background: "rgba(168,85,247,0.2)" }} />}
+                <div key={a.rank || i} className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-150 hover:bg-white/[0.04]">
+                  <span className="w-6 text-xs font-mono text-right" style={{ color: "var(--text-dim)" }}>{String(i + 1).padStart(2, "0")}</span>
+                  {a.image ? <img src={a.image} alt="" className="w-10 h-10 rounded-full object-cover" loading="lazy" /> : <div className="w-10 h-10 rounded-full" style={{ background: "rgba(139,92,246,0.15)" }} />}
                   <div className="min-w-0 flex-1">
-                    <p className="text-xl font-black truncate">{a.name}</p>
-                    <p className="text-base truncate" style={{ color: "var(--text-dim)" }}>{a.genres?.join(" · ") || "--"}</p>
+                    <p className="text-sm font-medium truncate">{a.name}</p>
+                    <p className="text-xs truncate" style={{ color: "var(--text-dim)" }}>{a.genres?.join(" · ") || "--"}</p>
                   </div>
                 </div>
               ))}
