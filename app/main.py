@@ -92,6 +92,14 @@ app.include_router(advanced_analysis.router)
 app.include_router(voice_search.router)
 app.include_router(ask_music.router)
 
+# Domain sub-routers (split from ask_music monolith)
+from app.routes import ask_search, ask_discovery, ask_analytics, ask_social, ask_editorial
+app.include_router(ask_search.router)
+app.include_router(ask_discovery.router)
+app.include_router(ask_analytics.router)
+app.include_router(ask_social.router)
+app.include_router(ask_editorial.router)
+
 # Leaderboard
 app.include_router(leaderboard.router)
 
