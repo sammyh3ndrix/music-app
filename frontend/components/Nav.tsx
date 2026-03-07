@@ -69,6 +69,13 @@ const PlaylistIcon = () => (
 );
 
 
+const HistoryIcon = () => (
+  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="10"/>
+    <polyline points="12,6 12,12 16,14"/>
+  </svg>
+);
+
 const NAV_ITEMS = [
   { href: "/", label: "Home", icon: <HomeIcon /> },
   { href: "/for-artists", label: "For Artists", icon: <ArtistIcon /> },
@@ -80,6 +87,7 @@ const NAV_ITEMS = [
   )},
   { href: "/underground", label: "Underground", icon: <UndergroundIcon /> },
   { href: "/stats", label: "Stats", icon: <StatsIcon /> },
+  { href: "/history", label: "History", icon: <HistoryIcon /> },
   { href: "/compare", label: "Compare", icon: <CompareIcon /> },
   { href: "/playlists", label: "Library", icon: <PlaylistIcon /> },
   { href: "/sync", label: "Sync", icon: <SyncIcon /> },
