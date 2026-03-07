@@ -44,7 +44,7 @@ def log_listen(user_id: int, track_id: int = None, upload_id: int = None, db: Se
     return {"status": "logged"}
 
 
-@router.get("/history/{user_id}")
+@router.get("/listen-history/{user_id}")
 def get_user_history(user_id: int, skip: int = 0, limit: int = 50, db: Session = Depends(get_db)):
     return db.query(ListenHistory).filter(
         ListenHistory.user_id == user_id
