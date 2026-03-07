@@ -6,10 +6,17 @@ import time
 
 load_dotenv()
 
-DEFAULT_DB_PATH = r"C:\Users\sammy\music-app\musicdb.sqlite3"
+DEFAULT_DB_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "musicdb.sqlite3")
 DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{DEFAULT_DB_PATH}")
 
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False} if "sqlite" in DATABASE_URL else {})
+_is_sqlite = "sqlite" in DATABASE_URL
+_connect_args = {"check_same_thread": False} if _is_sqlite else {}
+_engine_kwargs = {}
+if not _is_sqlite:
+    # Postgres connection pool settings
+    _engine_kwargs = {"pool_size": 10, "max_overflow": 20, "pool_pre_ping": True}
+
+engine = create_engine(DATABASE_URL, connect_args=_connect_args, **_engine_kwargs)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 # Slow query timing (dev visibility for p95 bottlenecks)
