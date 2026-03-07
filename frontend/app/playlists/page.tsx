@@ -27,12 +27,18 @@ export default function LibraryPage() {
   const [likedAlbums, setLikedAlbums] = useState<any[]>([]);
   const [integrationStatus, setIntegrationStatus] = useState<any>(null);
   const [recentTracks, setRecentTracks] = useState<any[]>([]);
+  const [topArtists, setTopArtists] = useState<any[]>([]);
   const [eventQuery, setEventQuery] = useState("Drake");
   const [eventCity, setEventCity] = useState("New York");
   const [eventState, setEventState] = useState("NY");
   const [eventResults, setEventResults] = useState<any[]>([]);
   const [eventsLoading, setEventsLoading] = useState(false);
   const [eventsError, setEventsError] = useState("");
+  const [eventInsightsLoading, setEventInsightsLoading] = useState(false);
+  const [nearMeEvents, setNearMeEvents] = useState<any[]>([]);
+  const [tasteMatchEvents, setTasteMatchEvents] = useState<any[]>([]);
+  const [touringArtists, setTouringArtists] = useState<any[]>([]);
+  const [similarityEvents, setSimilarityEvents] = useState<any[]>([]);
 
   const trackKey = (t: any) => String(t?.id || t?.spotify_id || `${t?.title || t?.name || ""}::${t?.artist || ""}`);
   const albumKey = (a: any) => String(a?.spotify_id || a?.id || `${a?.name || ""}::${a?.artist || ""}`);
@@ -51,6 +57,7 @@ export default function LibraryPage() {
     setLocal(l || []);
     try { setIntegrationStatus(await api.integrationsStatus()); } catch {}
     try { const r: any = await api.topTracks("short_term", 10); setRecentTracks(r?.tracks || r?.items || r || []); } catch {}
+    try { const a: any = await api.topArtists("medium_term", 12); setTopArtists(a?.artists || a?.items || a || []); } catch {}
   };
 
   const loadSelected = async (id: number) => { setSelectedId(id); setSelected(await api.getPlaylist(id)); };
@@ -89,6 +96,16 @@ export default function LibraryPage() {
     setShareUrl(`${window.location.origin}${d.share_url}`);
   };
 
+  const dedupeEvents = (arr: any[]) => {
+    const seen = new Set<string>();
+    return arr.filter((e) => {
+      const k = String(e?.id || `${e?.name || ""}-${e?.date || ""}-${e?.venue || ""}`);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  };
+
   const loadEvents = async () => {
     setEventsLoading(true); setEventsError("");
     try {
@@ -99,7 +116,50 @@ export default function LibraryPage() {
     finally { setEventsLoading(false); }
   };
 
-  useEffect(() => { if (tab === "events") loadEvents(); }, [tab]);
+  const loadEventInsights = async () => {
+    setEventInsightsLoading(true);
+    try {
+      const base = await api.ticketmasterEvents({ city: eventCity, stateCode: eventState, size: 12 });
+      setNearMeEvents(Array.isArray(base?.events) ? base.events : []);
+
+      const artistSeeds = Array.from(new Set(topArtists.map((a: any) => a?.name).filter(Boolean))).slice(0, 6);
+
+      const tasteResponses = await Promise.all(
+        artistSeeds.slice(0, 4).map((name) => api.ticketmasterEvents({ q: name, city: eventCity, stateCode: eventState, size: 8 }).catch(() => ({ events: [] })))
+      );
+      const tasteCombined = dedupeEvents(tasteResponses.flatMap((r: any) => r?.events || [])).slice(0, 12);
+      setTasteMatchEvents(tasteCombined);
+
+      const touring = await Promise.all(
+        artistSeeds.slice(0, 5).map(async (name) => {
+          const r: any = await api.artistConcerts(name).catch(() => ({ events: [] }));
+          return { artist: name, count: Array.isArray(r?.events) ? r.events.length : 0, events: r?.events || [] };
+        })
+      );
+      setTouringArtists(touring.filter((t) => t.count > 0).sort((a, b) => b.count - a.count));
+
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+      let explore: any[] = [];
+      if (token) {
+        const r = await fetch("/api/discover/explore-artists", { headers: { Authorization: `Bearer ${token}` } }).catch(() => null as any);
+        const d = r && r.ok ? await r.json().catch(() => ({})) : {};
+        explore = Array.isArray(d?.artists) ? d.artists : [];
+      }
+      const simResponses = await Promise.all(
+        explore.slice(0, 4).map((a: any) => api.ticketmasterEvents({ q: a?.name, city: eventCity, stateCode: eventState, size: 6 }).catch(() => ({ events: [] })))
+      );
+      setSimilarityEvents(dedupeEvents(simResponses.flatMap((r: any) => r?.events || [])).slice(0, 10));
+    } finally {
+      setEventInsightsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (tab === "events") {
+      loadEvents();
+      loadEventInsights();
+    }
+  }, [tab, eventCity, eventState, topArtists.length]);
 
   const providers = [
     { name: "Spotify Playlists", icon: "https://upload.wikimedia.org/wikipedia/commons/8/84/Spotify_icon.svg", color: "#1DB954", connected: integrationStatus?.spotify?.connected, count: synced.length, label: "Playlist Synced" },
@@ -387,7 +447,8 @@ export default function LibraryPage() {
             {tab === "events" && (
               <div className="space-y-4">
                 <div className="rounded-2xl p-5" style={{ background: "rgba(10,6,20,0.55)", border: "1px solid rgba(139,92,246,0.12)", backdropFilter: "blur(12px)" }}>
-                  <h2 className="text-[18px] font-bold mb-3">Find Live Events</h2>
+                  <h2 className="text-[18px] font-bold mb-1">Events Finder</h2>
+                  <p className="text-[13px] mb-3" style={{ color: "rgba(255,255,255,0.5)" }}>Answers fast: who's near you, what matches your taste, who you like that's touring, and similar artists worth discovering.</p>
                   <div className="flex flex-wrap items-end gap-3">
                     <div className="flex-1 min-w-[160px]">
                       <p className="text-[11px] font-semibold mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>ARTIST / KEYWORD</p>
@@ -401,9 +462,90 @@ export default function LibraryPage() {
                       <p className="text-[11px] font-semibold mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>STATE</p>
                       <input value={eventState} onChange={(e) => setEventState(e.target.value.toUpperCase())} maxLength={2} className="w-full rounded-xl px-4 py-2.5 text-[14px]" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", color: "white" }} />
                     </div>
-                    <button onClick={loadEvents} className="px-5 py-2.5 rounded-xl text-[13px] font-bold" style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)", color: "white" }}>Search</button>
+                    <button onClick={() => { loadEvents(); loadEventInsights(); }} className="px-5 py-2.5 rounded-xl text-[13px] font-bold" style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)", color: "white" }}>Refresh</button>
                   </div>
                 </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+                  {[
+                    { label: "Who is coming near me", value: nearMeEvents.length, icon: "📍" },
+                    { label: "Events that match my taste", value: tasteMatchEvents.length, icon: "🎯" },
+                    { label: "Artists I like touring", value: touringArtists.length, icon: "🎤" },
+                    { label: "Discover through similarity", value: similarityEvents.length, icon: "✨" },
+                  ].map((m) => (
+                    <div key={m.label} className="rounded-xl p-4" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(168,85,247,0.18)" }}>
+                      <div className="text-xl mb-1">{m.icon}</div>
+                      <p className="text-[22px] font-black">{m.value}</p>
+                      <p className="text-[12px]" style={{ color: "rgba(255,255,255,0.55)" }}>{m.label}</p>
+                    </div>
+                  ))}
+                </div>
+
+                {eventInsightsLoading && <div className="text-white/60 text-center py-3">Building your event intelligence…</div>}
+
+                {/* 1) Near me */}
+                {!eventInsightsLoading && nearMeEvents.length > 0 && (
+                  <div className="rounded-2xl p-4" style={{ background: "rgba(10,6,20,0.5)", border: "1px solid rgba(139,92,246,0.12)", backdropFilter: "blur(12px)" }}>
+                    <h3 className="text-[15px] font-bold mb-3">📍 Who is coming near you</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {nearMeEvents.slice(0, 6).map((ev: any) => (
+                        <a key={`near-${ev.id || ev.name}`} href={ev.url} target="_blank" rel="noreferrer" className="rounded-xl p-3 transition-all hover:scale-[1.01]" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}>
+                          <p className="text-[14px] font-bold line-clamp-1">{ev.name}</p>
+                          <p className="text-[12px] text-white/60">{ev.date} {ev.time ? `· ${ev.time}` : ""}</p>
+                          <p className="text-[12px] text-white/45">{ev.venue} · {ev.city}{ev.state ? `, ${ev.state}` : ""}</p>
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 2) Taste match */}
+                {!eventInsightsLoading && tasteMatchEvents.length > 0 && (
+                  <div className="rounded-2xl p-4" style={{ background: "rgba(10,6,20,0.5)", border: "1px solid rgba(139,92,246,0.12)", backdropFilter: "blur(12px)" }}>
+                    <h3 className="text-[15px] font-bold mb-3">🎯 Which events match your taste</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {tasteMatchEvents.slice(0, 6).map((ev: any) => (
+                        <a key={`taste-${ev.id || ev.name}`} href={ev.url} target="_blank" rel="noreferrer" className="rounded-xl p-3" style={{ background: "rgba(168,85,247,0.08)", border: "1px solid rgba(168,85,247,0.2)" }}>
+                          <p className="text-[14px] font-bold line-clamp-1">{ev.name}</p>
+                          <p className="text-[12px] text-white/60">{ev.date}</p>
+                          <p className="text-[12px] text-white/45">{ev.venue}</p>
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 3) Artists you like touring */}
+                {!eventInsightsLoading && touringArtists.length > 0 && (
+                  <div className="rounded-2xl p-4" style={{ background: "rgba(10,6,20,0.5)", border: "1px solid rgba(139,92,246,0.12)", backdropFilter: "blur(12px)" }}>
+                    <h3 className="text-[15px] font-bold mb-3">🎤 Which artists you like are touring</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                      {touringArtists.slice(0, 8).map((a: any) => (
+                        <div key={`tour-${a.artist}`} className="rounded-xl px-3 py-2 flex items-center justify-between" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}>
+                          <span className="text-[13px] font-semibold truncate">{a.artist}</span>
+                          <span className="text-[12px] font-bold px-2 py-0.5 rounded-full" style={{ background: "rgba(168,85,247,0.18)", color: "#d8b4fe" }}>{a.count} events</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 4) Similarity discovery */}
+                {!eventInsightsLoading && similarityEvents.length > 0 && (
+                  <div className="rounded-2xl p-4" style={{ background: "rgba(10,6,20,0.5)", border: "1px solid rgba(139,92,246,0.12)", backdropFilter: "blur(12px)" }}>
+                    <h3 className="text-[15px] font-bold mb-3">✨ What shows you might discover through similarity</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {similarityEvents.slice(0, 6).map((ev: any) => (
+                        <a key={`sim-${ev.id || ev.name}`} href={ev.url} target="_blank" rel="noreferrer" className="rounded-xl p-3" style={{ background: "rgba(251,191,36,0.06)", border: "1px solid rgba(251,191,36,0.2)" }}>
+                          <p className="text-[14px] font-bold line-clamp-1">{ev.name}</p>
+                          <p className="text-[12px] text-white/60">{ev.date}</p>
+                          <p className="text-[12px] text-white/45">{ev.venue}</p>
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {eventsError && <div className="text-[13px] text-red-400">{eventsError}</div>}
                 {eventsLoading && <div className="text-white/60 text-center py-6">Searching events...</div>}
                 {!eventsLoading && eventResults.length > 0 && (

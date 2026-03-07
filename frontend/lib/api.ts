@@ -338,11 +338,11 @@ class ApiClient {
   }
 
   async artistConcerts(name: string) {
-    return this.request(`/api/concerts/artist?name=${encodeURIComponent(name)}`);
+    return this.request(`/concerts/artist?name=${encodeURIComponent(name)}`);
   }
 
   async googleMusicVenues(location = "Cliffwood, NJ", radiusM = 15000) {
-    return this.request(`/api/concerts/venues?location=${encodeURIComponent(location)}&radius_m=${radiusM}`);
+    return this.request(`/concerts/venues?location=${encodeURIComponent(location)}&radius_m=${radiusM}`);
   }
 
   async ticketmasterEvents(params: { q?: string; city?: string; stateCode?: string; size?: number } = {}) {
@@ -351,7 +351,7 @@ class ApiClient {
     if (params.city) qs.set("city", params.city);
     if (params.stateCode) qs.set("state_code", params.stateCode);
     qs.set("size", String(params.size || 20));
-    return this.request(`/api/concerts/events?${qs.toString()}`, {}, { cacheTtlMs: 60_000 });
+    return this.request(`/concerts/events?${qs.toString()}`, {}, { cacheTtlMs: 60_000 });
   }
 
   async breakoutScan() {
