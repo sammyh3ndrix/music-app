@@ -13,12 +13,13 @@ interface VinylRecordProps {
 export default function VinylRecord({ artwork, playing, progress, onSeek, onClick, size = "min(420px, 38vw)" }: VinylRecordProps) {
   const discRef = useRef<HTMLDivElement>(null);
   const isDragging = useRef(false);
-  const dragStartAngle = useRef(0);
-  const dragStartProgress = useRef(0);
+  const lastAngle = useRef(0);
+  const accumulatedDelta = useRef(0);
   const [rotation, setRotation] = useState(0);
   const rotationRef = useRef(0);
   const animFrameRef = useRef<number>(0);
   const lastTimeRef = useRef<number>(0);
+  const [dragging, setDragging] = useState(false); // for cursor style re-render
 
   // Continuous spin animation when playing
   useEffect(() => {
@@ -34,7 +35,7 @@ export default function VinylRecord({ artwork, playing, progress, onSeek, onClic
       }
       const dt = (now - lastTimeRef.current) / 1000;
       lastTimeRef.current = now;
-      // 33 RPM = 33.33 rotations per minute = 0.5556 rotations/sec = 200 deg/sec
+      // 33 RPM ≈ 200 deg/sec
       rotationRef.current += dt * 200;
       setRotation(rotationRef.current);
       animFrameRef.current = requestAnimationFrame(spin);
@@ -43,7 +44,7 @@ export default function VinylRecord({ artwork, playing, progress, onSeek, onClic
     return () => { if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current); };
   }, [playing]);
 
-  // Get angle from mouse/touch position relative to disc center
+  // Get angle from pointer position relative to disc center
   const getAngle = useCallback((clientX: number, clientY: number) => {
     if (!discRef.current) return 0;
     const rect = discRef.current.getBoundingClientRect();
@@ -53,58 +54,64 @@ export default function VinylRecord({ artwork, playing, progress, onSeek, onClic
   }, []);
 
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
-    // Only start drag on the outer ring area (not center album art click)
     const rect = discRef.current?.getBoundingClientRect();
     if (!rect) return;
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     const dist = Math.sqrt((e.clientX - cx) ** 2 + (e.clientY - cy) ** 2);
     const radius = rect.width / 2;
-    // If clicking in the center 40%, treat as click, not drag
-    if (dist < radius * 0.4) return;
+    // Center 35% = click (close full screen), outer = drag to seek
+    if (dist < radius * 0.35) return;
 
     isDragging.current = true;
-    dragStartAngle.current = getAngle(e.clientX, e.clientY);
-    dragStartProgress.current = progress;
+    setDragging(true);
+    lastAngle.current = getAngle(e.clientX, e.clientY);
+    accumulatedDelta.current = 0;
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     e.preventDefault();
-  }, [getAngle, progress]);
+  }, [getAngle]);
 
   const handlePointerMove = useCallback((e: React.PointerEvent) => {
     if (!isDragging.current) return;
     const currentAngle = getAngle(e.clientX, e.clientY);
-    let delta = currentAngle - dragStartAngle.current;
+    let delta = currentAngle - lastAngle.current;
     // Normalize to -180..180
     if (delta > 180) delta -= 360;
     if (delta < -180) delta += 360;
-    // Map rotation to progress: full rotation (360°) = 10% of track
-    const progressDelta = (delta / 360) * 10;
-    const newProgress = Math.max(0, Math.min(100, dragStartProgress.current + progressDelta));
-    onSeek(newProgress);
-    // Also rotate the disc visually
-    rotationRef.current += delta - (getAngle(e.clientX, e.clientY) - dragStartAngle.current);
-    setRotation(rotationRef.current + delta);
-  }, [getAngle, onSeek]);
+    lastAngle.current = currentAngle;
 
-  const handlePointerUp = useCallback((e: React.PointerEvent) => {
+    // Accumulate rotation for smooth visual feedback
+    accumulatedDelta.current += delta;
+    rotationRef.current += delta;
+    setRotation(rotationRef.current);
+
+    // Map: full rotation (360°) = 15% of track — feels natural
+    const progressDelta = (delta / 360) * 15;
+    const currentProgress = progress + progressDelta;
+    const clamped = Math.max(0, Math.min(100, currentProgress));
+    onSeek(clamped);
+  }, [getAngle, onSeek, progress]);
+
+  const handlePointerUp = useCallback(() => {
     if (isDragging.current) {
       isDragging.current = false;
+      setDragging(false);
       lastTimeRef.current = performance.now();
     }
   }, []);
 
-  const grooveCount = 32;
+  const grooveCount = 36;
   const grooves = Array.from({ length: grooveCount }, (_, i) => {
-    const pct = 52 + (i / grooveCount) * 46; // from 52% to 98% radius
-    const opacity = 0.03 + (i % 3 === 0 ? 0.02 : 0);
-    return `rgba(255,255,255,${opacity}) ${pct}%, transparent ${pct + 0.3}%`;
+    const pct = 50 + (i / grooveCount) * 48;
+    const opacity = 0.025 + (i % 4 === 0 ? 0.02 : 0);
+    return `rgba(255,255,255,${opacity}) ${pct}%, transparent ${pct + 0.25}%`;
   }).join(", ");
 
   return (
     <div
       ref={discRef}
-      className="vinyl-record-container relative select-none"
-      style={{ width: size, height: size, cursor: isDragging.current ? "grabbing" : "grab" }}
+      className="vinyl-record-container relative select-none touch-none"
+      style={{ width: size, height: size, cursor: dragging ? "grabbing" : "grab" }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -112,51 +119,60 @@ export default function VinylRecord({ artwork, playing, progress, onSeek, onClic
     >
       {/* The spinning disc */}
       <div
-        className="vinyl-disc absolute inset-0 rounded-full"
+        className="vinyl-disc absolute inset-0 rounded-full will-change-transform"
         style={{
           transform: `rotate(${rotation}deg)`,
-          transition: isDragging.current ? "none" : undefined,
           background: `
             radial-gradient(circle at center,
               transparent 0%,
-              transparent 28%,
-              rgba(20,20,30,0.95) 28.5%,
-              rgba(10,10,18,1) 30%,
-              rgba(15,15,25,1) 50%,
-              rgba(8,8,15,1) 70%,
-              rgba(12,12,22,1) 90%,
+              transparent 26%,
+              rgba(20,20,30,0.95) 26.5%,
+              rgba(10,10,18,1) 28%,
+              rgba(18,16,28,1) 45%,
+              rgba(10,10,18,1) 60%,
+              rgba(14,12,24,1) 78%,
+              rgba(8,8,15,1) 92%,
               rgba(5,5,12,1) 98%,
               transparent 100%
             ),
             repeating-conic-gradient(
-              rgba(255,255,255,0.015) 0deg,
-              transparent 2deg,
-              transparent 8deg,
-              rgba(255,255,255,0.01) 10deg
+              rgba(255,255,255,0.012) 0deg,
+              transparent 1.5deg,
+              transparent 6deg,
+              rgba(255,255,255,0.008) 8deg
             )
           `,
           boxShadow: `
-            0 0 0 3px rgba(40,35,60,0.8),
-            0 24px 80px rgba(0,0,0,0.6),
-            0 0 140px rgba(168,85,247,0.08),
-            inset 0 0 60px rgba(0,0,0,0.4)
+            0 0 0 2px rgba(40,35,60,0.6),
+            0 20px 60px rgba(0,0,0,0.5),
+            0 0 100px rgba(168,85,247,0.06),
+            inset 0 0 50px rgba(0,0,0,0.3)
           `,
         }}
       >
-        {/* Vinyl grooves overlay */}
-        <div
-          className="absolute inset-0 rounded-full"
-          style={{
-            background: `radial-gradient(circle at center, transparent 29%, ${grooves}, transparent 99%)`,
-            pointerEvents: "none",
-          }}
-        />
-
-        {/* Vinyl shine/reflection */}
+        {/* Vinyl grooves */}
         <div
           className="absolute inset-0 rounded-full pointer-events-none"
           style={{
-            background: "linear-gradient(135deg, rgba(255,255,255,0.06) 0%, transparent 40%, transparent 60%, rgba(255,255,255,0.03) 100%)",
+            background: `radial-gradient(circle at center, transparent 27%, ${grooves}, transparent 99%)`,
+          }}
+        />
+
+        {/* Light reflection sweep */}
+        <div
+          className="absolute inset-0 rounded-full pointer-events-none"
+          style={{
+            background: `
+              linear-gradient(
+                160deg,
+                rgba(255,255,255,0.07) 0%,
+                rgba(255,255,255,0.02) 25%,
+                transparent 45%,
+                transparent 65%,
+                rgba(255,255,255,0.025) 85%,
+                transparent 100%
+              )
+            `,
           }}
         />
 
@@ -164,11 +180,11 @@ export default function VinylRecord({ artwork, playing, progress, onSeek, onClic
         <div
           className="absolute rounded-full overflow-hidden"
           style={{
-            top: "22%",
-            left: "22%",
-            width: "56%",
-            height: "56%",
-            boxShadow: "0 0 20px rgba(0,0,0,0.5), inset 0 0 10px rgba(0,0,0,0.3)",
+            top: "20%",
+            left: "20%",
+            width: "60%",
+            height: "60%",
+            boxShadow: "0 0 24px rgba(0,0,0,0.6), inset 0 0 12px rgba(0,0,0,0.2)",
           }}
           onClick={(e) => {
             e.stopPropagation();
@@ -193,98 +209,42 @@ export default function VinylRecord({ artwork, playing, progress, onSeek, onClic
               </svg>
             </div>
           )}
-          {/* Center spindle dot */}
+          {/* Center spindle */}
           <div
             className="absolute rounded-full"
             style={{
               top: "50%",
               left: "50%",
               transform: "translate(-50%, -50%)",
-              width: "8%",
-              height: "8%",
-              background: "radial-gradient(circle, rgba(60,50,80,1) 0%, rgba(30,25,50,1) 60%, rgba(20,15,35,1) 100%)",
-              boxShadow: "0 0 4px rgba(0,0,0,0.6)",
+              width: "7%",
+              height: "7%",
+              background: "radial-gradient(circle, rgba(50,45,70,1) 0%, rgba(25,20,40,1) 70%)",
+              boxShadow: "0 0 6px rgba(0,0,0,0.8), inset 0 0 2px rgba(255,255,255,0.1)",
             }}
           />
         </div>
       </div>
 
-      {/* Tonearm */}
-      <div
-        className="absolute pointer-events-none"
-        style={{
-          top: "-4%",
-          right: "-2%",
-          width: "30%",
-          height: "55%",
-          transformOrigin: "85% 8%",
-          transform: `rotate(${playing ? 18 + (progress / 100) * 12 : 5}deg)`,
-          transition: isDragging.current ? "none" : "transform 0.8s cubic-bezier(0.4, 0, 0.2, 1)",
-          zIndex: 10,
-        }}
-      >
-        {/* Arm base/pivot */}
-        <div
-          className="absolute rounded-full"
-          style={{
-            top: "0",
-            right: "0",
-            width: "28px",
-            height: "28px",
-            background: "radial-gradient(circle, rgba(80,70,100,1), rgba(40,35,60,1))",
-            boxShadow: "0 2px 10px rgba(0,0,0,0.5)",
-          }}
-        />
-        {/* Arm shaft */}
-        <div
-          style={{
-            position: "absolute",
-            top: "12px",
-            right: "12px",
-            width: "3px",
-            height: "85%",
-            background: "linear-gradient(180deg, rgba(120,110,140,1), rgba(80,70,100,1))",
-            transformOrigin: "top center",
-            transform: "rotate(25deg)",
-            borderRadius: "2px",
-            boxShadow: "1px 1px 4px rgba(0,0,0,0.3)",
-          }}
-        />
-        {/* Headshell / needle */}
-        <div
-          style={{
-            position: "absolute",
-            bottom: "0",
-            left: "18%",
-            width: "16px",
-            height: "10px",
-            background: "rgba(100,90,120,1)",
-            borderRadius: "2px 2px 1px 1px",
-            boxShadow: "0 2px 4px rgba(0,0,0,0.4)",
-          }}
-        />
-      </div>
-
-      {/* Progress indicator ring (subtle glow showing position) */}
+      {/* Progress ring */}
       <svg
         className="absolute inset-0 pointer-events-none"
         viewBox="0 0 100 100"
         style={{ width: "100%", height: "100%", transform: "rotate(-90deg)" }}
       >
         <circle
-          cx="50" cy="50" r="49"
+          cx="50" cy="50" r="49.5"
           fill="none"
-          stroke="rgba(168,85,247,0.15)"
-          strokeWidth="0.5"
+          stroke="rgba(168,85,247,0.1)"
+          strokeWidth="0.4"
         />
         <circle
-          cx="50" cy="50" r="49"
+          cx="50" cy="50" r="49.5"
           fill="none"
-          stroke="rgba(168,85,247,0.5)"
-          strokeWidth="1"
-          strokeDasharray={`${(progress / 100) * 307.9} 307.9`}
+          stroke="rgba(168,85,247,0.45)"
+          strokeWidth="0.8"
+          strokeDasharray={`${(progress / 100) * 311} 311`}
           strokeLinecap="round"
-          style={{ transition: isDragging.current ? "none" : "stroke-dasharray 0.3s linear" }}
+          style={{ transition: dragging ? "none" : "stroke-dasharray 0.3s linear" }}
         />
       </svg>
     </div>
