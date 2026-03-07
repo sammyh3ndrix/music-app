@@ -200,32 +200,68 @@ const summarizeInsight = (answer: string) => {
   if (!answer) return [] as string[];
   return answer
     .split("\n")
-    .map((line) => line.replace(/^[-•?\s]+/, "").trim())
-    .filter((line) => line && !line.startsWith("") && !line.startsWith("") && !line.startsWith("?") && !line.startsWith("") && !line.startsWith("") && !line.startsWith("") && !line.startsWith("?"))
-    .slice(0, 3);
+    .map((line) => line.replace(/^[\-*•\s]+/, "").trim())
+    .filter((line) => line && !line.startsWith("---") && !line.startsWith("___"))
+    .slice(0, 4);
 };
+
+const normalizeHeader = (line: string) =>
+  line
+    .replace(/^[-*#\s]+/, "")
+    .replace(/[🎤🎵🎧⚡🤝🌍👑]/g, "")
+    .replace(/&/g, " and ")
+    .trim()
+    .toLowerCase();
+
 const parseSections = (text: string) => {
   const sections: Record<string, string> = {};
-  const lines = text.split("\n");
+  const lines = (text || "").split("\n");
   let currentKey = "";
   let currentLines: string[] = [];
-  const HEADER_MAP: [string, string][] = [
-    ["🎤 ", "__entity__"], ["🎵 ", "__entity__"], ["🎧 ", "__entity__"],
-    ["⚡ KEY DIFFERENCES", "differences"], ["🤝 SIMILARITIES", "similarities"],
-    ["🌍 IMPACT", "impact"], ["👑 PIONEERS", "pioneers"],
-  ];
-  for (const line of lines) {
-    let matched = false;
-    for (const [prefix, key] of HEADER_MAP) {
-      if (line.startsWith(prefix)) {
-        if (currentKey) sections[currentKey] = currentLines.join("\n").trim();
-        currentKey = key === "__entity__" ? line.trim() : key;
-        currentLines = []; matched = true; break;
-      }
+
+  const flush = () => {
+    if (!currentKey) return;
+    const content = currentLines.join("\n").trim();
+    if (content) sections[currentKey] = content;
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    const normalized = normalizeHeader(line);
+
+    const isEntityHeader = /^['\"]?.+['\"]?\s+by\s+.+$/i.test(normalized) ||
+      normalized.startsWith("artist ") ||
+      normalized.startsWith("track ");
+
+    if (normalized.includes("key differences")) {
+      flush();
+      currentKey = "differences";
+      currentLines = [];
+      continue;
     }
-    if (!matched && !line.startsWith("━")) currentLines.push(line);
+    if (normalized.includes("similarities")) {
+      flush();
+      currentKey = "similarities";
+      currentLines = [];
+      continue;
+    }
+    if (normalized.includes("impact") || normalized.includes("legacy")) {
+      flush();
+      currentKey = "impact";
+      currentLines = [];
+      continue;
+    }
+    if (isEntityHeader && line.length < 120) {
+      flush();
+      currentKey = `entity_${Object.keys(sections).filter((k) => k.startsWith("entity_")).length}`;
+      currentLines = [];
+      continue;
+    }
+
+    if (!/^[-━]{8,}$/.test(line)) currentLines.push(rawLine);
   }
-  if (currentKey) sections[currentKey] = currentLines.join("\n").trim();
+
+  flush();
   return sections;
 };
 
@@ -458,9 +494,11 @@ function ComparePageInner() {
   /* ── RENDER ─────────────────────────────────────── */
 
   const colCount = allProfiles.length || filledInputs.length || 2;
-  const isGenre = result?.intent === "compare_genres";
-  const isTrack = result?.intent === "compare_tracks";
+  const compareIntent = String(result?.intent || "").toLowerCase();
+  const isGenre = compareIntent.includes("compare_genre");
+  const isTrack = compareIntent.includes("compare_track");
   const intel = result?.genre_intel;
+  const answerFallbackLines = summarizeInsight(result?.answer || "");
 
   return (
     <div className="min-h-screen noise flex flex-col" style={{ background: "var(--bg)" }} onKeyDown={handleKeyDown}>
@@ -624,82 +662,94 @@ function ComparePageInner() {
                 </div>
 
                 {/* Genre intel sections */}
-                {intel?.sections && (
-                  <div className="space-y-3">
-                    {intel.sections.map((sec: any, idx: number) => {
-                      const COLOR_MAP: Record<string, string> = {
-                        tldr: "#a855f7", context: "#3b82f6", sound_dna: "#f59e0b",
-                        identification: "#22c55e", references: "#ec4899", overlap: "#f97316",
-                        use_cases: "#06b6d4", explore: "#8b5cf6",
-                      };
-                      const DEFAULT_OPEN = new Set(["tldr", "context", "sound_dna"]);
-                      const color = COLOR_MAP[sec.key] || "#a855f7";
-                      const isOpen = expandedSections[sec.key] ?? DEFAULT_OPEN.has(sec.key);
+                <div className="space-y-3">
+                  {intel?.sections && intel.sections.map((sec: any, idx: number) => {
+                    const COLOR_MAP: Record<string, string> = {
+                      tldr: "#a855f7", context: "#3b82f6", sound_dna: "#f59e0b",
+                      identification: "#22c55e", references: "#ec4899", overlap: "#f97316",
+                      use_cases: "#06b6d4", explore: "#8b5cf6",
+                    };
+                    const DEFAULT_OPEN = new Set(["tldr", "context", "sound_dna"]);
+                    const color = COLOR_MAP[sec.key] || "#a855f7";
+                    const isOpen = expandedSections[sec.key] ?? DEFAULT_OPEN.has(sec.key);
 
-                      return (
-                        <div key={sec.key} className="glass rounded-xl overflow-hidden animate-fade-up" style={{ animationDelay: `${0.1 + idx * 0.04}s` }}>
-                          <button onClick={() => toggleSection(sec.key)}
-                            className="w-full flex items-center justify-between px-5 py-3.5 text-left transition-all duration-200"
-                            style={{ background: `${color}0C` }}>
-                            <h3 className="text-xs font-bold flex items-center gap-2 uppercase tracking-wider">
-                              <span>{sec.icon}</span><span>{sec.title}</span>
-                            </h3>
-                            <span className="text-[9px] font-semibold px-2.5 py-0.5 rounded-full" style={{ background: "rgba(255,255,255,0.06)", color: "var(--text-dim)" }}>
-                              {isOpen ? "Hide" : "Show"}
-                            </span>
-                          </button>
+                    return (
+                      <div key={sec.key} className="glass rounded-xl overflow-hidden animate-fade-up" style={{ animationDelay: `${0.1 + idx * 0.04}s` }}>
+                        <button onClick={() => toggleSection(sec.key)}
+                          className="w-full flex items-center justify-between px-5 py-3.5 text-left transition-all duration-200"
+                          style={{ background: `${color}0C` }}>
+                          <h3 className="text-xs font-bold flex items-center gap-2 uppercase tracking-wider">
+                            <span>{sec.icon}</span><span>{sec.title}</span>
+                          </h3>
+                          <span className="text-[9px] font-semibold px-2.5 py-0.5 rounded-full" style={{ background: "rgba(255,255,255,0.06)", color: "var(--text-dim)" }}>
+                            {isOpen ? "Hide" : "Show"}
+                          </span>
+                        </button>
 
-                          {isOpen && sec.layout === "full" && (
-                            <div className="px-5 pb-4 space-y-1.5">
-                              {(sec.bullets || []).map((line: string, i: number) => (
-                                <div key={i} className="flex items-start gap-2.5 py-0.5">
-                                  <span className="text-[10px] mt-0.5 shrink-0" style={{ color }}>▸</span>
-                                  <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line}</p>
+                        {isOpen && sec.layout === "full" && (
+                          <div className="px-5 pb-4 space-y-1.5">
+                            {(sec.bullets || []).map((line: string, i: number) => (
+                              <div key={i} className="flex items-start gap-2.5 py-0.5">
+                                <span className="text-[10px] mt-0.5 shrink-0" style={{ color }}>▸</span>
+                                <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line}</p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {isOpen && sec.layout === "side_by_side" && (
+                          <div style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
+                            {allProfiles.map((profile, colIdx) => {
+                              const items = colIdx === 0 ? (sec.a?.items || [])
+                                : colIdx === 1 ? (sec.b?.items || [])
+                                : buildGenreItems(profile, sec.key);
+                              return (
+                                <div key={colIdx} className="px-5 py-4 space-y-2.5" style={{ borderRight: colIdx < allProfiles.length - 1 ? "1px solid var(--card-border)" : "none" }}>
+                                  <p className="text-[10px] font-bold uppercase tracking-widest mb-2" style={{ color: SLOT_COLORS[colIdx] }}>{titleCase(inputs[colIdx] || profile.name || "")}</p>
+                                  {items.map((item: any, i: number) => (
+                                    <div key={i}>
+                                      <span className="text-[9px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-dim)" }}>{item.label}</span>
+                                      <p className="text-xs mt-0.5 leading-relaxed" style={{ color: "var(--text-mid)" }}>{item.value}</p>
+                                    </div>
+                                  ))}
                                 </div>
-                              ))}
-                            </div>
-                          )}
-
-                          {isOpen && sec.layout === "side_by_side" && (
-                            <div style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
-                              {allProfiles.map((profile, colIdx) => {
-                                const items = colIdx === 0 ? (sec.a?.items || [])
-                                  : colIdx === 1 ? (sec.b?.items || [])
-                                  : buildGenreItems(profile, sec.key);
-                                return (
-                                  <div key={colIdx} className="px-5 py-4 space-y-2.5" style={{ borderRight: colIdx < allProfiles.length - 1 ? "1px solid var(--card-border)" : "none" }}>
-                                    <p className="text-[10px] font-bold uppercase tracking-widest mb-2" style={{ color: SLOT_COLORS[colIdx] }}>{titleCase(inputs[colIdx] || profile.name || "")}</p>
-                                    {items.map((item: any, i: number) => (
-                                      <div key={i}>
-                                        <span className="text-[9px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-dim)" }}>{item.label}</span>
-                                        <p className="text-xs mt-0.5 leading-relaxed" style={{ color: "var(--text-mid)" }}>{item.value}</p>
-                                      </div>
-                                    ))}
-                                  </div>
-                                );
-                              })}
-                              {sec.shared && sec.shared.length > 0 && (
-                                <div className="px-5 pb-3 pt-1.5" style={{ gridColumn: `1 / -1`, borderTop: "1px solid var(--card-border)" }}>
-                                  <span className="text-[9px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-dim)" }}>Bridge Artists</span>
-                                  <p className="text-xs mt-0.5" style={{ color: "var(--text-mid)" }}>{sec.shared.join(", ")}</p>
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-
-                    {/* Confidence strip */}
-                    {intel.confidence && (
-                      <div className="flex items-center gap-3 px-4 py-2.5 rounded-lg" style={{ background: `${confidenceColor(intel.confidence)}08`, border: `1px solid ${confidenceColor(intel.confidence)}20` }}>
-                        <span className="text-xs">✅</span>
-                        <span className="text-[10px] font-bold" style={{ color: confidenceColor(intel.confidence) }}>{intel.confidence}%</span>
-                        <p className="text-[10px]" style={{ color: "var(--text-dim)" }}>{(intel.evidence || []).join(" · ")}</p>
+                              );
+                            })}
+                            {sec.shared && sec.shared.length > 0 && (
+                              <div className="px-5 pb-3 pt-1.5" style={{ gridColumn: `1 / -1`, borderTop: "1px solid var(--card-border)" }}>
+                                <span className="text-[9px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-dim)" }}>Bridge Artists</span>
+                                <p className="text-xs mt-0.5" style={{ color: "var(--text-mid)" }}>{sec.shared.join(", ")}</p>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
-                )}
+                    );
+                  })}
+
+                  {!intel?.sections && answerFallbackLines.length > 0 && (
+                    <div className="glass p-5 rounded-xl animate-fade-up">
+                      <h3 className="text-sm font-bold mb-4">🧠 Genre Comparison Summary</h3>
+                      <div className="space-y-2">
+                        {answerFallbackLines.map((line, i) => (
+                          <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(168,85,247,0.04)", border: "1px solid rgba(168,85,247,0.08)" }}>
+                            <span className="text-[10px] mt-0.5 shrink-0" style={{ color: "var(--accent)" }}>▸</span>
+                            <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Confidence strip */}
+                  {intel?.confidence && (
+                    <div className="flex items-center gap-3 px-4 py-2.5 rounded-lg" style={{ background: `${confidenceColor(intel.confidence)}08`, border: `1px solid ${confidenceColor(intel.confidence)}20` }}>
+                      <span className="text-xs">✅</span>
+                      <span className="text-[10px] font-bold" style={{ color: confidenceColor(intel.confidence) }}>{intel.confidence}%</span>
+                      <p className="text-[10px]" style={{ color: "var(--text-dim)" }}>{(intel.evidence || []).join(" · ")}</p>
+                    </div>
+                  )}
+                </div>
               </>
             )}
 
@@ -776,7 +826,7 @@ function ComparePageInner() {
                 {(() => {
                   const sections = parseSections(result.answer || "");
                   const sectionKeys = Object.keys(sections);
-                  const entityKeys = sectionKeys.filter(k => k.startsWith("🎤") || k.startsWith("🎵") || k.startsWith("🎧"));
+                  const entityKeys = sectionKeys.filter(k => k.startsWith("entity_"));
 
                   return (
                     <>
@@ -828,6 +878,20 @@ function ComparePageInner() {
                               <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(168,85,247,0.04)", border: "1px solid rgba(168,85,247,0.08)" }}>
                                 <span className="text-[10px] mt-0.5 shrink-0" style={{ color: "var(--accent)" }}>▸</span>
                                 <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line.replace(/^• ?/, "")}</p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {!sections["differences"] && !sections["similarities"] && !sections["impact"] && answerFallbackLines.length > 0 && (
+                        <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.42s" }}>
+                          <h3 className="text-sm font-bold mb-4">🧠 Comparison Summary</h3>
+                          <div className="space-y-2">
+                            {answerFallbackLines.map((line, i) => (
+                              <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(168,85,247,0.04)", border: "1px solid rgba(168,85,247,0.08)" }}>
+                                <span className="text-[10px] mt-0.5 shrink-0" style={{ color: "var(--accent)" }}>▸</span>
+                                <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line}</p>
                               </div>
                             ))}
                           </div>
@@ -914,15 +978,14 @@ function ComparePageInner() {
             {/* ── TRACK RESULTS ── */}
             {isTrack && (() => {
               const trackProfiles = allProfiles.filter(p => p.title);
-              if (trackProfiles.length < 2) return null;
-              const tempoLabel = (bpm: number) => bpm > 140 ? "Fast" : bpm > 110 ? "Mid" : bpm > 80 ? "Slow" : "Very Slow";
 
               return (
                 <>
                   {/* Track cards */}
-                  <div className="gap-4 animate-fade-up" style={{ display: "grid", gridTemplateColumns: `repeat(${trackProfiles.length}, 1fr)`, animationDelay: "0.05s" }}>
-                    {trackProfiles.map((t, i) => (
-                      <div key={i} className="glass p-5 rounded-xl" style={{ borderTop: `3px solid ${SLOT_COLORS[i]}` }}>
+                  {trackProfiles.length > 0 && (
+                    <div className="gap-4 animate-fade-up" style={{ display: "grid", gridTemplateColumns: `repeat(${trackProfiles.length}, 1fr)`, animationDelay: "0.05s" }}>
+                      {trackProfiles.map((t, i) => (
+                        <div key={i} className="glass p-5 rounded-xl" style={{ borderTop: `3px solid ${SLOT_COLORS[i]}` }}>
                         <div className="flex items-center gap-3 mb-4">
                           {t.artwork && <img src={t.artwork} alt="" className="w-14 h-14 rounded-lg object-cover" style={{ border: `2px solid ${SLOT_COLORS[i]}40` }} loading="lazy" />}
                           <div className="min-w-0">
@@ -949,8 +1012,9 @@ function ComparePageInner() {
                           </div>
                         </div>
                       </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
 
                   {/* Audio DNA bars */}
                   {trackProfiles.length >= 2 && trackProfiles.every(t => t.features) && (
@@ -1014,6 +1078,28 @@ function ComparePageInner() {
                                 </div>
                               ))}
                             </div>
+                          </div>
+                        )}
+
+                        {!sections["differences"] && !sections["similarities"] && answerFallbackLines.length > 0 && (
+                          <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.33s" }}>
+                            <h3 className="text-sm font-bold mb-4">🧠 Track Comparison Summary</h3>
+                            <div className="space-y-2">
+                              {answerFallbackLines.map((line, i) => (
+                                <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(168,85,247,0.04)", border: "1px solid rgba(168,85,247,0.08)" }}>
+                                  <span className="text-[10px] mt-0.5 shrink-0" style={{ color: "var(--accent)" }}>▸</span>
+                                  <p className="text-xs leading-relaxed" style={{ color: "var(--text-mid)" }}>{line}</p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {trackProfiles.length < 2 && answerFallbackLines.length === 0 && (
+                          <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.34s" }}>
+                            <p className="text-xs" style={{ color: "var(--text-dim)" }}>
+                              We couldn’t load full track metadata for both tracks, but the comparison request completed.
+                            </p>
                           </div>
                         )}
                       </>
