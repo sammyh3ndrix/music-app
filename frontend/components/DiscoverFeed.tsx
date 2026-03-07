@@ -272,7 +272,7 @@ export default function DiscoverFeed(props: DiscoverFeedProps) {
       )}
 
       {/* Recently Played */}
-      {recentHistory.length > 0 && (
+      {(
         <div className="w-full mt-auto pt-10" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
           <div className="flex items-center justify-between mb-4 px-2">
             <h3 className="text-lg font-bold flex items-center gap-2" style={{ color: "rgba(255,255,255,0.7)" }}>
@@ -289,7 +289,20 @@ export default function DiscoverFeed(props: DiscoverFeedProps) {
             </div>
           </div>
           <div ref={historyRailRef} className="flex gap-3 overflow-x-auto pb-3 pretty-scroll" style={{ scrollSnapType: "x mandatory", scrollBehavior: "smooth" }}>
-            {recentHistory.map((h, i) => (
+            {recentHistory.length === 0 ? (
+              <div
+                className="shrink-0 rounded-xl p-4 text-left"
+                style={{
+                  minWidth: "320px",
+                  scrollSnapAlign: "start",
+                  background: "rgba(255,255,255,0.03)",
+                  border: "1px solid rgba(255,255,255,0.06)",
+                  color: "rgba(255,255,255,0.6)",
+                }}
+              >
+                No recent tracks yet — play something to start your history.
+              </div>
+            ) : recentHistory.map((h, i) => (
               <div key={`hist-${h.videoId || h.title}-${i}`}
                 className="shrink-0 rounded-xl overflow-hidden cursor-pointer group transition-all hover:scale-[1.03] hover:shadow-lg"
                 style={{ width: "160px", scrollSnapAlign: "start", background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}

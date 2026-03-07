@@ -38,6 +38,7 @@ const AUTO_REFILL_TARGET_ADD = 60;
 const AUTO_POOL_CAP = 120;
 const TRACK_LIKES_KEY = "vault_pulse_likes_v1";
 const AUTO_SETTINGS_KEY = "mp-auto-flow-settings-v1";
+const HISTORY_KEY = "mp-history";
 
 export type AutoFlowDiscoveryLevel = "chill" | "balanced" | "discovery";
 export type AutoFlowRefillSize = "small" | "medium" | "large";
@@ -128,9 +129,21 @@ function _loadQueue() { try { _queue = JSON.parse(localStorage.getItem(QUEUE_KEY
 function _saveQueue() { try { localStorage.setItem(QUEUE_KEY, JSON.stringify(_queue)); } catch {} _queueListeners.forEach(fn => fn()); }
 function _loadAutoStation() { try { _autoStationEnabled = localStorage.getItem(AUTO_KEY) === "1"; } catch { _autoStationEnabled = false; } }
 function _saveAutoStation() { try { localStorage.setItem(AUTO_KEY, _autoStationEnabled ? "1" : "0"); } catch {} _queueListeners.forEach(fn => fn()); }
+function _loadHistory() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+    _history = Array.isArray(raw) ? raw.slice(-10) : [];
+  } catch {
+    _history = [];
+  }
+}
+function _saveHistory() {
+  _history = _history.slice(-10);
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(_history)); } catch {}
+}
 
-// Initialize queue from storage
-if (typeof window !== "undefined") { _loadQueue(); _loadAutoStation(); _autoFlowSettings = _loadAutoFlowSettings(); }
+// Initialize module state from storage
+if (typeof window !== "undefined") { _loadQueue(); _loadAutoStation(); _loadHistory(); _autoFlowSettings = _loadAutoFlowSettings(); }
 
 // Exported for child components (QueuePanel, etc.)
 export { _queue, _saveQueue, _autoStationEnabled, _saveAutoStation, loadState };
@@ -210,8 +223,10 @@ export function stopMiniPlayerAndClear() {
   try { localStorage.removeItem(STORAGE_KEY); } catch {}
   try { localStorage.removeItem(QUEUE_KEY); } catch {}
   try { localStorage.removeItem(AUTO_KEY); } catch {}
+  try { localStorage.removeItem(HISTORY_KEY); } catch {}
   _queue = [];
   _history = [];
+  _saveHistory();
   _autoStationEnabled = false;
   _saveQueue();
   _saveAutoStation();
@@ -264,7 +279,7 @@ export function playInMiniPlayer(videoId: string, title: string, artist: string,
   // Push current track to history before switching
   if (prev?.videoId && prev.videoId !== videoId) {
     _history.push({ videoId: prev.videoId, title: prev.title, artist: prev.artist, artwork: prev.artwork, source: "auto" });
-    if (_history.length > 50) _history.shift(); // cap history
+    _saveHistory();
   }
   const state: MiniPlayerState = { videoId, title, artist, artwork, album, albumId, spotify_id, mode: loadMode() };
   saveState(state);
@@ -1192,6 +1207,7 @@ export default function MiniPlayer() {
     if (ps.currentTime > 3) { if (_player) _player.seekTo(0, true); return; }
     if (_history.length > 0) {
       const prev = _history.pop()!;
+      _saveHistory();
       // Push current track to front of queue so we can skip forward again
       const cur = loadState();
       if (cur?.videoId) _queue.unshift({ videoId: cur.videoId, title: cur.title, artist: cur.artist, artwork: cur.artwork, source: "auto" });
