@@ -137,6 +137,10 @@ app.include_router(ask_v2.router)
 from app.routes import rag as rag_router
 app.include_router(rag_router.router)
 
+# Notifications
+from app.routes import notifications as notifications_router
+app.include_router(notifications_router.router)
+
 # Lyrics + Concerts
 from app.routes import lyrics as lyrics_router
 from app.routes import concerts as concerts_router

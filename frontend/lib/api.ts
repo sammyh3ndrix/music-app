@@ -481,6 +481,23 @@ class ApiClient {
     return this.request(`/profiles/user/${username}/streams`, {}, { cacheTtlMs: 20_000 });
   }
 
+  // Notifications
+  async getNotifications(limit = 50, unreadOnly = false) {
+    return this.request(`/notifications?limit=${limit}&unread_only=${unreadOnly}`, {}, { skipCache: true });
+  }
+  async getUnreadCount() {
+    return this.request("/notifications/unread-count", {}, { skipCache: true });
+  }
+  async markNotificationRead(id: number) {
+    return this.request(`/notifications/${id}/read`, { method: "PATCH" });
+  }
+  async markAllNotificationsRead() {
+    return this.request("/notifications/read-all", { method: "PATCH" });
+  }
+  async deleteNotification(id: number) {
+    return this.request(`/notifications/${id}`, { method: "DELETE" });
+  }
+
   // Integrations
   async integrationsStatus() {
     return this.request("/integrations/status", {}, { cacheTtlMs: 10000, skipCache: true });

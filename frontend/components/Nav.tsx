@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { api } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import { stopMiniPlayerAndClear } from "@/components/MiniPlayer";
+import NotificationBell from "@/components/NotificationBell";
 
 const HomeIcon = () => (
   <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -143,6 +144,7 @@ export default function Nav() {
       </div>
 
       <div className="flex items-center gap-3">
+        <NotificationBell />
         <Link href="/dashboard" className="btn-primary-nav">
           Dashboard
         </Link>
