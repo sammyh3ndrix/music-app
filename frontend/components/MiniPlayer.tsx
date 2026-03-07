@@ -1453,15 +1453,39 @@ export default function MiniPlayer() {
                 </div>
               ) : showHistory ? (
                 <div className="overflow-y-auto pretty-scroll" style={{ maxHeight: "65vh" }}>
+                  {/* TASK 16: Replay Session button */}
+                  {history.length > 0 && (
+                    <button
+                      className="w-full mb-4 px-4 py-3 rounded-xl text-sm font-bold transition-all hover:scale-[1.01]"
+                      style={{ background: "rgba(168,85,247,0.12)", border: "1px solid rgba(168,85,247,0.25)", color: "#c084fc" }}
+                      onClick={() => {
+                        if (confirm(`Add ${history.length} tracks to queue?`)) {
+                          history.forEach(h => addToQueue({ videoId: h.videoId, title: h.title, artist: h.artist, artwork: h.artwork, source: "user" }));
+                        }
+                      }}
+                    >
+                      Replay today&apos;s {history.length} tracks
+                    </button>
+                  )}
                   <div className="text-base font-bold mb-4" style={{ color: "rgba(255,255,255,0.5)" }}>RECENTLY PLAYED</div>
-                  {history.length === 0 ? <div className="text-base" style={{ color: "rgba(255,255,255,0.25)" }}>No history yet — start playing!</div> : history.map((h, i) => (
-                    <div key={`h-${i}`} className="flex items-center gap-4 py-3 px-3 rounded-xl hover:bg-white/[0.04] cursor-pointer transition-all" onClick={() => { if (h.videoId) playInMiniPlayer(h.videoId, h.title, h.artist, h.artwork); }}>
-                      <span className="text-sm font-mono w-6 text-center" style={{ color: "rgba(255,255,255,0.25)" }}>{i + 1}</span>
-                      {h.artwork ? <img src={h.artwork} alt="" className="w-12 h-12 rounded-lg object-cover" /> : <div className="w-12 h-12 rounded-lg" style={{ background: "rgba(168,85,247,0.1)" }} />}
-                      <div className="min-w-0 flex-1"><div className="text-[16px] font-bold truncate">{h.title}</div><div className="text-[14px] truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{h.artist}</div></div>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="rgba(255,255,255,0.2)"><polygon points="7,3 21,12 7,21"/></svg>
+                  {history.length === 0 ? <div className="text-base" style={{ color: "rgba(255,255,255,0.25)" }}>No history yet — start playing!</div> : history.map((h, i) => {
+                    const titleCount = history.filter(x => x.title === h.title && x.artist === h.artist).length;
+                    return (
+                    <div key={`h-${i}`} className="flex items-center gap-4 py-3 px-3 rounded-xl hover:bg-white/[0.04] cursor-pointer transition-all group" onClick={() => { if (h.videoId) playInMiniPlayer(h.videoId, h.title, h.artist, h.artwork); }}>
+                      {h.artwork ? <img src={h.artwork} alt="" className="w-10 h-10 rounded-lg object-cover" /> : <div className="w-10 h-10 rounded-lg" style={{ background: "rgba(168,85,247,0.1)" }} />}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[16px] font-bold truncate">{h.title}</div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[14px] truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{h.artist}</span>
+                          {titleCount > 1 && <span className="text-[11px] px-1.5 py-0.5 rounded-full font-bold shrink-0" style={{ background: "rgba(168,85,247,0.15)", color: "#c084fc" }}>{titleCount}x</span>}
+                        </div>
+                      </div>
+                      <button onClick={(e) => { e.stopPropagation(); addToQueue({ videoId: h.videoId, title: h.title, artist: h.artist, artwork: h.artwork, source: "user" }); }} className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-white/10 opacity-0 group-hover:opacity-100 transition-all shrink-0" title="Add to queue">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                      </button>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="rgba(255,255,255,0.2)" className="shrink-0"><polygon points="7,3 21,12 7,21"/></svg>
                     </div>
-                  ))}
+                  );})}
                 </div>
               ) : (
                 <>
