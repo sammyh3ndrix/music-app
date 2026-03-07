@@ -137,6 +137,10 @@ app.include_router(ask_v2.router)
 from app.routes import rag as rag_router
 app.include_router(rag_router.router)
 
+# Dynamic Playlist Generation
+from app.routes import dynamic_playlist as dynamic_playlist_router
+app.include_router(dynamic_playlist_router.router)
+
 # Notifications
 from app.routes import notifications as notifications_router
 app.include_router(notifications_router.router)

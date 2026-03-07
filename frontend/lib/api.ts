@@ -481,6 +481,21 @@ class ApiClient {
     return this.request(`/profiles/user/${username}/streams`, {}, { cacheTtlMs: 20_000 });
   }
 
+  // Dynamic Playlists
+  async generatePlaylist(params: { mood?: string; genre?: string; era?: string; seed_artists?: string[]; seed_tracks?: string[]; track_count?: number; description?: string }) {
+    return this.request("/playlists/dynamic/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(params),
+    });
+  }
+  async playlistHistory(limit = 20) {
+    return this.request(`/playlists/dynamic/history?limit=${limit}`, {}, { skipCache: true });
+  }
+  async getGeneratedPlaylist(id: number) {
+    return this.request(`/playlists/dynamic/${id}`, {}, { skipCache: true });
+  }
+
   // Notifications
   async getNotifications(limit = 50, unreadOnly = false) {
     return this.request(`/notifications?limit=${limit}&unread_only=${unreadOnly}`, {}, { skipCache: true });
