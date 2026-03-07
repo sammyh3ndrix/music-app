@@ -2936,6 +2936,12 @@ const runSearch = async (q: string) => {
       } else if (cls === "editorial_question" || intentScores.editorial > 0.8) {
         effectiveMode = "ask";
       } else if (cls === "comparison") {
+        // Auto-route to /compare page with extracted entities
+        const entities = classification.extracted.comparison_entities;
+        if (entities) {
+          router.push(`/compare?a=${encodeURIComponent(entities[0])}&b=${encodeURIComponent(entities[1])}`);
+          return;
+        }
         effectiveMode = "ask";
       } else if (cls === "profile_intent") {
         effectiveMode = "profiles";

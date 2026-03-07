@@ -267,6 +267,8 @@ function ComparePageInner() {
   const [error, setError] = useState("");
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const [copied, setCopied] = useState(false);
+  const [autoRun, setAutoRun] = useState(false);
+  const [topTracksMap, setTopTracksMap] = useState<Record<string, any[]>>({});
   const [suggestionWindowStart, setSuggestionWindowStart] = useState(0);
   const [currentSuggestions, setCurrentSuggestions] = useState<[string, string][]>([]);
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -283,6 +285,7 @@ function ComparePageInner() {
   useEffect(() => { if (!api.getToken()) router.push("/login?redirect=/compare"); }, []);
 
   // Prefill from query params: /compare?mode=tracks&a=Song&b=Artist
+  const autoTriggeredRef = useRef(false);
   useEffect(() => {
     const a = searchParams.get("a") || "";
     const b = searchParams.get("b") || "";
@@ -297,6 +300,16 @@ function ComparePageInner() {
       if (a) next[0] = a;
       if (b) next[1] = b;
       setInputs(next);
+    }
+
+    // Auto-trigger comparison when both a and b are provided
+    if (a && b && !autoTriggeredRef.current) {
+      autoTriggeredRef.current = true;
+      // Defer to next tick so inputs state is set
+      setTimeout(() => {
+        autoTriggeredRef.current = false;
+        setAutoRun(true);
+      }, 100);
     }
   }, [searchParams]);
 
@@ -331,6 +344,14 @@ function ComparePageInner() {
     return () => clearInterval(interval);
   }, [mode, suggestionWindowStart, suggestionPool, currentSuggestions.length]);
 
+  // Auto-run when triggered from URL params
+  useEffect(() => {
+    if (autoRun && inputs[0].trim() && inputs[1].trim() && !loading) {
+      setAutoRun(false);
+      runCompare();
+    }
+  }, [autoRun, inputs]);
+
   // Auto-scroll to results
   useEffect(() => {
     if (showResults && resultsRef.current) resultsRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -342,8 +363,8 @@ function ComparePageInner() {
   const removeSlot = (idx: number) => { if (inputs.length > 2) setInputs(p => p.filter((_, i) => i !== idx)); };
   const swapInputs = (i: number, j: number) => setInputs(p => { const n = [...p]; [n[i], n[j]] = [n[j], n[i]]; return n; });
 
-  const goBack = () => { setResult(null); setAllProfiles([]); };
-  const resetAll = () => { setResult(null); setAllProfiles([]); setInputs(["", ""]); setError(""); };
+  const goBack = () => { setResult(null); setAllProfiles([]); setTopTracksMap({}); };
+  const resetAll = () => { setResult(null); setAllProfiles([]); setTopTracksMap({}); setInputs(["", ""]); setError(""); };
 
   const copyResults = () => {
     if (result?.answer) { navigator.clipboard.writeText(result.answer); setCopied(true); setTimeout(() => setCopied(false), 2000); }
@@ -408,6 +429,24 @@ function ComparePageInner() {
 
       setResult(data);
       setAllProfiles(profiles);
+
+      // Fetch top tracks for artist comparisons (non-blocking)
+      if (mode === "artists") {
+        const tracksMap: Record<string, any[]> = {};
+        await Promise.all(filled.map(async (artist) => {
+          try {
+            const searchData = await api.spotifySearch(artist, "track", 5);
+            const items = searchData?.tracks?.items || [];
+            tracksMap[artist] = items.map((t: any) => ({
+              title: t.name, artist: t.artists?.[0]?.name || artist,
+              artwork: t.album?.images?.[2]?.url || t.album?.images?.[0]?.url,
+              popularity: t.popularity, preview_url: t.preview_url,
+              spotify_id: t.id,
+            }));
+          } catch { tracksMap[artist] = []; }
+        }));
+        setTopTracksMap(tracksMap);
+      }
     } catch (err: any) {
       setError("Failed to generate comparison. Try again.");
       console.error(err);
@@ -811,6 +850,58 @@ function ComparePageInner() {
                                 </div>
                               </div>
                             ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Genre overlap */}
+                      {allProfiles.length >= 2 && allProfiles.every(p => p.genres?.length > 0) && (() => {
+                        const genreSets = allProfiles.map(p => new Set((p.genres || []).map((g: string) => g.toLowerCase())));
+                        const shared = [...genreSets[0]].filter(g => genreSets.slice(1).every(s => s.has(g)));
+                        if (shared.length === 0) return null;
+                        return (
+                          <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.48s" }}>
+                            <h3 className="text-sm font-bold mb-3 flex items-center gap-2"><span style={{ color: "#22c55e" }}>🔗</span> Genre Overlap</h3>
+                            <div className="flex flex-wrap gap-1.5">
+                              {shared.map(g => (
+                                <span key={g} className="px-3 py-1.5 rounded-full text-[11px] font-semibold" style={{ background: "rgba(34,197,94,0.1)", border: "1px solid rgba(34,197,94,0.25)", color: "#22c55e" }}>{titleCase(g)}</span>
+                              ))}
+                            </div>
+                            <p className="text-[10px] mt-2" style={{ color: "var(--text-dim)" }}>{shared.length} shared genre{shared.length !== 1 ? "s" : ""} across all artists</p>
+                          </div>
+                        );
+                      })()}
+
+                      {/* Top tracks per artist */}
+                      {Object.keys(topTracksMap).length > 0 && (
+                        <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.5s" }}>
+                          <h3 className="text-sm font-bold mb-4">🎵 Top Tracks</h3>
+                          <div className="gap-6" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
+                            {allProfiles.map((p, i) => {
+                              const tracks = topTracksMap[inputs[i]?.trim()] || topTracksMap[p.name] || [];
+                              return (
+                                <div key={i}>
+                                  <p className="text-[10px] font-bold uppercase tracking-widest mb-3" style={{ color: SLOT_COLORS[i] }}>{p.name || inputs[i]}</p>
+                                  <div className="space-y-1.5">
+                                    {tracks.slice(0, 5).map((t: any, j: number) => (
+                                      <div key={j} className="flex items-center gap-2 py-1.5 px-2 rounded-lg transition hover:bg-white/[0.04] cursor-pointer group"
+                                        onClick={() => t.preview_url && playTrackGlobal?.({ id: t.spotify_id, title: t.title, artist: t.artist, artwork: t.artwork, preview_url: t.preview_url })}>
+                                        <span className="text-[10px] font-bold w-4 text-center" style={{ color: "rgba(255,255,255,0.3)" }}>{j + 1}</span>
+                                        {t.artwork && <img src={t.artwork} alt="" className="w-8 h-8 rounded object-cover" loading="lazy" />}
+                                        <div className="flex-1 min-w-0">
+                                          <p className="text-[11px] font-semibold truncate group-hover:text-purple-300">{t.title}</p>
+                                          <p className="text-[9px] truncate" style={{ color: "var(--text-dim)" }}>{t.artist}</p>
+                                        </div>
+                                        {t.popularity != null && (
+                                          <span className="text-[9px] font-mono" style={{ color: "var(--text-dim)" }}>{t.popularity}</span>
+                                        )}
+                                      </div>
+                                    ))}
+                                    {tracks.length === 0 && <p className="text-[10px]" style={{ color: "var(--text-dim)" }}>No tracks found</p>}
+                                  </div>
+                                </div>
+                              );
+                            })}
                           </div>
                         </div>
                       )}

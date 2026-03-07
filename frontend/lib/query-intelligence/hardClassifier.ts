@@ -47,7 +47,9 @@ export type QueryClass =
 
 // ── Pattern definitions ──
 
-const COMPARISON_RE = /^(.+?)\s+(?:vs\.?|versus|compared?\s+to|or)\s+(.+?)$/i;
+const COMPARISON_RE = /^(.+?)\s+(?:vs\.?|versus|compared?\s+to)\s+(.+?)$/i;
+const COMPARISON_ALT_RE = /^(?:difference\s+between|compare)\s+(.+?)\s+(?:and|&)\s+(.+?)$/i;
+const COMPARISON_WHO_RE = /^(.+?)\s+or\s+(.+?)\s+(?:who\s+is\s+better|which\s+is\s+better|who\s*'?s?\s+better)$/i;
 const SONGS_LIKE_RE = /^(?:songs?|tracks?|music)\s+(?:like|similar\s+to|that\s+sound\s+like)\s+(.+)$/i;
 const BEST_OF_YEAR_RE = /^(?:best|top|greatest|biggest)\s+(?:songs?|tracks?|music|hits?|albums?)?\s*(?:of|from|in)\s+(\d{4})$/i;
 const ERA_RE = /(?:(?:early|mid|late)\s+)?(\d{4})s?\s+(?:music|songs?|tracks?|hits?|era|sound|rap|hip\s*hop|pop|rock|r&b|rnb|electronic|jazz|soul)/i;
@@ -112,7 +114,7 @@ export function hardClassify(rawQuery: string): HardClassification {
   };
 
   // ── Comparison ──
-  const compMatch = COMPARISON_RE.exec(q);
+  const compMatch = COMPARISON_RE.exec(q) || COMPARISON_ALT_RE.exec(q) || COMPARISON_WHO_RE.exec(q);
   if (compMatch) {
     extracted.comparison_entities = [compMatch[1].trim(), compMatch[2].trim()];
     scores.comparison = 0.95;
