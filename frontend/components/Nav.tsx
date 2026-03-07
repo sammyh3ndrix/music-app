@@ -87,7 +87,6 @@ const NAV_ITEMS = [
   )},
   { href: "/underground", label: "Underground", icon: <UndergroundIcon /> },
   { href: "/stats", label: "Stats", icon: <StatsIcon /> },
-  { href: "/history", label: "History", icon: <HistoryIcon /> },
   { href: "/compare", label: "Compare", icon: <CompareIcon /> },
   { href: "/playlists", label: "Library", icon: <PlaylistIcon /> },
   { href: "/sync", label: "Sync", icon: <SyncIcon /> },

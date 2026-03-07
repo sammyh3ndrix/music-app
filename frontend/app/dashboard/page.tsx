@@ -25,6 +25,8 @@ export default function DashboardPage() {
   const [continueTracks, setContinueTracks] = useState<any[]>([]);
   const [patterns, setPatterns] = useState<any>(null);
   const [hoveredRecent, setHoveredRecent] = useState<number | null>(null);
+  const [dashTab, setDashTab] = useState<"overview" | "history">("overview");
+  const [historyStats, setHistoryStats] = useState<any>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -36,6 +38,7 @@ export default function DashboardPage() {
     // Load history data
     api.getHistory({ limit: 12 }).then((d) => setRecentlyPlayed(d.items || [])).catch(() => {});
     api.getHistoryPatterns().then(setPatterns).catch(() => {});
+    api.getHistoryStats("week").then(setHistoryStats).catch(() => {});
     // Load incomplete tracks for "Continue Listening"
     const twoDaysAgo = new Date(Date.now() - 48 * 3600 * 1000).toISOString();
     api.getHistory({ limit: 20, date_from: twoDaysAgo }).then((d) => {
@@ -149,6 +152,30 @@ export default function DashboardPage() {
           </button>
         </div>
 
+        {/* Dashboard tabs */}
+        <div className="flex items-center gap-1 mb-8 p-1.5 rounded-2xl w-fit mx-auto" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
+          {([
+            { key: "overview" as const, label: "Overview", icon: "📊" },
+            { key: "history" as const, label: "History", icon: "🕐" },
+          ]).map((tab) => (
+            <button
+              key={tab.key}
+              onClick={() => setDashTab(tab.key)}
+              className="px-6 py-3 rounded-xl text-base font-bold transition-all duration-200 flex items-center gap-2"
+              style={{
+                background: dashTab === tab.key ? "rgba(168,85,247,0.18)" : "transparent",
+                color: dashTab === tab.key ? "white" : "var(--text-dim)",
+                boxShadow: dashTab === tab.key ? "0 0 18px rgba(168,85,247,0.15)" : "none",
+                border: dashTab === tab.key ? "1px solid rgba(168,85,247,0.3)" : "1px solid transparent",
+              }}
+            >
+              <span>{tab.icon}</span> {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {/* ═══ OVERVIEW TAB ═══ */}
+        {dashTab === "overview" && (<>
         {/* centered filters */}
         <div className="flex justify-center items-center gap-4 mb-8">
           {timeRanges.map((t) => (
@@ -292,6 +319,32 @@ export default function DashboardPage() {
               ))}
             </div>
           </section>
+        </div>
+        </>)}
+
+        {/* ═══ HISTORY TAB ═══ */}
+        {dashTab === "history" && (<>
+        <div className="grid grid-cols-12 gap-5">
+
+          {/* History stats banner */}
+          {historyStats && (
+            <div className="col-span-12 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+              {[
+                { label: "Tracks Played", value: historyStats.tracks_played || 0, icon: "🎵" },
+                { label: "Hours Listened", value: historyStats.total_hours || 0, icon: "⏱️" },
+                { label: "Unique Artists", value: historyStats.unique_artists || 0, icon: "🎤" },
+                { label: "Completion Rate", value: `${historyStats.avg_completion_pct || 0}%`, icon: "✅" },
+              ].map((m) => (
+                <div key={m.label} className="rounded-3xl p-6 transition-all duration-200 hover:-translate-y-1" style={cardBase}>
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="text-xl">{m.icon}</span>
+                    <p className="text-sm font-semibold" style={{ color: "var(--text-dim)" }}>{m.label}</p>
+                  </div>
+                  <p className="text-4xl font-black">{m.value}</p>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* ── TASK 13: Continue Listening ── */}
           {continueTracks.length > 0 && (
@@ -445,7 +498,17 @@ export default function DashboardPage() {
               })()}
             </section>
           )}
+
+          {/* View full history link */}
+          <div className="col-span-12 text-center py-4">
+            <button onClick={() => router.push("/history")} className="px-8 py-3 rounded-full text-base font-bold transition-all hover:-translate-y-0.5"
+              style={{ background: "rgba(168,85,247,0.15)", color: "var(--accent)", border: "1px solid rgba(168,85,247,0.3)" }}>
+              View Full History →
+            </button>
+          </div>
         </div>
+        </>)}
+
       </div>
     </div>
   );
