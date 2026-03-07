@@ -8,6 +8,8 @@ import { useRouter } from "next/navigation";
 
 type Platform = "all" | "spotify" | "deezer" | "soundcloud";
 type ViewMode = "search" | "charts" | "related";
+type ProviderCardId = "spotify" | "apple_music" | "soundcloud";
+type ProviderStatus = "connected" | "expired" | "not_connected";
 
 function RowSkeleton({ rows = 6 }: { rows?: number }) {
   return (
@@ -43,6 +45,8 @@ export default function PlatformSyncPage() {
   const [connectingProvider, setConnectingProvider] = useState<string | null>(null);
   const [integrationHealth, setIntegrationHealth] = useState<any>({});
   const [refreshingTokens, setRefreshingTokens] = useState(false);
+  const [providerLoading, setProviderLoading] = useState<Record<string, boolean>>({});
+  const [providerErrors, setProviderErrors] = useState<Record<string, string | null>>({});
   const [genres, setGenres] = useState<any[]>([]);
   const [selectedGenre, setSelectedGenre] = useState<number>(0);
   const [hoveredChip, setHoveredChip] = useState<string | null>(null);
@@ -62,23 +66,17 @@ export default function PlatformSyncPage() {
     }
   }, [router]);
 
+  useEffect(() => {
+    if (!api.getToken()) return;
+    refreshProviderState();
+  }, []);
+
 
   const loadHealth = async () => {
     try {
       const d = await api.integrationsHealth();
       setIntegrationHealth(d || {});
     } catch {}
-  };
-
-  const refreshTokens = async () => {
-    try {
-      setRefreshingTokens(true);
-      await api.refreshProviderTokens();
-      await loadHealth();
-      await loadIntegrations();
-    } finally {
-      setRefreshingTokens(false);
-    }
   };
 
   const loadIntegrations = async () => {
@@ -88,18 +86,70 @@ export default function PlatformSyncPage() {
     } catch {}
   };
 
-  const connectProvider = async (provider: string) => {
+  const refreshProviderState = async () => {
+    await Promise.allSettled([loadHealth(), loadIntegrations()]);
+  };
+
+  const setProviderBusy = (provider: string, isBusy: boolean) => {
+    setProviderLoading((prev) => ({ ...prev, [provider]: isBusy }));
+  };
+
+  const setProviderError = (provider: string, message: string | null) => {
+    setProviderErrors((prev) => ({ ...prev, [provider]: message }));
+  };
+
+  const refreshTokens = async () => {
     try {
+      setRefreshingTokens(true);
+      await api.refreshProviderTokens();
+      await refreshProviderState();
+    } finally {
+      setRefreshingTokens(false);
+    }
+  };
+
+  const connectProvider = async (provider: ProviderCardId) => {
+    try {
+      setProviderError(provider, null);
       setConnectingProvider(provider);
+      setProviderBusy(provider, true);
+
+      if (provider === "apple_music") {
+        const token = window.prompt("Paste your Apple Music user token to connect.");
+        if (!token?.trim()) return;
+        await api.appleMusicConnectWithUserToken(token.trim());
+        await refreshProviderState();
+        return;
+      }
+
       const data = await api.integrationConnect(provider);
       if (data?.auth_url) {
         window.location.href = data.auth_url;
         return;
       }
+      await refreshProviderState();
     } catch (e: any) {
-      window.dispatchEvent(new CustomEvent("app:error", { detail: { message: e?.message || `Could not connect ${provider}` } }));
+      const message = e?.message || `Could not connect ${provider}`;
+      setProviderError(provider, message);
+      window.dispatchEvent(new CustomEvent("app:error", { detail: { message } }));
     } finally {
       setConnectingProvider(null);
+      setProviderBusy(provider, false);
+    }
+  };
+
+  const syncProviderNow = async (provider: ProviderCardId) => {
+    try {
+      setProviderError(provider, null);
+      setProviderBusy(provider, true);
+      await api.integrationSync(provider);
+      await refreshProviderState();
+    } catch (e: any) {
+      const message = e?.message || `Could not sync ${provider}`;
+      setProviderError(provider, message);
+      window.dispatchEvent(new CustomEvent("app:error", { detail: { message } }));
+    } finally {
+      setProviderBusy(provider, false);
     }
   };
   // Close dropdowns on outside click
@@ -294,6 +344,52 @@ export default function PlatformSyncPage() {
     return String(n || 0);
   };
 
+  const formatLastSync = (value?: string | null) => {
+    if (!value) return "—";
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return "—";
+    return d.toLocaleString();
+  };
+
+  const normalizeProviderStatus = (provider: ProviderCardId): ProviderStatus => {
+    const integration = integrations?.[provider] || {};
+    const health = integrationHealth?.[provider] || {};
+    const connected = Boolean(integration?.connected);
+    const explicitlyExpired =
+      Boolean(integration?.expired) ||
+      health?.ok === false ||
+      String(health?.status || health?.status_code || "").toLowerCase() === "expired";
+
+    if (connected && explicitlyExpired) return "expired";
+    if (connected) return "connected";
+    return "not_connected";
+  };
+
+  const statusLabel = (status: ProviderStatus) => {
+    if (status === "connected") return "Connected";
+    if (status === "expired") return "Expired";
+    return "Not connected";
+  };
+
+  const statusStyles: Record<ProviderStatus, string> = {
+    connected: "border-emerald-400/40 bg-emerald-500/15 text-emerald-200",
+    expired: "border-amber-400/40 bg-amber-500/15 text-amber-100",
+    not_connected: "border-white/15 bg-white/5 text-white/70",
+  };
+
+  const providerCards: Array<{
+    id: ProviderCardId;
+    name: string;
+    logo: string;
+    logoBg: string;
+    connectSupported: boolean;
+    disconnectSupported: boolean;
+  }> = [
+    { id: "spotify", name: "Spotify", logo: "S", logoBg: "#1DB954", connectSupported: true, disconnectSupported: false },
+    { id: "apple_music", name: "Apple Music", logo: "", logoBg: "#f43f5e", connectSupported: true, disconnectSupported: false },
+    { id: "soundcloud", name: "SoundCloud", logo: "SC", logoBg: "#f97316", connectSupported: true, disconnectSupported: false },
+  ];
+
   const combinedResults = [
     ...spotifyResults.map((t: any) => ({
       id: `sp-${t.id}`,
@@ -354,6 +450,81 @@ export default function PlatformSyncPage() {
               </button>
             ))}
           </div>
+        </div>
+
+        {/* Provider sync cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+          {providerCards.map((provider) => {
+            const integration = integrations?.[provider.id] || {};
+            const status = normalizeProviderStatus(provider.id);
+            const busy = Boolean(providerLoading[provider.id]);
+            const error = providerErrors[provider.id];
+            const canConnect = status === "not_connected" && provider.connectSupported;
+            const canReconnect = status === "expired" && provider.connectSupported;
+            const canSync = status === "connected" || status === "expired";
+            const disconnectDisabledReason = provider.disconnectSupported ? "" : "Disconnect endpoint is not available yet";
+
+            return (
+              <div key={provider.id} className="rounded-3xl border border-white/10 bg-white/5 p-5 backdrop-blur-xl">
+                <div className="flex items-start justify-between gap-3 mb-4">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-11 h-11 rounded-xl flex items-center justify-center text-sm font-bold text-white" style={{ background: provider.logoBg }}>
+                      {provider.logo}
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold">{provider.name}</p>
+                      <p className="text-xs text-white/55">Last sync: {formatLastSync(integration?.last_sync_at)}</p>
+                    </div>
+                  </div>
+                  <span className={`text-[11px] px-2.5 py-1 rounded-full border ${statusStyles[status]}`}>{statusLabel(status)}</span>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {canConnect && (
+                    <button
+                      onClick={() => connectProvider(provider.id)}
+                      disabled={busy || connectingProvider === provider.id}
+                      className="text-xs px-3 py-1.5 rounded-lg border border-white/15 bg-white/10 hover:bg-white/15 disabled:opacity-60"
+                    >
+                      {connectingProvider === provider.id ? "Connecting..." : "Connect"}
+                    </button>
+                  )}
+
+                  {canReconnect && (
+                    <button
+                      onClick={() => connectProvider(provider.id)}
+                      disabled={busy || connectingProvider === provider.id}
+                      className="text-xs px-3 py-1.5 rounded-lg border border-amber-300/30 bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-60"
+                    >
+                      {connectingProvider === provider.id ? "Reconnecting..." : "Reconnect"}
+                    </button>
+                  )}
+
+                  <button
+                    onClick={() => syncProviderNow(provider.id)}
+                    disabled={!canSync || busy}
+                    className="text-xs px-3 py-1.5 rounded-lg border border-purple-300/30 bg-purple-500/15 hover:bg-purple-500/25 disabled:opacity-50"
+                  >
+                    {busy ? "Syncing..." : "Sync now"}
+                  </button>
+
+                  {provider.disconnectSupported ? (
+                    <button className="text-xs px-3 py-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10">Disconnect</button>
+                  ) : (
+                    <button
+                      disabled
+                      title={disconnectDisabledReason}
+                      className="text-xs px-3 py-1.5 rounded-lg border border-white/10 bg-white/5 text-white/50 cursor-not-allowed"
+                    >
+                      Disconnect
+                    </button>
+                  )}
+                </div>
+
+                {error && <p className="mt-3 text-xs text-rose-300">{error}</p>}
+              </div>
+            );
+          })}
         </div>
 
         {/* SEARCH MODE */}
