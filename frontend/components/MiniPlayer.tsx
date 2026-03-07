@@ -161,10 +161,47 @@ export function stopMiniPlayerAndClear() {
 const listeners = new Set<(s: MiniPlayerState) => void>();
 let _onTrackEnd: (() => void) | null = null;
 
+// ── History event logging ──
+function _logHistoryEvent(eventType: "play" | "skip" | "save" | "like", info: {
+  videoId?: string; title?: string; artist?: string; artwork?: string;
+  duration?: number; durationListened?: number;
+}) {
+  const token = typeof localStorage !== "undefined" ? localStorage.getItem("token") : null;
+  if (!token) return;
+  fetch("/api/history/events", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({
+      event_type: eventType,
+      track_id: info.videoId,
+      video_id: info.videoId,
+      track_title: info.title,
+      artist: info.artist,
+      artwork: info.artwork,
+      duration_listened: info.durationListened || 0,
+      track_duration: info.duration || 0,
+    }),
+  }).catch(() => {}); // fire-and-forget
+}
+
+let _playStartTime = 0;
+
 export function playInMiniPlayer(videoId: string, title: string, artist: string, artwork?: string, album?: string, spotify_id?: string, albumId?: string) {
   ensureAudioKeepAlive();
-  // Push current track to history before switching
+  // Log previous track's play duration before switching
   const prev = loadState();
+  if (prev?.videoId && prev.videoId !== videoId && _playStartTime > 0) {
+    const listened = Math.round((Date.now() - _playStartTime) / 1000);
+    const dur = ps.duration || 0;
+    const wasSkip = listened < 30 && dur > 45;
+    _logHistoryEvent(wasSkip ? "skip" : "play", {
+      videoId: prev.videoId, title: prev.title, artist: prev.artist, artwork: prev.artwork,
+      duration: dur, durationListened: listened,
+    });
+  }
+  _playStartTime = Date.now();
+
+  // Push current track to history before switching
   if (prev?.videoId && prev.videoId !== videoId) {
     _history.push({ videoId: prev.videoId, title: prev.title, artist: prev.artist, artwork: prev.artwork, source: "auto" });
     if (_history.length > 50) _history.shift(); // cap history

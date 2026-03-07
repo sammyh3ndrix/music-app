@@ -4553,7 +4553,14 @@ return (
                                     <p className="text-sm font-bold truncate">{t.name}</p>
                                     <p className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{t.artist}</p>
                                   </div>
-                                  <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ background: "rgba(168,85,247,0.1)", color: "var(--accent)" }}>Analyze ?</span>
+                                  <button onClick={(e) => { e.stopPropagation(); openTrackAnalysis({ title: t.name, artist: t.artist, id: t.spotify_id || t.id, artwork: t.image || t.artwork, preview_url: t.preview_url }); }}
+                                    className="px-2 py-0.5 rounded-full text-xs font-bold" style={{ background: "rgba(168,85,247,0.1)", color: "var(--accent)" }}>Analyze</button>
+                                  <button onClick={(e) => { e.stopPropagation(); addToQueue({ title: t.name, artist: t.artist, artwork: t.image || t.artwork, source: "user" }); }}
+                                    className="px-2 py-0.5 rounded-full text-xs font-bold" style={{ background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.7)", border: "1px solid rgba(255,255,255,0.1)" }}>+ Queue</button>
+                                  <button onClick={(e) => { e.stopPropagation(); toggleLikeTrack({ id: t.spotify_id || t.id, title: t.name, artist: t.artist, artwork: t.image || t.artwork }); }}
+                                    className="text-base transition-all hover:scale-110">
+                                    {isLikedTrack({ id: t.spotify_id || t.id, title: t.name, artist: t.artist }) ? "♥" : "♡"}
+                                  </button>
                                 </div>
                               ))}
                             </div>
@@ -4569,13 +4576,20 @@ return (
                             <h4 className="text-base font-bold mb-3">🌙 Mood Match</h4>
                             <div className="space-y-1.5">
                               {results.mood_playlist_tracks.slice(0, 6).map((t: any, i: number) => (
-                                <div key={(t.spotify_id || t.id || i) + "mood"} className="flex items-center gap-3 p-3 rounded-lg"
-                                  style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.06)" }}>
+                                <div key={(t.spotify_id || t.id || i) + "mood"} className="flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-all hover:brightness-110"
+                                  style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.06)" }}
+                                  onClick={() => playTrack({ id: t.spotify_id || t.id, title: t.title || t.name, artist: t.artist, artwork: t.artwork || t.image })}>
                                   {(t.artwork || t.image) && <img src={t.artwork || t.image} alt="" className="w-10 h-10 rounded-lg object-cover" loading="lazy" />}
                                   <div className="flex-1 min-w-0">
                                     <p className="text-sm font-bold truncate">{t.title || t.name}</p>
                                     <p className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{t.artist}</p>
                                   </div>
+                                  <button onClick={(e) => { e.stopPropagation(); addToQueue({ title: t.title || t.name, artist: t.artist, artwork: t.artwork || t.image, source: "user" }); }}
+                                    className="px-2 py-0.5 rounded-full text-xs font-bold" style={{ background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.7)", border: "1px solid rgba(255,255,255,0.1)" }}>+ Queue</button>
+                                  <button onClick={(e) => { e.stopPropagation(); toggleLikeTrack({ id: t.spotify_id || t.id, title: t.title || t.name, artist: t.artist, artwork: t.artwork || t.image }); }}
+                                    className="text-base transition-all hover:scale-110">
+                                    {isLikedTrack({ id: t.spotify_id || t.id, title: t.title || t.name, artist: t.artist }) ? "♥" : "♡"}
+                                  </button>
                                 </div>
                               ))}
                             </div>
@@ -4599,7 +4613,13 @@ return (
                                     <p className="text-sm font-bold truncate">{t.name}</p>
                                     <p className="text-xs truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{t.artist}</p>
                                   </div>
-                                  <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ background: "rgba(34,197,94,0.1)", color: "#22c55e" }}>Discover ?</span>
+                                  <button onClick={(e) => { e.stopPropagation(); addToQueue({ title: t.name || t.title, artist: t.artist, artwork: t.image || t.artwork, source: "user" }); }}
+                                    className="px-2 py-0.5 rounded-full text-xs font-bold" style={{ background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.7)", border: "1px solid rgba(255,255,255,0.1)" }}>+ Queue</button>
+                                  <button onClick={(e) => { e.stopPropagation(); toggleLikeTrack({ id: t.spotify_id || t.id, title: t.name || t.title, artist: t.artist, artwork: t.image || t.artwork }); }}
+                                    className="text-base transition-all hover:scale-110">
+                                    {isLikedTrack({ id: t.spotify_id || t.id, title: t.name || t.title, artist: t.artist }) ? "♥" : "♡"}
+                                  </button>
+                                  <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ background: "rgba(34,197,94,0.1)", color: "#22c55e" }}>Discover</span>
                                 </div>
                               ))}
                             </div>
@@ -4745,13 +4765,20 @@ return (
                                   {t.artist && <p className="text-base truncate" style={{ color: "rgba(255,255,255,0.6)" }}>{t.artist}</p>}
                                   {t.genres && <p className="text-[10px] truncate mt-0.5" style={{ color: "var(--accent)" }}>{t.genres.join(" · ")}</p>}
                                 </div>
-                                {/* Waveform preview on hover */}
-                                <div className="hidden sm:flex items-end gap-[2px] h-6 opacity-0 group-hover:opacity-100 transition-opacity mr-2">
-                                  {Array.from({ length: 5 }, (_, bi) => (
-                                    <div key={bi} className="w-[3px] rounded-full waveform-bar" style={{ height: `${40 + Math.sin(bi * 1.2) * 40}%`, background: "var(--accent)", animationDelay: `${bi * 0.1}s` }} />
-                                  ))}
-                                </div>
-                                {t.popularity && <span className="text-sm font-bold" style={{ color: "rgba(255,255,255,0.4)" }}>{t.popularity}</span>}
+                                {/* Action buttons */}
+                                <button onClick={(e) => { e.stopPropagation(); playTrack({ id: t.spotify_id || t.id, title: t.title || t.name, artist: t.artist, artwork: t.image || t.artwork }); }}
+                                  className="px-2.5 py-1 rounded-md text-xs font-bold transition-all hover:scale-105"
+                                  style={{ background: "rgba(168,85,247,0.1)", color: "var(--accent)", border: "1px solid rgba(168,85,247,0.2)" }}>▶ Play</button>
+                                <button onClick={(e) => { e.stopPropagation(); openTrackAnalysis({ id: t.spotify_id || t.id, title: t.title || t.name, artist: t.artist, artwork: t.image || t.artwork }); }}
+                                  className="px-2.5 py-1 rounded-md text-xs font-bold transition-all hover:scale-105"
+                                  style={{ background: "rgba(168,85,247,0.08)", color: "var(--accent)" }}>Analyze</button>
+                                <button onClick={(e) => { e.stopPropagation(); addToQueue({ title: t.title || t.name, artist: t.artist, artwork: t.image || t.artwork, source: "user" }); }}
+                                  className="px-2.5 py-1 rounded-md text-xs font-bold transition-all hover:scale-105"
+                                  style={{ background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.7)", border: "1px solid rgba(255,255,255,0.1)" }}>+ Queue</button>
+                                <button onClick={(e) => { e.stopPropagation(); toggleLikeTrack({ id: t.spotify_id || t.id, title: t.title || t.name, artist: t.artist, artwork: t.image || t.artwork }); }}
+                                  className="text-lg transition-all hover:scale-110">
+                                  {isLikedTrack({ id: t.spotify_id || t.id, title: t.title || t.name, artist: t.artist }) ? "♥" : "♡"}
+                                </button>
                               </div>
                             ))}
                           </div>

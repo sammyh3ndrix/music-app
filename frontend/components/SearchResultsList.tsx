@@ -167,6 +167,9 @@ export default function SearchResultsList(props: SearchResultsListProps) {
                   <span className="px-1.5 py-0.5 rounded text-[9px] font-bold" style={{ background: "rgba(34,197,94,0.08)", color: "#22c55e" }}>{audioFeatures[track.id].key}</span>
                 </div>
               )}
+              <button onClick={(e) => { e.stopPropagation(); onAddToQueue({ title: track.name, artist: track.artists?.map((a:any)=>a.name).join(", ") || "", artwork: track.album?.images?.[0]?.url, source: "user" }); }}
+                className="px-2 py-1 rounded-md text-xs font-bold transition-all hover:scale-105 opacity-0 group-hover:opacity-100"
+                style={{ background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.7)", border: "1px solid rgba(255,255,255,0.1)" }}>+ Queue</button>
               <button onClick={(e) => { e.stopPropagation(); onHandleSaveTrack(track.id); }}
                 className="w-8 h-8 rounded-lg flex items-center justify-center hover:scale-110 active:scale-90 transition-all opacity-0 group-hover:opacity-100"
                 style={{ color: savedTracks.has(track.id) ? "#a855f7" : "rgba(255,255,255,0.35)" }}>
