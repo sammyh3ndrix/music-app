@@ -107,7 +107,7 @@ export default function LibraryPage() {
     { name: "SoundCloud Uploads", icon: "", color: "#FF5500", connected: integrationStatus?.soundcloud?.connected, count: null, label: "Tracks Imported" },
   ];
 
-  const TABS: [LibraryTab, string][] = [["playlists", "Playlists"], ["likes", "Liked Songs"], ["artists", "Artists"], ["albums", "Albums"], ["history", "History"]];
+  const TABS: [LibraryTab, string][] = [["playlists", "Playlists"], ["likes", "Liked Songs"], ["artists", "Artists"], ["albums", "Albums"], ["history", "History"], ["events", "Events"]];
 
   return (
     <div className="min-h-screen relative" style={{ background: "#030108" }}>
