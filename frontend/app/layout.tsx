@@ -4,6 +4,7 @@ import ToastHost from "@/components/ToastHost";
 import MiniPlayerMount from "@/components/MiniPlayerMount";
 import InterfaceBootstrap from "@/components/InterfaceBootstrap";
 import ServiceWorkerRegistrar from "@/components/ServiceWorkerRegistrar";
+import GoogleOAuthWrapper from "@/components/GoogleOAuthWrapper";
 
 export const metadata: Metadata = {
   title: "Music Platform",
@@ -40,11 +41,13 @@ export default function RootLayout({
         />
       </head>
       <body className="antialiased">
-        <InterfaceBootstrap />
-        <ServiceWorkerRegistrar />
-        {children}
-        <ToastHost />
-        <MiniPlayerMount />
+        <GoogleOAuthWrapper>
+          <InterfaceBootstrap />
+          <ServiceWorkerRegistrar />
+          {children}
+          <ToastHost />
+          <MiniPlayerMount />
+        </GoogleOAuthWrapper>
       </body>
     </html>
   );

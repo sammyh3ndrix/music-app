@@ -247,6 +247,16 @@ class ApiClient {
     return data;
   }
 
+  async loginWithGoogle(credential: string) {
+    const data = await this.request("/auth/google", {
+      method: "POST",
+      body: JSON.stringify({ credential }),
+    });
+    this.setToken(data.access_token);
+    if (data.refresh_token) this.setRefreshToken(data.refresh_token);
+    return data;
+  }
+
   // User
   async getMe() {
     return this.request("/users/me", {}, { cacheTtlMs: 60_000 });

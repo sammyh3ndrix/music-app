@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { api } from "@/lib/api";
 import WebGLBackground from "@/components/WebGLBackground";
+import GoogleSignInButton from "@/components/GoogleSignInButton";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -131,6 +132,30 @@ export default function Register() {
               {loading ? "Creating account..." : "Create Account"}
             </button>
           </form>
+
+          <div className="flex items-center gap-3 my-6">
+            <div className="flex-1 h-px" style={{ background: "rgba(255,255,255,0.08)" }} />
+            <span className="text-[11px] font-medium" style={{ color: "var(--text-dim)" }}>or</span>
+            <div className="flex-1 h-px" style={{ background: "rgba(255,255,255,0.08)" }} />
+          </div>
+
+          <GoogleSignInButton
+            label="Sign up with Google"
+            onSuccess={async (token) => {
+              setError("");
+              setLoading(true);
+              try {
+                await api.loginWithGoogle(token);
+                try { sessionStorage.setItem("just_registered", "1"); } catch {}
+                router.push("/dashboard");
+              } catch (err: any) {
+                setError(err.message || "Google sign-up failed");
+              } finally {
+                setLoading(false);
+              }
+            }}
+            onError={(msg) => setError(msg)}
+          />
 
           <p className="mt-8 text-center text-sm" style={{ color: "var(--text-dim)" }}>
             Already have an account?{" "}
