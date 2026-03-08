@@ -9,6 +9,8 @@ import QueuePanelComponent from "./QueuePanel";
 import StashPanelComponent from "./StashPanel";
 import VinylRecord from "./VinylRecord";
 
+type MiniPlayerMode = "audio" | "video" | "dynamic-eq";
+
 interface MiniPlayerState {
   videoId: string;
   title: string;
@@ -17,7 +19,7 @@ interface MiniPlayerState {
   album?: string;
   albumId?: string;
   spotify_id?: string;
-  mode: "audio" | "video";
+  mode: MiniPlayerMode;
   timestamp?: number;
 }
 
@@ -66,8 +68,13 @@ function loadState(): MiniPlayerState | null {
 function saveState(s: MiniPlayerState) {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...s, timestamp: Date.now() })); } catch {}
 }
-function loadMode(): "audio" | "video" {
-  try { return (localStorage.getItem(MODE_KEY) as any) || "audio"; } catch { return "audio"; }
+function loadMode(): MiniPlayerMode {
+  try {
+    const raw = localStorage.getItem(MODE_KEY);
+    return raw === "video" || raw === "dynamic-eq" ? raw : "audio";
+  } catch {
+    return "audio";
+  }
 }
 function _trackKey(t: any) {
   return String(t?.id || t?.spotify_id || `${t?.title || t?.name || ""}::${t?.artist || ""}`);
@@ -818,7 +825,7 @@ function FullScreenStashList({ track, onClose }: { track: { title: string; artis
 // ── REACT COMPONENT ──
 export default function MiniPlayer() {
   const [state, setState] = useState<MiniPlayerState | null>(null);
-  const [mode, setMode] = useState<"audio" | "video">("audio");
+  const [mode, setMode] = useState<MiniPlayerMode>("audio");
   const [visible, setVisible] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
@@ -1039,7 +1046,7 @@ export default function MiniPlayer() {
   // ── TASK 3: Waveform animation (must be after ps) ──
   waveformPlayingRef.current = ps.playing;
   useEffect(() => {
-    if (!nowPlayingFull) return;
+    if (!nowPlayingFull && mode !== "dynamic-eq") return;
     let running = true;
     const animate = () => {
       if (!running) return;
@@ -1048,7 +1055,7 @@ export default function MiniPlayer() {
     };
     waveformRef.current = requestAnimationFrame(animate);
     return () => { running = false; cancelAnimationFrame(waveformRef.current); };
-  }, [nowPlayingFull]);
+  }, [nowPlayingFull, mode]);
 
   const toggleLikeCurrent = () => {
     if (!state) return;
@@ -1216,10 +1223,33 @@ export default function MiniPlayer() {
       else _searchAndPlay(prev.title, prev.artist, prev.artwork);
     } else { if (_player) _player.seekTo(0, true); }
   };
-  const toggleMode = () => { const n = mode === "audio" ? "video" : "audio"; setMode(n); try { localStorage.setItem(MODE_KEY, n); } catch {} if (state) saveState({ ...state, mode: n }); };
+  const setPlayerMode = (next: MiniPlayerMode) => {
+    setMode(next);
+    try { localStorage.setItem(MODE_KEY, next); } catch {}
+    if (state) saveState({ ...state, mode: next });
+  };
   const close = () => { setVisible(false); if (_player) try { _player.pauseVideo(); } catch {} };
   const fmt = (s: number) => `${Math.floor(s / 60)}:${Math.floor(s % 60).toString().padStart(2, "0")}`;
   const progress = ps.duration ? (ps.currentTime / ps.duration) * 100 : 0;
+
+  const dynamicEqBars = useMemo(() => {
+    const count = 28;
+    const t = waveformTick * 0.045 + ps.currentTime * 0.7;
+    const progressSignal = progress / 100;
+    const volumeSignal = Math.max(0.2, vol / 100);
+    const playingBoost = ps.playing ? 1 : 0.22;
+    return Array.from({ length: count }, (_, i) => {
+      const lane = i / Math.max(1, count - 1);
+      const envelope = 0.55 + 0.45 * Math.sin((lane * Math.PI) + t * 0.4);
+      const low = Math.sin(t * 1.3 + i * 0.35) * 0.5 + 0.5;
+      const mid = Math.sin(t * 2.1 + i * 0.85 + progressSignal * 6.2) * 0.5 + 0.5;
+      const high = Math.sin(t * 3.7 + i * 1.45 + progressSignal * 11.4) * 0.5 + 0.5;
+      const proxyLevel = (low * 0.45 + mid * 0.35 + high * 0.2) * envelope;
+      const base = 10 + lane * 22;
+      const height = base + proxyLevel * 70 * volumeSignal * playingBoost;
+      return Math.max(8, Math.min(94, height));
+    });
+  }, [waveformTick, ps.currentTime, ps.playing, progress, vol]);
 
   const handleQueueChange = useCallback(() => setQueueVersion(v => v + 1), []);
   const handleAutoStationChange = useCallback((enabled: boolean) => setAutoStationEnabled(enabled), []);
@@ -1235,6 +1265,7 @@ export default function MiniPlayer() {
   if (!visible || !state?.videoId) return null;
 
   const isVideo = mode === "video";
+  const isDynamicEq = mode === "dynamic-eq";
 
   const openStashPanel = () => { setStashOpen(true); setMiniMenu(false); setShowQueue(false); };
 
@@ -1388,6 +1419,7 @@ export default function MiniPlayer() {
   if (nowPlayingFull) {
     const history = getHistory();
     const isFullVideo = mode === "video";
+    const isFullDynamicEq = mode === "dynamic-eq";
     const nextInQueue = queue.length > 0 ? queue[0] : null;
     const timeRemaining = ps.duration > 0 ? ps.duration - ps.currentTime : Infinity;
     const showCrossfade = timeRemaining <= 15 && timeRemaining > 0 && nextInQueue !== null;
@@ -1698,6 +1730,18 @@ export default function MiniPlayer() {
                 </div>
               ) : (
                 <>
+                  {isFullDynamicEq && (
+                    <div className="mb-6 p-4 rounded-2xl" style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.2)" }}>
+                      <div className="flex items-end gap-1 h-[120px]">
+                        {dynamicEqBars.map((height, i) => (
+                          <div key={`deq-full-${i}`} className="flex-1 rounded-t-md" style={{ height: `${Math.max(14, height)}%`, background: "linear-gradient(to top, rgba(139,92,246,0.95), rgba(216,180,254,0.9))", transition: "height 90ms linear" }} />
+                        ))}
+                      </div>
+                      <div className="mt-3 text-[12px] font-semibold" style={{ color: "rgba(196,181,253,0.9)" }}>
+                        Visualizer only — does not alter audio output.
+                      </div>
+                    </div>
+                  )}
                   {/* Track info — LARGE */}
                   <div className="mb-10">
                     <h1 className="font-black leading-tight hover:underline cursor-pointer" style={{ fontSize: "clamp(28px, 3.5vw, 48px)", letterSpacing: "-0.02em" }} onClick={handleTitleClick}>{state.title}</h1>
@@ -1778,13 +1822,20 @@ export default function MiniPlayer() {
                         <span style={{ fontSize: "22px" }}>🧠</span>
                       </button>
 
-                      {/* Audio / Video toggle — exits full screen for video */}
+                      {/* Mode toggle */}
                       <div className="flex rounded-full overflow-hidden ml-2" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
-                        <button onClick={() => { if (isFullVideo) { toggleMode(); } }} className="px-3 py-1.5 text-[12px] font-bold transition-all"
-                          style={{ background: !isFullVideo ? "rgba(168,85,247,0.25)" : "transparent", color: !isFullVideo ? "#c084fc" : "rgba(255,255,255,0.25)" }}>Audio</button>
-                        <button onClick={() => { if (!isFullVideo) { toggleMode(); setNowPlayingFull(false); } }} className="px-3 py-1.5 text-[12px] font-bold transition-all"
+                        <button onClick={() => setPlayerMode("audio")} className="px-3 py-1.5 text-[12px] font-bold transition-all"
+                          style={{ background: !isFullVideo && !isFullDynamicEq ? "rgba(168,85,247,0.25)" : "transparent", color: !isFullVideo && !isFullDynamicEq ? "#c084fc" : "rgba(255,255,255,0.25)" }}>Audio</button>
+                        <button onClick={() => { setPlayerMode("video"); setNowPlayingFull(false); }} className="px-3 py-1.5 text-[12px] font-bold transition-all"
                           style={{ background: isFullVideo ? "rgba(168,85,247,0.25)" : "transparent", color: isFullVideo ? "#c084fc" : "rgba(255,255,255,0.25)" }}>Video</button>
+                        <button onClick={() => setPlayerMode("dynamic-eq")} className="px-3 py-1.5 text-[12px] font-bold transition-all"
+                          style={{ background: isFullDynamicEq ? "rgba(168,85,247,0.25)" : "transparent", color: isFullDynamicEq ? "#c084fc" : "rgba(255,255,255,0.25)" }}>Dynamic EQ</button>
                       </div>
+                      {isFullDynamicEq && (
+                        <div className="text-[11px] font-semibold ml-2" style={{ color: "rgba(196,181,253,0.85)" }}>
+                          Visualizer only — does not alter audio output.
+                        </div>
+                      )}
 
                       {/* Meet the Artist */}
                       <button onClick={() => { setNowPlayingFull(false); handleArtistClick(); }} className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/5 transition-all" title="Meet the Artist">
@@ -1907,6 +1958,18 @@ export default function MiniPlayer() {
           boxShadow: "0 -4px 40px rgba(0,0,0,0.6)",
         }}>
           {isVideo && <div className="w-full" style={{ aspectRatio: "16/9", maxHeight: "42vh", minHeight: "220px", background: "#000" }} />}
+          {isDynamicEq && (
+            <div className="w-full flex flex-col justify-end" style={{ aspectRatio: "16/9", maxHeight: "42vh", minHeight: "220px", background: "linear-gradient(180deg, rgba(12,9,24,0.95), rgba(8,6,18,1))", borderBottom: "1px solid rgba(168,85,247,0.12)" }}>
+              <div className="flex-1 flex items-end justify-center gap-1 px-8 pb-5 pt-6">
+                {dynamicEqBars.map((height, i) => (
+                  <div key={`deq-main-${i}`} style={{ width: "100%", maxWidth: "12px", height: `${height}%`, borderRadius: "999px", background: "linear-gradient(to top, rgba(124,58,237,0.95), rgba(196,181,253,0.85))", opacity: ps.playing ? 0.95 : 0.4, transition: "height 90ms linear, opacity 180ms ease" }} />
+                ))}
+              </div>
+              <div className="px-6 pb-4 text-center text-[12px] font-semibold" style={{ color: "rgba(196,181,253,0.9)" }}>
+                Visualizer only — does not alter audio output.
+              </div>
+            </div>
+          )}
 
           {/* Progress bar */}
           <div className="relative group" style={{ height: "4px" }}>
@@ -2084,10 +2147,12 @@ export default function MiniPlayer() {
               </button>
 
               <div className="flex rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.06)" }}>
-                <button onClick={() => isVideo && toggleMode()} className="px-2.5 py-1 text-[11px] font-bold transition-all"
-                  style={{ background: !isVideo ? "rgba(168,85,247,0.25)" : "transparent", color: !isVideo ? "#c084fc" : "rgba(255,255,255,0.2)" }}>Audio</button>
-                <button onClick={() => !isVideo && toggleMode()} className="px-2.5 py-1 text-[11px] font-bold transition-all"
+                <button onClick={() => setPlayerMode("audio")} className="px-2.5 py-1 text-[11px] font-bold transition-all"
+                  style={{ background: !isVideo && !isDynamicEq ? "rgba(168,85,247,0.25)" : "transparent", color: !isVideo && !isDynamicEq ? "#c084fc" : "rgba(255,255,255,0.2)" }}>Audio</button>
+                <button onClick={() => setPlayerMode("video")} className="px-2.5 py-1 text-[11px] font-bold transition-all"
                   style={{ background: isVideo ? "rgba(168,85,247,0.25)" : "transparent", color: isVideo ? "#c084fc" : "rgba(255,255,255,0.2)" }}>Video</button>
+                <button onClick={() => setPlayerMode("dynamic-eq")} className="px-2.5 py-1 text-[11px] font-bold transition-all"
+                  style={{ background: isDynamicEq ? "rgba(168,85,247,0.25)" : "transparent", color: isDynamicEq ? "#c084fc" : "rgba(255,255,255,0.2)" }}>Dynamic EQ</button>
               </div>
 
               <div className="flex items-center gap-1">

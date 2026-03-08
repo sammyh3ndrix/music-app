@@ -18,7 +18,7 @@ interface PlaybackState {
   artwork: string;
   album: string;
   spotify_id: string;
-  mode: "audio" | "video";
+  mode: "audio" | "video" | "dynamic-eq";
   playing: boolean;
   currentTime: number;
   duration: number;
