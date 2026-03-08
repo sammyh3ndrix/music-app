@@ -1048,9 +1048,14 @@ export default function MiniPlayer() {
   useEffect(() => {
     if (!nowPlayingFull && mode !== "dynamic-eq") return;
     let running = true;
-    const animate = () => {
+    let lastFrame = 0;
+    const frameMs = 1000 / 24; // keep smooth enough while avoiding 60fps React re-renders
+    const animate = (ts: number) => {
       if (!running) return;
-      if (waveformPlayingRef.current) setWaveformTick(t => t + 1);
+      if (waveformPlayingRef.current && ts - lastFrame >= frameMs) {
+        lastFrame = ts;
+        setWaveformTick(t => t + 1);
+      }
       waveformRef.current = requestAnimationFrame(animate);
     };
     waveformRef.current = requestAnimationFrame(animate);
@@ -1234,20 +1239,47 @@ export default function MiniPlayer() {
 
   const dynamicEqBars = useMemo(() => {
     const count = 28;
-    const t = waveformTick * 0.045 + ps.currentTime * 0.7;
+    const t = waveformTick * 0.058 + ps.currentTime * 0.72;
     const progressSignal = progress / 100;
-    const volumeSignal = Math.max(0.2, vol / 100);
-    const playingBoost = ps.playing ? 1 : 0.22;
+    const volumeSignal = Math.max(0.18, vol / 100);
+    const playingBoost = ps.playing ? 1 : 0.2;
+
     return Array.from({ length: count }, (_, i) => {
       const lane = i / Math.max(1, count - 1);
-      const envelope = 0.55 + 0.45 * Math.sin((lane * Math.PI) + t * 0.4);
-      const low = Math.sin(t * 1.3 + i * 0.35) * 0.5 + 0.5;
-      const mid = Math.sin(t * 2.1 + i * 0.85 + progressSignal * 6.2) * 0.5 + 0.5;
-      const high = Math.sin(t * 3.7 + i * 1.45 + progressSignal * 11.4) * 0.5 + 0.5;
-      const proxyLevel = (low * 0.45 + mid * 0.35 + high * 0.2) * envelope;
-      const base = 10 + lane * 22;
-      const height = base + proxyLevel * 70 * volumeSignal * playingBoost;
-      return Math.max(8, Math.min(94, height));
+      const normalized = i / count;
+      const isLow = normalized < 0.33;
+      const isMid = normalized >= 0.33 && normalized < 0.7;
+
+      const bassCore = Math.sin(t * 0.9 + i * 0.22 + progressSignal * 1.4) * 0.5 + 0.5;
+      const bassPulse = Math.sin(t * 0.46 + i * 0.08) * 0.5 + 0.5;
+      const midCore = Math.sin(t * 1.85 + i * 0.64 + progressSignal * 5.8) * 0.5 + 0.5;
+      const midAccent = Math.sin(t * 1.2 + i * 0.38) * 0.5 + 0.5;
+      const highCore = Math.sin(t * 3.4 + i * 1.25 + progressSignal * 11.6) * 0.5 + 0.5;
+      const highShimmer = Math.sin(t * 4.6 + i * 1.9) * 0.5 + 0.5;
+
+      const bandSignal = isLow
+        ? bassCore * 0.7 + bassPulse * 0.3
+        : isMid
+          ? midCore * 0.75 + midAccent * 0.25
+          : highCore * 0.65 + highShimmer * 0.35;
+
+      const lowWeight = Math.max(0, 1 - normalized * 2.2);
+      const highWeight = Math.max(0, (normalized - 0.56) * 2.4);
+      const crossBandGlue = bassCore * 0.18 + midCore * 0.24 + highCore * 0.18;
+      const groupEnvelope = isLow ? 0.96 : isMid ? 0.78 : 0.62;
+      const travel = 0.6 + 0.4 * Math.sin(lane * Math.PI * 1.5 + t * 0.5);
+
+      const base = isLow ? 18 : isMid ? 14 : 10;
+      const dynamicRange =
+        (isLow ? 70 : isMid ? 58 : 46) *
+        (1 + lowWeight * 0.3 + highWeight * 0.22);
+
+      const height =
+        base +
+        (((bandSignal * groupEnvelope) + crossBandGlue * 0.35) * travel) *
+        dynamicRange * volumeSignal * playingBoost;
+
+      return Math.max(7, Math.min(96, height));
     });
   }, [waveformTick, ps.currentTime, ps.playing, progress, vol]);
 
@@ -1733,9 +1765,19 @@ export default function MiniPlayer() {
                   {isFullDynamicEq && (
                     <div className="mb-6 p-4 rounded-2xl" style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.2)" }}>
                       <div className="flex items-end gap-1 h-[120px]">
-                        {dynamicEqBars.map((height, i) => (
-                          <div key={`deq-full-${i}`} className="flex-1 rounded-t-md" style={{ height: `${Math.max(14, height)}%`, background: "linear-gradient(to top, rgba(139,92,246,0.95), rgba(216,180,254,0.9))", transition: "height 90ms linear" }} />
-                        ))}
+                        {dynamicEqBars.map((height, i) => {
+                          const zone = i / dynamicEqBars.length;
+                          const fill = zone < 0.33
+                            ? "linear-gradient(to top, rgba(124,58,237,0.95), rgba(236,72,153,0.82))"
+                            : zone < 0.7
+                              ? "linear-gradient(to top, rgba(139,92,246,0.95), rgba(56,189,248,0.85))"
+                              : "linear-gradient(to top, rgba(59,130,246,0.92), rgba(125,211,252,0.88))";
+                          return (
+                            <div key={`deq-full-${i}`} className="relative flex-1 rounded-t-md overflow-visible" style={{ height: `${Math.max(14, height)}%`, background: fill, boxShadow: "0 0 14px rgba(168,85,247,0.3)", transition: "height 100ms linear" }}>
+                              <div className="absolute -top-1 left-1/2 -translate-x-1/2 rounded-full" style={{ width: "68%", height: "2px", background: "rgba(255,255,255,0.8)", opacity: 0.7 }} />
+                            </div>
+                          );
+                        })}
                       </div>
                       <div className="mt-3 text-[12px] font-semibold" style={{ color: "rgba(196,181,253,0.9)" }}>
                         Visualizer only — does not alter audio output.
@@ -1823,13 +1865,13 @@ export default function MiniPlayer() {
                       </button>
 
                       {/* Mode toggle */}
-                      <div className="flex rounded-full overflow-hidden ml-2" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
-                        <button onClick={() => setPlayerMode("audio")} className="px-3 py-1.5 text-[12px] font-bold transition-all"
-                          style={{ background: !isFullVideo && !isFullDynamicEq ? "rgba(168,85,247,0.25)" : "transparent", color: !isFullVideo && !isFullDynamicEq ? "#c084fc" : "rgba(255,255,255,0.25)" }}>Audio</button>
-                        <button onClick={() => { setPlayerMode("video"); setNowPlayingFull(false); }} className="px-3 py-1.5 text-[12px] font-bold transition-all"
-                          style={{ background: isFullVideo ? "rgba(168,85,247,0.25)" : "transparent", color: isFullVideo ? "#c084fc" : "rgba(255,255,255,0.25)" }}>Video</button>
-                        <button onClick={() => setPlayerMode("dynamic-eq")} className="px-3 py-1.5 text-[12px] font-bold transition-all"
-                          style={{ background: isFullDynamicEq ? "rgba(168,85,247,0.25)" : "transparent", color: isFullDynamicEq ? "#c084fc" : "rgba(255,255,255,0.25)" }}>Dynamic EQ</button>
+                      <div className="flex items-center gap-1.5 p-1 rounded-2xl ml-2" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
+                        <button onClick={() => setPlayerMode("audio")} className="px-4 py-1.5 text-[12px] font-bold rounded-xl transition-all min-w-[66px]"
+                          style={{ background: !isFullVideo && !isFullDynamicEq ? "rgba(168,85,247,0.25)" : "transparent", color: !isFullVideo && !isFullDynamicEq ? "#c084fc" : "rgba(255,255,255,0.42)" }}>Audio</button>
+                        <button onClick={() => { setPlayerMode("video"); setNowPlayingFull(false); }} className="px-4 py-1.5 text-[12px] font-bold rounded-xl transition-all min-w-[66px]"
+                          style={{ background: isFullVideo ? "rgba(168,85,247,0.25)" : "transparent", color: isFullVideo ? "#c084fc" : "rgba(255,255,255,0.42)" }}>Video</button>
+                        <button onClick={() => setPlayerMode("dynamic-eq")} className="px-4 py-1.5 text-[12px] font-bold rounded-xl transition-all min-w-[98px]"
+                          style={{ background: isFullDynamicEq ? "rgba(168,85,247,0.25)" : "transparent", color: isFullDynamicEq ? "#c084fc" : "rgba(255,255,255,0.42)" }}>Dynamic EQ</button>
                       </div>
                       {isFullDynamicEq && (
                         <div className="text-[11px] font-semibold ml-2" style={{ color: "rgba(196,181,253,0.85)" }}>
@@ -1961,9 +2003,19 @@ export default function MiniPlayer() {
           {isDynamicEq && (
             <div className="w-full flex flex-col justify-end" style={{ aspectRatio: "16/9", maxHeight: "42vh", minHeight: "220px", background: "linear-gradient(180deg, rgba(12,9,24,0.95), rgba(8,6,18,1))", borderBottom: "1px solid rgba(168,85,247,0.12)" }}>
               <div className="flex-1 flex items-end justify-center gap-1 px-8 pb-5 pt-6">
-                {dynamicEqBars.map((height, i) => (
-                  <div key={`deq-main-${i}`} style={{ width: "100%", maxWidth: "12px", height: `${height}%`, borderRadius: "999px", background: "linear-gradient(to top, rgba(124,58,237,0.95), rgba(196,181,253,0.85))", opacity: ps.playing ? 0.95 : 0.4, transition: "height 90ms linear, opacity 180ms ease" }} />
-                ))}
+                {dynamicEqBars.map((height, i) => {
+                  const zone = i / dynamicEqBars.length;
+                  const fill = zone < 0.33
+                    ? "linear-gradient(to top, rgba(124,58,237,0.98), rgba(244,114,182,0.82))"
+                    : zone < 0.7
+                      ? "linear-gradient(to top, rgba(168,85,247,0.96), rgba(56,189,248,0.8))"
+                      : "linear-gradient(to top, rgba(59,130,246,0.9), rgba(125,211,252,0.82))";
+                  return (
+                    <div key={`deq-main-${i}`} className="relative" style={{ width: "100%", maxWidth: "12px", height: `${height}%`, borderRadius: "999px", background: fill, opacity: ps.playing ? 0.97 : 0.4, boxShadow: "0 0 16px rgba(124,58,237,0.32)", transition: "height 100ms linear, opacity 180ms ease" }}>
+                      <div className="absolute -top-[3px] left-1/2 -translate-x-1/2 rounded-full" style={{ width: "72%", height: "2px", background: "rgba(255,255,255,0.85)", opacity: 0.75 }} />
+                    </div>
+                  );
+                })}
               </div>
               <div className="px-6 pb-4 text-center text-[12px] font-semibold" style={{ color: "rgba(196,181,253,0.9)" }}>
                 Visualizer only — does not alter audio output.
@@ -2146,13 +2198,13 @@ export default function MiniPlayer() {
                 {queue.length > 0 && <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center" style={{ background: "#a855f7", color: "white" }}>{queue.length > 9 ? "9+" : queue.length}</span>}
               </button>
 
-              <div className="flex rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.06)" }}>
-                <button onClick={() => setPlayerMode("audio")} className="px-2.5 py-1 text-[11px] font-bold transition-all"
-                  style={{ background: !isVideo && !isDynamicEq ? "rgba(168,85,247,0.25)" : "transparent", color: !isVideo && !isDynamicEq ? "#c084fc" : "rgba(255,255,255,0.2)" }}>Audio</button>
-                <button onClick={() => setPlayerMode("video")} className="px-2.5 py-1 text-[11px] font-bold transition-all"
-                  style={{ background: isVideo ? "rgba(168,85,247,0.25)" : "transparent", color: isVideo ? "#c084fc" : "rgba(255,255,255,0.2)" }}>Video</button>
-                <button onClick={() => setPlayerMode("dynamic-eq")} className="px-2.5 py-1 text-[11px] font-bold transition-all"
-                  style={{ background: isDynamicEq ? "rgba(168,85,247,0.25)" : "transparent", color: isDynamicEq ? "#c084fc" : "rgba(255,255,255,0.2)" }}>Dynamic EQ</button>
+              <div className="flex items-center gap-1 p-1 rounded-2xl" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.06)" }}>
+                <button onClick={() => setPlayerMode("audio")} className="px-3 py-1.5 text-[11px] font-bold rounded-xl transition-all min-w-[58px]"
+                  style={{ background: !isVideo && !isDynamicEq ? "rgba(168,85,247,0.25)" : "transparent", color: !isVideo && !isDynamicEq ? "#c084fc" : "rgba(255,255,255,0.4)" }}>Audio</button>
+                <button onClick={() => setPlayerMode("video")} className="px-3 py-1.5 text-[11px] font-bold rounded-xl transition-all min-w-[58px]"
+                  style={{ background: isVideo ? "rgba(168,85,247,0.25)" : "transparent", color: isVideo ? "#c084fc" : "rgba(255,255,255,0.4)" }}>Video</button>
+                <button onClick={() => setPlayerMode("dynamic-eq")} className="px-3 py-1.5 text-[11px] font-bold rounded-xl transition-all min-w-[86px]"
+                  style={{ background: isDynamicEq ? "rgba(168,85,247,0.25)" : "transparent", color: isDynamicEq ? "#c084fc" : "rgba(255,255,255,0.4)" }}>Dynamic EQ</button>
               </div>
 
               <div className="flex items-center gap-1">
