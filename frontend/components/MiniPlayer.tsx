@@ -771,6 +771,38 @@ function injectCSS() {
   document.head.appendChild(s);
 }
 
+const DYNAMIC_EQ_BAR_COUNT = 28;
+const DYNAMIC_EQ_IDLE_FPS = 5;
+const DYNAMIC_EQ_ACTIVE_FPS = 30;
+
+function _captureReadOnlyStream(el: HTMLMediaElement): MediaStream | null {
+  try {
+    const anyEl = el as any;
+    if (typeof anyEl.captureStream === "function") return anyEl.captureStream();
+    if (typeof anyEl.mozCaptureStream === "function") return anyEl.mozCaptureStream();
+  } catch {}
+  return null;
+}
+
+function _isEqContainerVisible(el: HTMLElement | null) {
+  if (!el || !document.body.contains(el)) return false;
+  const rect = el.getBoundingClientRect();
+  if (rect.width < 2 || rect.height < 2) return false;
+  return rect.bottom >= 0 && rect.top <= window.innerHeight;
+}
+
+function _applyEqBars(bars: Array<HTMLElement | null>, heights: Float32Array, paused: boolean) {
+  const len = Math.min(bars.length, heights.length);
+  const opacity = paused ? "0.4" : "0.97";
+  for (let i = 0; i < len; i++) {
+    const node = bars[i];
+    if (!node) continue;
+    const h = Math.max(7, Math.min(96, heights[i]));
+    node.style.height = `${h}%`;
+    node.style.opacity = opacity;
+  }
+}
+
 // ── INLINE STASH LIST (for full-screen mode) ──
 function FullScreenStashList({ track, onClose }: { track: { title: string; artist: string; artwork?: string; videoId?: string; spotify_id?: string }; onClose: () => void }) {
   const [playlists, setPlaylists] = useState<any[]>([]);
@@ -1031,36 +1063,163 @@ export default function MiniPlayer() {
   // ── TASK 13: Keyboard shortcut overlay ──
   const [showShortcuts, setShowShortcuts] = useState(false);
 
-  // ── TASK 3: Waveform animation tick ──
-  const [waveformTick, setWaveformTick] = useState(0);
-  const waveformRef = useRef<number>(0);
-  const waveformPlayingRef = useRef(false);
+  const dynamicEqMainBarsRef = useRef<Array<HTMLDivElement | null>>([]);
+  const dynamicEqFullBarsRef = useRef<Array<HTMLDivElement | null>>([]);
+  const dynamicEqMainWrapRef = useRef<HTMLDivElement | null>(null);
+  const dynamicEqFullWrapRef = useRef<HTMLDivElement | null>(null);
+  const dynamicEqLoopRef = useRef<{
+    raf: number;
+    lastTs: number;
+    phase: number;
+    ctx: AudioContext | null;
+    analyser: AnalyserNode | null;
+    streamSource: MediaStreamAudioSourceNode | null;
+    stream: MediaStream | null;
+    bins: any;
+    heights: Float32Array;
+    mediaEl: HTMLMediaElement | null;
+  }>({
+    raf: 0,
+    lastTs: 0,
+    phase: 0,
+    ctx: null,
+    analyser: null,
+    streamSource: null,
+    stream: null,
+    bins: null,
+    heights: new Float32Array(DYNAMIC_EQ_BAR_COUNT),
+    mediaEl: null,
+  });
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const ps = useMemo(() => getPlayerState(), [renderTick]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const queue = useMemo(() => getQueue(), [renderTick, queueVersion]);
 
-  // syncLiked defined below with useCallback
-
-  // ── TASK 3: Waveform animation (must be after ps) ──
-  waveformPlayingRef.current = ps.playing;
   useEffect(() => {
-    if (!nowPlayingFull && mode !== "dynamic-eq") return;
-    let running = true;
-    let lastFrame = 0;
-    const frameMs = 1000 / 24; // keep smooth enough while avoiding 60fps React re-renders
-    const animate = (ts: number) => {
-      if (!running) return;
-      if (waveformPlayingRef.current && ts - lastFrame >= frameMs) {
-        lastFrame = ts;
-        setWaveformTick(t => t + 1);
-      }
-      waveformRef.current = requestAnimationFrame(animate);
+    const loop = dynamicEqLoopRef.current;
+    const cleanAudioTap = () => {
+      try { loop.streamSource?.disconnect(); } catch {}
+      try { loop.analyser?.disconnect(); } catch {}
+      try { loop.stream?.getTracks?.().forEach(t => t.stop()); } catch {}
+      try { loop.ctx?.close?.(); } catch {}
+      loop.streamSource = null;
+      loop.analyser = null;
+      loop.bins = null;
+      loop.stream = null;
+      loop.ctx = null;
+      loop.mediaEl = null;
     };
-    waveformRef.current = requestAnimationFrame(animate);
-    return () => { running = false; cancelAnimationFrame(waveformRef.current); };
-  }, [nowPlayingFull, mode]);
+
+    const ensureAnalyser = () => {
+      if (loop.analyser) return true;
+      try {
+        const mediaEl = document.querySelector("audio, video") as HTMLMediaElement | null;
+        if (!mediaEl) return false;
+        const stream = _captureReadOnlyStream(mediaEl);
+        if (!stream || !stream.getAudioTracks().length) return false;
+
+        const Ctor = (window.AudioContext || (window as any).webkitAudioContext) as typeof AudioContext | undefined;
+        if (!Ctor) return false;
+
+        loop.ctx = new Ctor();
+        loop.stream = stream;
+        loop.mediaEl = mediaEl;
+        loop.streamSource = loop.ctx.createMediaStreamSource(stream);
+        loop.analyser = loop.ctx.createAnalyser();
+        loop.analyser.fftSize = 256;
+        loop.analyser.smoothingTimeConstant = 0.72;
+        loop.streamSource.connect(loop.analyser);
+        loop.bins = new Uint8Array(loop.analyser.frequencyBinCount);
+        if (loop.ctx.state === "suspended") void loop.ctx.resume().catch(() => {});
+        return true;
+      } catch {
+        cleanAudioTap();
+        return false;
+      }
+    };
+
+    const tick = (ts: number) => {
+      loop.raf = requestAnimationFrame(tick);
+      const activeMode = mode === "dynamic-eq";
+      const hasVisibleEq = _isEqContainerVisible(dynamicEqMainWrapRef.current) || _isEqContainerVisible(dynamicEqFullWrapRef.current);
+      const shouldRun = activeMode && visible && !collapsed && hasVisibleEq;
+      const paused = !ps.playing;
+      const hidden = document.hidden;
+      const targetFps = shouldRun && !paused && !hidden ? DYNAMIC_EQ_ACTIVE_FPS : DYNAMIC_EQ_IDLE_FPS;
+      const minDelta = 1000 / targetFps;
+      if (ts - loop.lastTs < minDelta) return;
+      loop.lastTs = ts;
+
+      const heights = loop.heights;
+      const usingAnalyser = ensureAnalyser();
+      if (usingAnalyser && loop.analyser && loop.bins && !paused && !hidden) {
+        (loop.analyser as any).getByteFrequencyData(loop.bins);
+        const bins = loop.bins;
+        const len = bins.length;
+        const lowEnd = Math.max(1, Math.floor(len * 0.2));
+        const midEnd = Math.max(lowEnd + 1, Math.floor(len * 0.58));
+
+        let low = 0, mid = 0, high = 0;
+        for (let i = 0; i < lowEnd; i++) low += bins[i];
+        for (let i = lowEnd; i < midEnd; i++) mid += bins[i];
+        for (let i = midEnd; i < len; i++) high += bins[i];
+
+        const lowNorm = (low / lowEnd) / 255;
+        const midNorm = (mid / Math.max(1, midEnd - lowEnd)) / 255;
+        const highNorm = (high / Math.max(1, len - midEnd)) / 255;
+
+        loop.phase += 0.05;
+        for (let i = 0; i < DYNAMIC_EQ_BAR_COUNT; i++) {
+          const norm = i / DYNAMIC_EQ_BAR_COUNT;
+          const isLow = norm < 0.33;
+          const isMid = norm >= 0.33 && norm < 0.7;
+          const band = isLow ? lowNorm : (isMid ? midNorm : highNorm);
+          const travel = 0.65 + 0.35 * Math.sin(loop.phase + i * 0.32);
+          const detail = 0.85 + 0.15 * Math.sin(loop.phase * 1.9 + i * 0.67);
+          const base = isLow ? 17 : (isMid ? 13 : 10);
+          const range = isLow ? 72 : (isMid ? 60 : 48);
+          heights[i] = base + band * range * travel * detail;
+        }
+      } else {
+        loop.phase += paused || hidden ? 0.02 : 0.065;
+        const baseBoost = paused || hidden ? 0.26 : 1;
+        for (let i = 0; i < DYNAMIC_EQ_BAR_COUNT; i++) {
+          const lane = i / Math.max(1, DYNAMIC_EQ_BAR_COUNT - 1);
+          const norm = i / DYNAMIC_EQ_BAR_COUNT;
+          const isLow = norm < 0.33;
+          const isMid = norm >= 0.33 && norm < 0.7;
+          const bass = Math.sin(loop.phase * 0.92 + i * 0.22) * 0.5 + 0.5;
+          const mid = Math.sin(loop.phase * 1.7 + i * 0.64) * 0.5 + 0.5;
+          const high = Math.sin(loop.phase * 3.4 + i * 1.2) * 0.5 + 0.5;
+          const bandSignal = isLow ? bass : (isMid ? mid : high);
+          const groupEnvelope = isLow ? 0.95 : (isMid ? 0.8 : 0.64);
+          const travel = 0.62 + 0.38 * Math.sin(lane * Math.PI * 1.45 + loop.phase * 0.55);
+          const base = isLow ? 18 : (isMid ? 14 : 10);
+          const dynamicRange = isLow ? 68 : (isMid ? 56 : 44);
+          heights[i] = base + bandSignal * groupEnvelope * travel * dynamicRange * baseBoost;
+        }
+      }
+
+      _applyEqBars(dynamicEqMainBarsRef.current, heights, paused || hidden);
+      _applyEqBars(dynamicEqFullBarsRef.current, heights, paused || hidden);
+    };
+
+    loop.raf = requestAnimationFrame(tick);
+    const onVisibility = () => {
+      if (!document.hidden) loop.lastTs = 0;
+      if (loop.ctx && loop.ctx.state === "suspended") void loop.ctx.resume().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      cancelAnimationFrame(loop.raf);
+      document.removeEventListener("visibilitychange", onVisibility);
+      cleanAudioTap();
+    };
+  }, [mode, visible, collapsed, ps.playing]);
+
+  // syncLiked defined below with useCallback
 
   const toggleLikeCurrent = () => {
     if (!state) return;
@@ -1236,52 +1395,6 @@ export default function MiniPlayer() {
   const close = () => { setVisible(false); if (_player) try { _player.pauseVideo(); } catch {} };
   const fmt = (s: number) => `${Math.floor(s / 60)}:${Math.floor(s % 60).toString().padStart(2, "0")}`;
   const progress = ps.duration ? (ps.currentTime / ps.duration) * 100 : 0;
-
-  const dynamicEqBars = useMemo(() => {
-    const count = 28;
-    const t = waveformTick * 0.058 + ps.currentTime * 0.72;
-    const progressSignal = progress / 100;
-    const volumeSignal = Math.max(0.18, vol / 100);
-    const playingBoost = ps.playing ? 1 : 0.2;
-
-    return Array.from({ length: count }, (_, i) => {
-      const lane = i / Math.max(1, count - 1);
-      const normalized = i / count;
-      const isLow = normalized < 0.33;
-      const isMid = normalized >= 0.33 && normalized < 0.7;
-
-      const bassCore = Math.sin(t * 0.9 + i * 0.22 + progressSignal * 1.4) * 0.5 + 0.5;
-      const bassPulse = Math.sin(t * 0.46 + i * 0.08) * 0.5 + 0.5;
-      const midCore = Math.sin(t * 1.85 + i * 0.64 + progressSignal * 5.8) * 0.5 + 0.5;
-      const midAccent = Math.sin(t * 1.2 + i * 0.38) * 0.5 + 0.5;
-      const highCore = Math.sin(t * 3.4 + i * 1.25 + progressSignal * 11.6) * 0.5 + 0.5;
-      const highShimmer = Math.sin(t * 4.6 + i * 1.9) * 0.5 + 0.5;
-
-      const bandSignal = isLow
-        ? bassCore * 0.7 + bassPulse * 0.3
-        : isMid
-          ? midCore * 0.75 + midAccent * 0.25
-          : highCore * 0.65 + highShimmer * 0.35;
-
-      const lowWeight = Math.max(0, 1 - normalized * 2.2);
-      const highWeight = Math.max(0, (normalized - 0.56) * 2.4);
-      const crossBandGlue = bassCore * 0.18 + midCore * 0.24 + highCore * 0.18;
-      const groupEnvelope = isLow ? 0.96 : isMid ? 0.78 : 0.62;
-      const travel = 0.6 + 0.4 * Math.sin(lane * Math.PI * 1.5 + t * 0.5);
-
-      const base = isLow ? 18 : isMid ? 14 : 10;
-      const dynamicRange =
-        (isLow ? 70 : isMid ? 58 : 46) *
-        (1 + lowWeight * 0.3 + highWeight * 0.22);
-
-      const height =
-        base +
-        (((bandSignal * groupEnvelope) + crossBandGlue * 0.35) * travel) *
-        dynamicRange * volumeSignal * playingBoost;
-
-      return Math.max(7, Math.min(96, height));
-    });
-  }, [waveformTick, ps.currentTime, ps.playing, progress, vol]);
 
   const handleQueueChange = useCallback(() => setQueueVersion(v => v + 1), []);
   const handleAutoStationChange = useCallback((enabled: boolean) => setAutoStationEnabled(enabled), []);
@@ -1589,7 +1702,7 @@ export default function MiniPlayer() {
             {Array.from({ length: 40 }, (_, i) => {
               const center = 20;
               const dist = Math.abs(i - center) / center;
-              const t = waveformTick * 0.05;
+              const t = (typeof performance !== "undefined" ? performance.now() : Date.now()) * 0.0016;
               const baseH = ps.playing ? (1 - dist * 0.7) * 50 + Math.sin(i * 0.8 + t) * 12 + Math.sin(i * 1.3 + t * 1.7) * 8 : 4;
               return (
                 <div key={`bar-${i}`} className="flex-1 rounded-t-sm" style={{
@@ -1764,16 +1877,20 @@ export default function MiniPlayer() {
                 <>
                   {isFullDynamicEq && (
                     <div className="mb-6 p-4 rounded-2xl" style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.2)" }}>
-                      <div className="flex items-end gap-1 h-[120px]">
-                        {dynamicEqBars.map((height, i) => {
-                          const zone = i / dynamicEqBars.length;
+                      <div ref={dynamicEqFullWrapRef} className="flex items-end gap-1 h-[120px]">
+                        {Array.from({ length: DYNAMIC_EQ_BAR_COUNT }, (_, i) => {
+                          const zone = i / DYNAMIC_EQ_BAR_COUNT;
                           const fill = zone < 0.33
                             ? "linear-gradient(to top, rgba(124,58,237,0.95), rgba(236,72,153,0.82))"
                             : zone < 0.7
                               ? "linear-gradient(to top, rgba(139,92,246,0.95), rgba(56,189,248,0.85))"
                               : "linear-gradient(to top, rgba(59,130,246,0.92), rgba(125,211,252,0.88))";
                           return (
-                            <div key={`deq-full-${i}`} className="relative flex-1 rounded-t-md overflow-visible" style={{ height: `${Math.max(14, height)}%`, background: fill, boxShadow: "0 0 14px rgba(168,85,247,0.3)", transition: "height 100ms linear" }}>
+                            <div
+                              key={`deq-full-${i}`}
+                              ref={(el) => { dynamicEqFullBarsRef.current[i] = el; }}
+                              className="relative flex-1 rounded-t-md overflow-visible"
+                              style={{ height: "14%", background: fill, boxShadow: "0 0 14px rgba(168,85,247,0.3)", transition: "height 100ms linear" }}>
                               <div className="absolute -top-1 left-1/2 -translate-x-1/2 rounded-full" style={{ width: "68%", height: "2px", background: "rgba(255,255,255,0.8)", opacity: 0.7 }} />
                             </div>
                           );
@@ -2002,16 +2119,20 @@ export default function MiniPlayer() {
           {isVideo && <div className="w-full" style={{ aspectRatio: "16/9", maxHeight: "42vh", minHeight: "220px", background: "#000" }} />}
           {isDynamicEq && (
             <div className="w-full flex flex-col justify-end" style={{ aspectRatio: "16/9", maxHeight: "42vh", minHeight: "220px", background: "linear-gradient(180deg, rgba(12,9,24,0.95), rgba(8,6,18,1))", borderBottom: "1px solid rgba(168,85,247,0.12)" }}>
-              <div className="flex-1 flex items-end justify-center gap-1 px-8 pb-5 pt-6">
-                {dynamicEqBars.map((height, i) => {
-                  const zone = i / dynamicEqBars.length;
+              <div ref={dynamicEqMainWrapRef} className="flex-1 flex items-end justify-center gap-1 px-8 pb-5 pt-6">
+                {Array.from({ length: DYNAMIC_EQ_BAR_COUNT }, (_, i) => {
+                  const zone = i / DYNAMIC_EQ_BAR_COUNT;
                   const fill = zone < 0.33
                     ? "linear-gradient(to top, rgba(124,58,237,0.98), rgba(244,114,182,0.82))"
                     : zone < 0.7
                       ? "linear-gradient(to top, rgba(168,85,247,0.96), rgba(56,189,248,0.8))"
                       : "linear-gradient(to top, rgba(59,130,246,0.9), rgba(125,211,252,0.82))";
                   return (
-                    <div key={`deq-main-${i}`} className="relative" style={{ width: "100%", maxWidth: "12px", height: `${height}%`, borderRadius: "999px", background: fill, opacity: ps.playing ? 0.97 : 0.4, boxShadow: "0 0 16px rgba(124,58,237,0.32)", transition: "height 100ms linear, opacity 180ms ease" }}>
+                    <div
+                      key={`deq-main-${i}`}
+                      ref={(el) => { dynamicEqMainBarsRef.current[i] = el; }}
+                      className="relative"
+                      style={{ width: "100%", maxWidth: "12px", height: "14%", borderRadius: "999px", background: fill, opacity: ps.playing ? 0.97 : 0.4, boxShadow: "0 0 16px rgba(124,58,237,0.32)", transition: "height 100ms linear, opacity 180ms ease" }}>
                       <div className="absolute -top-[3px] left-1/2 -translate-x-1/2 rounded-full" style={{ width: "72%", height: "2px", background: "rgba(255,255,255,0.85)", opacity: 0.75 }} />
                     </div>
                   );
