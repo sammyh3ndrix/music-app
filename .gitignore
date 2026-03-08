@@ -1,5 +1,7 @@
 ﻿# Runtime / local
 .env
+.env.local
+frontend/.env.local
 .venv/
 venv/
 __pycache__/

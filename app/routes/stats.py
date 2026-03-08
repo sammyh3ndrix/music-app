@@ -230,6 +230,7 @@ def spotify_recently_played(
             "title": track.get("name"),
             "artist": artist_name,
             "album": track.get("album", {}).get("name"),
+            "artwork": (track.get("album", {}).get("images") or [{}])[0].get("url"),
             "played_at": played_at,
             "duration_ms": track.get("duration_ms"),
             "spotify_id": track.get("id"),
@@ -509,6 +510,227 @@ def soundcloud_profile(user: User = Depends(get_current_user), db: Session = Dep
     }
 
 
+@router.get("/soundcloud/likes")
+def soundcloud_likes(
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Fetch the authenticated user's liked/favorited tracks on SoundCloud."""
+    token = _soundcloud_access_token(user, db)
+    resp = httpx.get(
+        "https://api.soundcloud.com/me/likes/tracks",
+        headers={"Authorization": f"Bearer {token}", "accept": "application/json; charset=utf-8"},
+        params={"limit": limit, "offset": offset, "linked_partitioning": 1},
+        timeout=20,
+    )
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail=f"SoundCloud likes request failed ({resp.status_code})")
+
+    data = resp.json()
+    items = data if isinstance(data, list) else data.get("collection", [])
+    tracks = []
+    for item in items:
+        t = item.get("track", item) if isinstance(item, dict) else item
+        if not isinstance(t, dict):
+            continue
+        tracks.append({
+            "id": t.get("id"),
+            "title": t.get("title"),
+            "artist": t.get("user", {}).get("username"),
+            "artwork": (t.get("artwork_url") or "").replace("-large", "-t500x500"),
+            "duration_ms": t.get("duration"),
+            "permalink_url": t.get("permalink_url"),
+            "stream_url": t.get("stream_url"),
+            "waveform_url": t.get("waveform_url"),
+            "playback_count": t.get("playback_count"),
+            "likes_count": t.get("likes_count"),
+            "genre": t.get("genre"),
+            "created_at": t.get("created_at"),
+            "platform": "soundcloud",
+        })
+    return {"tracks": tracks, "total": len(tracks), "offset": offset}
+
+
+@router.get("/soundcloud/tracks")
+def soundcloud_user_tracks(
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Fetch the authenticated user's own uploaded tracks on SoundCloud."""
+    token = _soundcloud_access_token(user, db)
+    resp = httpx.get(
+        "https://api.soundcloud.com/me/tracks",
+        headers={"Authorization": f"Bearer {token}", "accept": "application/json; charset=utf-8"},
+        params={"limit": limit, "offset": offset, "linked_partitioning": 1},
+        timeout=20,
+    )
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail=f"SoundCloud tracks request failed ({resp.status_code})")
+
+    data = resp.json()
+    items = data if isinstance(data, list) else data.get("collection", [])
+    tracks = []
+    for t in items:
+        if not isinstance(t, dict):
+            continue
+        tracks.append({
+            "id": t.get("id"),
+            "title": t.get("title"),
+            "artist": t.get("user", {}).get("username"),
+            "artwork": (t.get("artwork_url") or "").replace("-large", "-t500x500"),
+            "duration_ms": t.get("duration"),
+            "permalink_url": t.get("permalink_url"),
+            "stream_url": t.get("stream_url"),
+            "waveform_url": t.get("waveform_url"),
+            "playback_count": t.get("playback_count"),
+            "likes_count": t.get("likes_count"),
+            "comment_count": t.get("comment_count"),
+            "reposts_count": t.get("reposts_count"),
+            "genre": t.get("genre"),
+            "created_at": t.get("created_at"),
+            "state": t.get("state"),
+            "platform": "soundcloud",
+        })
+    return {"tracks": tracks, "total": len(tracks), "offset": offset}
+
+
+@router.get("/soundcloud/playlists")
+def soundcloud_playlists(
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Fetch the authenticated user's playlists on SoundCloud."""
+    token = _soundcloud_access_token(user, db)
+    resp = httpx.get(
+        "https://api.soundcloud.com/me/playlists",
+        headers={"Authorization": f"Bearer {token}", "accept": "application/json; charset=utf-8"},
+        params={"limit": limit, "offset": offset, "linked_partitioning": 1},
+        timeout=20,
+    )
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail=f"SoundCloud playlists request failed ({resp.status_code})")
+
+    data = resp.json()
+    items = data if isinstance(data, list) else data.get("collection", [])
+    playlists = []
+    for p in items:
+        if not isinstance(p, dict):
+            continue
+        tracks = []
+        for t in (p.get("tracks") or []):
+            if isinstance(t, dict):
+                tracks.append({
+                    "id": t.get("id"),
+                    "title": t.get("title"),
+                    "artist": t.get("user", {}).get("username"),
+                    "artwork": (t.get("artwork_url") or "").replace("-large", "-t500x500"),
+                    "duration_ms": t.get("duration"),
+                    "permalink_url": t.get("permalink_url"),
+                    "platform": "soundcloud",
+                })
+        # Fall back to first track's artwork if playlist has none
+        playlist_art = p.get("artwork_url") or ""
+        if not playlist_art:
+            first_track = next((t for t in (p.get("tracks") or []) if isinstance(t, dict) and t.get("artwork_url")), None)
+            if first_track:
+                playlist_art = first_track.get("artwork_url", "")
+        playlists.append({
+            "id": p.get("id"),
+            "title": p.get("title"),
+            "artwork": playlist_art.replace("-large", "-t500x500") if playlist_art else "",
+            "track_count": p.get("track_count"),
+            "duration_ms": p.get("duration"),
+            "permalink_url": p.get("permalink_url"),
+            "created_at": p.get("created_at"),
+            "is_album": p.get("is_album"),
+            "tracks": tracks,
+            "platform": "soundcloud",
+        })
+    return {"playlists": playlists, "total": len(playlists), "offset": offset}
+
+
+@router.get("/soundcloud/followers")
+def soundcloud_followers(
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Fetch the authenticated user's followers on SoundCloud."""
+    token = _soundcloud_access_token(user, db)
+    resp = httpx.get(
+        "https://api.soundcloud.com/me/followers",
+        headers={"Authorization": f"Bearer {token}", "accept": "application/json; charset=utf-8"},
+        params={"limit": limit, "offset": offset, "linked_partitioning": 1},
+        timeout=20,
+    )
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail=f"SoundCloud followers request failed ({resp.status_code})")
+
+    data = resp.json()
+    items = data if isinstance(data, list) else data.get("collection", [])
+    followers = []
+    for u in items:
+        if not isinstance(u, dict):
+            continue
+        followers.append({
+            "id": u.get("id"),
+            "username": u.get("username"),
+            "full_name": u.get("full_name"),
+            "avatar": (u.get("avatar_url") or "").replace("-large", "-t200x200"),
+            "permalink_url": u.get("permalink_url"),
+            "city": u.get("city"),
+            "country": u.get("country"),
+            "track_count": u.get("track_count"),
+            "followers_count": u.get("followers_count"),
+        })
+    return {"followers": followers, "total": len(followers), "offset": offset}
+
+
+@router.get("/soundcloud/following")
+def soundcloud_following(
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Fetch users the authenticated user follows on SoundCloud."""
+    token = _soundcloud_access_token(user, db)
+    resp = httpx.get(
+        "https://api.soundcloud.com/me/followings",
+        headers={"Authorization": f"Bearer {token}", "accept": "application/json; charset=utf-8"},
+        params={"limit": limit, "offset": offset, "linked_partitioning": 1},
+        timeout=20,
+    )
+    if resp.status_code != 200:
+        raise HTTPException(status_code=502, detail=f"SoundCloud following request failed ({resp.status_code})")
+
+    data = resp.json()
+    items = data if isinstance(data, list) else data.get("collection", [])
+    following = []
+    for u in items:
+        if not isinstance(u, dict):
+            continue
+        following.append({
+            "id": u.get("id"),
+            "username": u.get("username"),
+            "full_name": u.get("full_name"),
+            "avatar": (u.get("avatar_url") or "").replace("-large", "-t200x200"),
+            "permalink_url": u.get("permalink_url"),
+            "city": u.get("city"),
+            "country": u.get("country"),
+            "track_count": u.get("track_count"),
+            "followers_count": u.get("followers_count"),
+        })
+    return {"following": following, "total": len(following), "offset": offset}
+
+
 # ─── Combined / Cross-Platform Dashboard ───
 
 @router.get("/combined/overview")
@@ -537,7 +759,11 @@ def combined_overview(
                          "/stats/spotify/recently-played", "/stats/spotify/genre-progression"],
         },
         "apple_music": {"linked": False, "status": "coming_soon"},
-        "soundcloud": {"linked": False, "status": "coming_soon"},
+        "soundcloud": {
+            "linked": bool(_soundcloud_app(user).get("connected")),
+            "endpoints": ["/stats/soundcloud/profile", "/stats/soundcloud/likes",
+                         "/stats/soundcloud/tracks", "/stats/soundcloud/playlists"],
+        },
     }
 
     return {

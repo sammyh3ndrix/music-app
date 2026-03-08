@@ -23,7 +23,7 @@ def spotify_reauth(user_id: int):
     """Browser-friendly Spotify re-auth (no JWT needed)."""
     if not SPOTIFY_CLIENT_ID:
         raise HTTPException(status_code=500, detail="Spotify not configured")
-    scopes = "user-read-private user-read-email user-top-read user-read-recently-played playlist-modify-public playlist-modify-private"
+    scopes = "user-read-private user-read-email user-top-read user-read-recently-played user-library-read playlist-read-private playlist-read-collaborative playlist-modify-public playlist-modify-private"
     auth_url = (
         f"https://accounts.spotify.com/authorize?"
         f"client_id={SPOTIFY_CLIENT_ID}&response_type=code&redirect_uri={SPOTIFY_REDIRECT_URI}"
@@ -38,7 +38,7 @@ def spotify_connect(user: User = Depends(get_current_user)):
     if not SPOTIFY_CLIENT_ID:
         raise HTTPException(status_code=500, detail="Spotify not configured. Set SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET in .env")
 
-    scopes = "user-read-private user-read-email user-top-read user-read-recently-played playlist-modify-public playlist-modify-private"
+    scopes = "user-read-private user-read-email user-top-read user-read-recently-played user-library-read playlist-read-private playlist-read-collaborative playlist-modify-public playlist-modify-private"
     auth_url = (
         f"https://accounts.spotify.com/authorize?"
         f"client_id={SPOTIFY_CLIENT_ID}&response_type=code&redirect_uri={SPOTIFY_REDIRECT_URI}"

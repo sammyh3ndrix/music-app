@@ -227,10 +227,10 @@ class ApiClient {
   }
 
   // Auth
-  async register(email: string, username: string, password: string) {
+  async register(email: string, username: string, password: string, displayName?: string) {
     const data = await this.request("/auth/register", {
       method: "POST",
-      body: JSON.stringify({ email, username, password }),
+      body: JSON.stringify({ email, username, password, display_name: displayName || null }),
     });
     this.setToken(data.access_token);
     if (data.refresh_token) this.setRefreshToken(data.refresh_token);
@@ -241,6 +241,16 @@ class ApiClient {
     const data = await this.request("/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
+    });
+    this.setToken(data.access_token);
+    if (data.refresh_token) this.setRefreshToken(data.refresh_token);
+    return data;
+  }
+
+  async loginWithGoogle(credential: string) {
+    const data = await this.request("/auth/google", {
+      method: "POST",
+      body: JSON.stringify({ credential }),
     });
     this.setToken(data.access_token);
     if (data.refresh_token) this.setRefreshToken(data.refresh_token);
@@ -575,6 +585,9 @@ class ApiClient {
   async integrationConnect(provider: string) {
     return this.request(`/integrations/${provider}/connect`, {}, { skipCache: true });
   }
+  async disconnectIntegration(provider: string) {
+    return this.request(`/integrations/${provider}/disconnect`, { method: "DELETE" }, { skipCache: true });
+  }
   async integrationSync(provider: string) {
     return this.request(`/integrations/${provider}/sync`, { method: "POST" }, { skipCache: true });
   }
@@ -589,6 +602,26 @@ class ApiClient {
   }
   async appleMusicConnectWithUserToken(userToken: string) {
     return this.request(`/integrations/apple-music/user-token`, { method: "POST", body: JSON.stringify({ user_token: userToken }) }, { skipCache: true });
+  }
+
+  // SoundCloud
+  async soundcloudProfile() {
+    return this.request("/stats/soundcloud/profile", {}, { cacheTtlMs: 60_000 });
+  }
+  async soundcloudLikes(limit = 50, offset = 0) {
+    return this.request(`/stats/soundcloud/likes?limit=${limit}&offset=${offset}`, {}, { cacheTtlMs: 30_000 });
+  }
+  async soundcloudTracks(limit = 50, offset = 0) {
+    return this.request(`/stats/soundcloud/tracks?limit=${limit}&offset=${offset}`, {}, { cacheTtlMs: 30_000 });
+  }
+  async soundcloudPlaylists(limit = 50, offset = 0) {
+    return this.request(`/stats/soundcloud/playlists?limit=${limit}&offset=${offset}`, {}, { cacheTtlMs: 30_000 });
+  }
+  async soundcloudFollowers(limit = 50, offset = 0) {
+    return this.request(`/stats/soundcloud/followers?limit=${limit}&offset=${offset}`, {}, { cacheTtlMs: 30_000 });
+  }
+  async soundcloudFollowing(limit = 50, offset = 0) {
+    return this.request(`/stats/soundcloud/following?limit=${limit}&offset=${offset}`, {}, { cacheTtlMs: 30_000 });
   }
 
   // Playlists

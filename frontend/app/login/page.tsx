@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import WebGLBackground from "@/components/WebGLBackground";
+import GoogleSignInButton from "@/components/GoogleSignInButton";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
@@ -122,6 +123,29 @@ function LoginForm() {
               {loading ? "Signing in..." : "Sign In"}
             </button>
           </form>
+
+          <div className="flex items-center gap-3 my-6">
+            <div className="flex-1 h-px" style={{ background: "rgba(255,255,255,0.08)" }} />
+            <span className="text-[11px] font-medium" style={{ color: "var(--text-dim)" }}>or</span>
+            <div className="flex-1 h-px" style={{ background: "rgba(255,255,255,0.08)" }} />
+          </div>
+
+          <GoogleSignInButton
+            label="Sign in with Google"
+            onSuccess={async (token) => {
+              setError("");
+              setLoading(true);
+              try {
+                await api.loginWithGoogle(token);
+                router.push(redirect);
+              } catch (err: any) {
+                setError(err.message || "Google sign-in failed");
+              } finally {
+                setLoading(false);
+              }
+            }}
+            onError={(msg) => setError(msg)}
+          />
 
           <div className="mt-6 p-4 rounded-xl" style={{ background: "rgba(168,85,247,0.08)", border: "1px solid rgba(168,85,247,0.2)" }}>
             <p className="text-sm font-semibold" style={{ color: "rgba(255,255,255,0.9)" }}>New here?</p>

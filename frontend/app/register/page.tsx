@@ -3,10 +3,14 @@
 import { useState } from "react";
 import { api } from "@/lib/api";
 import WebGLBackground from "@/components/WebGLBackground";
+import GoogleSignInButton from "@/components/GoogleSignInButton";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 export default function Register() {
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -19,7 +23,9 @@ export default function Register() {
     setError("");
     setLoading(true);
     try {
-      await api.register(email, username, password);
+      const dn = displayName.trim() || [firstName.trim(), lastName.trim()].filter(Boolean).join(" ") || undefined;
+      await api.register(email, username, password, dn);
+      try { sessionStorage.setItem("just_registered", "1"); } catch {}
       router.push("/dashboard");
     } catch (err: any) {
       setError(err.message || "Registration failed");
@@ -55,6 +61,40 @@ export default function Register() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium mb-2" style={{ color: "var(--text-dim)" }}>First Name</label>
+                <input
+                  type="text"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  className="input"
+                  placeholder="Alex"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-2" style={{ color: "var(--text-dim)" }}>Last Name</label>
+                <input
+                  type="text"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  className="input"
+                  placeholder="Sukach"
+                  required
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-2" style={{ color: "var(--text-dim)" }}>Display Name <span style={{ opacity: 0.5 }}>(optional)</span></label>
+              <input
+                type="text"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                className="input"
+                placeholder="How you want to be shown"
+              />
+            </div>
             <div>
               <label className="block text-xs font-medium mb-2" style={{ color: "var(--text-dim)" }}>Email</label>
               <input
@@ -92,6 +132,30 @@ export default function Register() {
               {loading ? "Creating account..." : "Create Account"}
             </button>
           </form>
+
+          <div className="flex items-center gap-3 my-6">
+            <div className="flex-1 h-px" style={{ background: "rgba(255,255,255,0.08)" }} />
+            <span className="text-[11px] font-medium" style={{ color: "var(--text-dim)" }}>or</span>
+            <div className="flex-1 h-px" style={{ background: "rgba(255,255,255,0.08)" }} />
+          </div>
+
+          <GoogleSignInButton
+            label="Sign up with Google"
+            onSuccess={async (token) => {
+              setError("");
+              setLoading(true);
+              try {
+                await api.loginWithGoogle(token);
+                try { sessionStorage.setItem("just_registered", "1"); } catch {}
+                router.push("/dashboard");
+              } catch (err: any) {
+                setError(err.message || "Google sign-up failed");
+              } finally {
+                setLoading(false);
+              }
+            }}
+            onError={(msg) => setError(msg)}
+          />
 
           <p className="mt-8 text-center text-sm" style={{ color: "var(--text-dim)" }}>
             Already have an account?{" "}

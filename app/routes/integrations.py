@@ -172,7 +172,7 @@ def integration_connect(provider: str, user: User = Depends(get_current_user), d
     if provider == "spotify":
         if not SPOTIFY_CLIENT_ID:
             raise HTTPException(status_code=500, detail="Spotify not configured")
-        scopes = "user-read-private user-read-email user-top-read user-read-recently-played playlist-modify-public playlist-modify-private"
+        scopes = "user-read-private user-read-email user-top-read user-read-recently-played user-library-read playlist-read-private playlist-read-collaborative playlist-modify-public playlist-modify-private"
         auth_url = (
             f"https://accounts.spotify.com/authorize?"
             f"client_id={SPOTIFY_CLIENT_ID}&response_type=code&redirect_uri={SPOTIFY_REDIRECT_URI}"
@@ -298,6 +298,30 @@ def integration_sync(provider: str, user: User = Depends(get_current_user), db: 
         "connected": apps[provider]["connected"],
         "last_sync_at": apps[provider]["last_sync_at"],
     }
+
+
+@router.delete("/{provider}/disconnect")
+def integration_disconnect(provider: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    provider = provider.lower()
+    apps = _connected_apps(user)
+
+    if provider == "spotify":
+        user.spotify_access_token = None
+        user.spotify_refresh_token = None
+        user.spotify_linked = False
+        user.spotify_expires_at = None
+        apps.pop("spotify", None)
+    elif provider in apps:
+        apps.pop(provider, None)
+    else:
+        raise HTTPException(status_code=404, detail=f"No connection found for {provider}")
+
+    # Also clean up any pending OAuth state
+    apps.pop(f"{provider}_pending", None)
+    user.connected_apps = apps
+    db.commit()
+
+    return {"status": "disconnected", "provider": provider}
 
 
 @router.get("/audiomack/callback")
