@@ -793,13 +793,23 @@ function _isEqContainerVisible(el: HTMLElement | null) {
 
 function _applyEqBars(bars: Array<HTMLElement | null>, heights: Float32Array, paused: boolean) {
   const len = Math.min(bars.length, heights.length);
-  const opacity = paused ? "0.4" : "0.97";
   for (let i = 0; i < len; i++) {
     const node = bars[i];
     if (!node) continue;
-    const h = Math.max(7, Math.min(96, heights[i]));
-    node.style.height = `${h}%`;
-    node.style.opacity = opacity;
+
+    const target = Math.max(7, Math.min(96, heights[i]));
+    const prev = Number(node.dataset.eqPrev || target);
+    const smooth = Number(node.dataset.eqSmooth || (paused ? "0.22" : "0.34"));
+    const next = prev + (target - prev) * smooth;
+    node.dataset.eqPrev = `${next}`;
+
+    const depth = Number(node.dataset.eqDepth || "0");
+    const depthDim = Math.max(0, Math.min(0.18, depth * 0.08));
+    const opacity = paused ? 0.38 - depthDim : 0.95 - depthDim;
+
+    node.style.height = `${next}%`;
+    node.style.opacity = `${Math.max(0.24, opacity)}`;
+    node.style.transform = `translateY(${depth * 1.6}px)`;
   }
 }
 
@@ -1876,27 +1886,56 @@ export default function MiniPlayer() {
               ) : (
                 <>
                   {isFullDynamicEq && (
-                    <div className="mb-6 p-4 rounded-2xl" style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.2)" }}>
-                      <div ref={dynamicEqFullWrapRef} className="flex items-end gap-1 h-[120px]">
+                    <div
+                      className="mb-6 p-4 rounded-2xl relative overflow-hidden"
+                      style={{
+                        background: "linear-gradient(180deg, rgba(88,28,135,0.16), rgba(20,10,36,0.72))",
+                        border: "1px solid rgba(168,85,247,0.22)",
+                        boxShadow: "inset 0 0 40px rgba(168,85,247,0.1), 0 12px 30px rgba(0,0,0,0.25)",
+                      }}
+                    >
+                      {state.artwork && (
+                        <>
+                          <img
+                            src={state.artwork}
+                            alt=""
+                            className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                            style={{ opacity: 0.22, filter: "blur(6px) saturate(1.15)", transform: "scale(1.08)", mixBlendMode: "screen" }}
+                          />
+                          <div className="absolute inset-0 pointer-events-none" style={{ background: "linear-gradient(180deg, rgba(7,4,14,0.15), rgba(7,4,14,0.78) 58%, rgba(7,4,14,0.92))" }} />
+                          <div className="absolute inset-0 pointer-events-none" style={{ background: "radial-gradient(120% 90% at 50% 100%, rgba(168,85,247,0.28), transparent 62%)" }} />
+                        </>
+                      )}
+                      <div ref={dynamicEqFullWrapRef} className="relative z-[2] flex items-end gap-1 h-[120px] [mask-image:linear-gradient(to_top,black_85%,transparent)]">
                         {Array.from({ length: DYNAMIC_EQ_BAR_COUNT }, (_, i) => {
                           const zone = i / DYNAMIC_EQ_BAR_COUNT;
                           const fill = zone < 0.33
-                            ? "linear-gradient(to top, rgba(124,58,237,0.95), rgba(236,72,153,0.82))"
+                            ? "linear-gradient(to top, rgba(124,58,237,0.9), rgba(236,72,153,0.78))"
                             : zone < 0.7
-                              ? "linear-gradient(to top, rgba(139,92,246,0.95), rgba(56,189,248,0.85))"
-                              : "linear-gradient(to top, rgba(59,130,246,0.92), rgba(125,211,252,0.88))";
+                              ? "linear-gradient(to top, rgba(139,92,246,0.88), rgba(56,189,248,0.78))"
+                              : "linear-gradient(to top, rgba(59,130,246,0.86), rgba(125,211,252,0.76))";
+                          const depth = zone < 0.33 ? 0 : zone < 0.7 ? 1 : 2;
                           return (
                             <div
                               key={`deq-full-${i}`}
+                              data-eq-smooth="0.2"
+                              data-eq-depth={depth}
                               ref={(el) => { dynamicEqFullBarsRef.current[i] = el; }}
                               className="relative flex-1 rounded-t-md overflow-visible"
-                              style={{ height: "14%", background: fill, boxShadow: "0 0 14px rgba(168,85,247,0.3)", transition: "height 100ms linear" }}>
-                              <div className="absolute -top-1 left-1/2 -translate-x-1/2 rounded-full" style={{ width: "68%", height: "2px", background: "rgba(255,255,255,0.8)", opacity: 0.7 }} />
+                              style={{
+                                height: "14%",
+                                background: fill,
+                                mixBlendMode: "screen",
+                                filter: depth === 2 ? "blur(0.35px)" : "none",
+                                boxShadow: depth === 0 ? "0 0 18px rgba(168,85,247,0.35)" : "0 0 10px rgba(99,102,241,0.22)",
+                                transition: "height 180ms cubic-bezier(0.22,1,0.36,1), opacity 220ms ease, transform 220ms ease",
+                              }}>
+                              <div className="absolute -top-1 left-1/2 -translate-x-1/2 rounded-full" style={{ width: "68%", height: "2px", background: "rgba(255,255,255,0.74)", opacity: 0.65 }} />
                             </div>
                           );
                         })}
                       </div>
-                      <div className="mt-3 text-[12px] font-semibold" style={{ color: "rgba(196,181,253,0.9)" }}>
+                      <div className="mt-3 text-[12px] font-semibold relative z-[2]" style={{ color: "rgba(196,181,253,0.92)", textShadow: "0 1px 0 rgba(0,0,0,0.5)" }}>
                         Visualizer only — does not alter audio output.
                       </div>
                     </div>
