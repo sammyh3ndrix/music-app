@@ -249,7 +249,7 @@ export default function Home() {
                   Dashboard
                 </Link>
                 <button
-                  onClick={() => { localStorage.removeItem("token"); setLoggedIn(false); }}
+                  onClick={() => { localStorage.removeItem("token"); localStorage.removeItem("demo_mode"); setLoggedIn(false); }}
                   className="nav-link"
                   style={{ cursor: "pointer", background: "none", border: "none" }}
                 >

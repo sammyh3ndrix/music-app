@@ -110,17 +110,20 @@ export default function StatsPage() {
       <div className="relative" style={{ zIndex: 1 }}>
         <Nav />
 
-        {/* Platform Sub-Nav */}
-        <div className="flex items-center justify-center gap-2 px-6 py-3" style={{
+        {/* Platform Sub-Nav — horizontal scroll on mobile */}
+        <div className="flex items-center justify-start md:justify-center gap-2 px-4 md:px-6 py-3 overflow-x-auto" style={{
           background: "rgba(10,10,14,0.8)",
           borderBottom: "1px solid rgba(255,255,255,0.05)",
           backdropFilter: "blur(12px)",
+          scrollbarWidth: "none",
+          msOverflowStyle: "none",
+          WebkitOverflowScrolling: "touch",
         }}>
           {PLATFORMS.map((p) => (
             <button
               key={p.id}
               onClick={() => setPlatform(p.id)}
-              className="flex items-center gap-2 px-5 py-2.5 text-sm font-bold rounded-full transition-all duration-200"
+              className="flex items-center gap-2 px-4 md:px-5 py-2 md:py-2.5 text-sm font-bold rounded-full transition-all duration-200 shrink-0 whitespace-nowrap"
               style={{
                 color: platform === p.id ? "white" : "rgba(255,255,255,0.35)",
                 background: platform === p.id ? `${p.color}20` : "transparent",
@@ -130,57 +133,57 @@ export default function StatsPage() {
               onMouseLeave={(e) => { if (platform !== p.id) { e.currentTarget.style.color = "rgba(255,255,255,0.35)"; e.currentTarget.style.background = "transparent"; }}}
             >
               <span style={{ color: platform === p.id ? p.color : "inherit", display: "flex" }}>{p.icon}</span>
-              {p.name}
+              <span className="hidden sm:inline">{p.name}</span>
             </button>
           ))}
         </div>
 
-        <div className="w-full px-6 py-12">
+        <div className="w-full px-4 md:px-6 py-8 md:py-12 pb-[120px] max-w-[960px] mx-auto">
           {/* Header */}
-          <div className="mb-10 animate-fade-up">
+          <div className="mb-8 md:mb-10 animate-fade-up">
             <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: "rgba(168,85,247,0.12)" }}>
+              <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: "rgba(168,85,247,0.12)" }}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
                 </svg>
               </div>
               <div>
-                <h1 className="text-4xl font-bold tracking-tight">Listening Stats</h1>
+                <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Listening Stats</h1>
               </div>
             </div>
-            <p className="text-lg font-semibold" style={{ color: "rgba(255,255,255,0.45)" }}>
+            <p className="text-base md:text-lg font-semibold" style={{ color: "rgba(255,255,255,0.45)" }}>
               Your cross-platform music intelligence dashboard
             </p>
           </div>
 
           {/* Overview Stats */}
           {overview && (
-            <div className="grid grid-cols-4 gap-5 mb-10 animate-fade-up delay-1">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-5 mb-8 md:mb-10 animate-fade-up delay-1">
               {[
                 { label: "Saved Tracks", value: overview.local_stats?.saved_tracks || 0, color: "#a855f7" },
                 { label: "Likes", value: overview.local_stats?.total_likes || 0, color: "#ec4899" },
                 { label: "Uploads", value: overview.local_stats?.total_uploads || 0, color: "#3b82f6" },
                 { label: "Listens", value: overview.local_stats?.total_listens || 0, color: "#22c55e" },
               ].map((stat) => (
-                <div key={stat.label} className="p-6 rounded-2xl text-center transition-all duration-300 hover:scale-[1.02]" style={{
+                <div key={stat.label} className="p-4 md:p-6 rounded-2xl text-center transition-all duration-300 hover:scale-[1.02]" style={{
                   background: "rgba(18,18,22,0.9)",
                   border: "1px solid rgba(255,255,255,0.08)",
                 }}>
-                  <div className="text-4xl font-bold mb-1" style={{ color: stat.color }}>{stat.value}</div>
-                  <div className="text-sm font-bold" style={{ color: "rgba(255,255,255,0.45)" }}>{stat.label}</div>
+                  <div className="text-2xl md:text-4xl font-bold mb-1" style={{ color: stat.color }}>{stat.value}</div>
+                  <div className="text-xs md:text-sm font-bold" style={{ color: "rgba(255,255,255,0.45)" }}>{stat.label}</div>
                 </div>
               ))}
             </div>
           )}
 
-          {/* Tab Navigation + Time Range — unified row */}
-          <div className="flex items-center justify-between mb-8 animate-fade-up delay-2">
-            <div className="flex gap-3">
+          {/* Tab Navigation + Time Range — stacked on mobile */}
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 md:gap-4 mb-6 md:mb-8 animate-fade-up delay-2">
+            <div className="flex gap-2 md:gap-3 overflow-x-auto" style={{ scrollbarWidth: "none", msOverflowStyle: "none", WebkitOverflowScrolling: "touch" }}>
               {TABS.map((t) => (
                 <button
                   key={t.id}
                   onClick={() => setTab(t.id)}
-                  className="flex items-center gap-2.5 px-6 py-3.5 text-base font-bold rounded-xl transition-all duration-200"
+                  className="flex items-center gap-2 md:gap-2.5 px-4 md:px-6 py-2.5 md:py-3.5 text-sm md:text-base font-bold rounded-xl transition-all duration-200 shrink-0 whitespace-nowrap"
                   style={{
                     color: tab === t.id ? "white" : "rgba(255,255,255,0.4)",
                     background: tab === t.id ? "rgba(168,85,247,0.15)" : "rgba(255,255,255,0.03)",
@@ -194,7 +197,7 @@ export default function StatsPage() {
             </div>
 
             {(tab === "artists" || tab === "tracks") && (
-              <div className="flex gap-3">
+              <div className="flex gap-2 md:gap-3 shrink-0">
                 {[
                   { value: "short_term", label: "4 Weeks" },
                   { value: "medium_term", label: "6 Months" },
@@ -203,7 +206,7 @@ export default function StatsPage() {
                   <button
                     key={r.value}
                     onClick={() => setTimeRange(r.value)}
-                    className="px-5 py-2.5 text-sm font-bold rounded-full transition-all duration-200"
+                    className="px-4 md:px-5 py-2 md:py-2.5 text-sm font-bold rounded-full transition-all duration-200"
                     style={{
                       background: timeRange === r.value ? "linear-gradient(135deg, #a855f7, #7c3aed)" : "transparent",
                       color: timeRange === r.value ? "white" : "rgba(255,255,255,0.4)",
@@ -240,7 +243,7 @@ export default function StatsPage() {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   {data.artists.map((a: any, i: number) => (
                     <a key={a.rank} href={a.spotify_url} target="_blank"
-                      className="flex flex-col items-center text-center p-6 rounded-2xl transition-all duration-200 group"
+                      className="flex flex-col items-center text-center p-5 md:p-6 rounded-2xl transition-all duration-200 group"
                       style={{
                         background: i < 3 ? "rgba(168,85,247,0.06)" : "rgba(18,18,22,0.9)",
                         border: i < 3 ? "1px solid rgba(168,85,247,0.15)" : "1px solid rgba(255,255,255,0.06)",
@@ -252,11 +255,11 @@ export default function StatsPage() {
                         #{a.rank}
                       </span>
                       {a.image ? (
-                        <img src={a.image} alt="" className="rounded-full object-cover mb-4" style={{ width: i < 3 ? "80px" : "64px", height: i < 3 ? "80px" : "64px", border: i < 3 ? "3px solid rgba(168,85,247,0.3)" : "2px solid rgba(255,255,255,0.08)" }} loading="lazy" />
+                        <img src={a.image} alt="" className="rounded-full object-cover mb-4" style={{ width: i < 3 ? "72px" : "56px", height: i < 3 ? "72px" : "56px", maxWidth: "100%", border: i < 3 ? "3px solid rgba(168,85,247,0.3)" : "2px solid rgba(255,255,255,0.08)" }} loading="lazy" />
                       ) : (
-                        <div className="w-16 h-16 rounded-full flex items-center justify-center mb-4 text-xl" style={{ background: "rgba(255,255,255,0.05)" }}>🎤</div>
+                        <div className="w-14 h-14 md:w-16 md:h-16 rounded-full flex items-center justify-center mb-4 text-xl" style={{ background: "rgba(255,255,255,0.05)" }}>🎤</div>
                       )}
-                      <p className="font-bold truncate w-full group-hover:text-purple-400 transition" style={{ fontSize: i < 3 ? "18px" : "15px" }}>{a.name}</p>
+                      <p className="font-bold truncate w-full group-hover:text-purple-400 transition" style={{ fontSize: i < 3 ? "16px" : "14px" }}>{a.name}</p>
                       <p className="text-sm truncate w-full mt-1" style={{ color: "rgba(255,255,255,0.35)" }}>{a.genres?.join(" · ") || "—"}</p>
                       <span className="text-sm font-bold font-mono mt-3" style={{ color: "rgba(255,255,255,0.25)" }}>
                         {a.followers >= 1e6 ? `${(a.followers/1e6).toFixed(1)}M` : `${(a.followers/1e3).toFixed(0)}K`}
@@ -270,14 +273,14 @@ export default function StatsPage() {
               {tab === "tracks" && data?.tracks && (
                 <div>
                   {data.summary && (
-                    <div className="grid grid-cols-3 gap-4 mb-8">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4 mb-6 md:mb-8">
                       {[
                         { label: "Tracks", value: data.summary.total_tracks },
                         { label: "Total Time", value: `${data.summary.total_duration_min}m` },
                         { label: "Avg Popularity", value: data.summary.avg_popularity },
                       ].map((s) => (
-                        <div key={s.label} className="p-5 rounded-2xl text-center" style={{ background: "rgba(18,18,22,0.9)", border: "1px solid rgba(255,255,255,0.06)" }}>
-                          <div className="text-2xl font-bold">{s.value}</div>
+                        <div key={s.label} className="p-4 md:p-5 rounded-2xl text-center" style={{ background: "rgba(18,18,22,0.9)", border: "1px solid rgba(255,255,255,0.06)" }}>
+                          <div className="text-xl md:text-2xl font-bold">{s.value}</div>
                           <div className="text-sm font-semibold" style={{ color: "rgba(255,255,255,0.4)" }}>{s.label}</div>
                         </div>
                       ))}
@@ -286,7 +289,7 @@ export default function StatsPage() {
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {data.tracks.map((t: any, i: number) => (
                       <a key={t.rank} href={t.spotify_url} target="_blank"
-                        className="flex flex-col items-center text-center p-6 rounded-2xl transition-all duration-200 group"
+                        className="flex flex-col items-center text-center p-5 md:p-6 rounded-2xl transition-all duration-200 group"
                         style={{
                           background: i < 3 ? "rgba(168,85,247,0.06)" : "rgba(18,18,22,0.9)",
                           border: i < 3 ? "1px solid rgba(168,85,247,0.15)" : "1px solid rgba(255,255,255,0.06)",
@@ -297,8 +300,8 @@ export default function StatsPage() {
                         <span className="text-sm font-bold font-mono mb-3" style={{ color: i < 3 ? "var(--accent)" : "rgba(255,255,255,0.25)" }}>
                           #{t.rank}
                         </span>
-                        {t.artwork && <img src={t.artwork} alt="" className="rounded-xl object-cover mb-4" style={{ width: i < 3 ? "80px" : "64px", height: i < 3 ? "80px" : "64px" }} loading="lazy" />}
-                        <p className="font-bold truncate w-full group-hover:text-purple-400 transition" style={{ fontSize: i < 3 ? "18px" : "15px" }}>{t.title}</p>
+                        {t.artwork && <img src={t.artwork} alt="" className="rounded-xl object-cover mb-4" style={{ width: i < 3 ? "72px" : "56px", height: i < 3 ? "72px" : "56px", maxWidth: "100%" }} loading="lazy" />}
+                        <p className="font-bold truncate w-full group-hover:text-purple-400 transition" style={{ fontSize: i < 3 ? "16px" : "14px" }}>{t.title}</p>
                         <p className="text-sm truncate w-full mt-1" style={{ color: "rgba(255,255,255,0.35)" }}>{t.artist}</p>
                         <span className="text-sm font-bold font-mono mt-3" style={{ color: "rgba(255,255,255,0.25)" }}>
                           {Math.floor(t.duration_ms / 60000)}:{String(Math.floor((t.duration_ms % 60000) / 1000)).padStart(2, "0")}
@@ -313,14 +316,14 @@ export default function StatsPage() {
               {tab === "recent" && data?.tracks && (
                 <div>
                   {data.patterns && (
-                    <div className="grid grid-cols-3 gap-4 mb-8">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4 mb-6 md:mb-8">
                       {[
                         { label: "Unique Tracks", value: data.patterns.unique_tracks, color: "#a855f7" },
                         { label: "Artists", value: data.patterns.unique_artists, color: "#3b82f6" },
                         { label: "Peak Hour", value: data.patterns.peak_hour || "—", color: "#22c55e" },
                       ].map((s) => (
-                        <div key={s.label} className="p-5 rounded-2xl text-center" style={{ background: "rgba(18,18,22,0.9)", border: "1px solid rgba(255,255,255,0.06)" }}>
-                          <div className="text-2xl font-bold" style={{ color: s.color }}>{s.value}</div>
+                        <div key={s.label} className="p-4 md:p-5 rounded-2xl text-center" style={{ background: "rgba(18,18,22,0.9)", border: "1px solid rgba(255,255,255,0.06)" }}>
+                          <div className="text-xl md:text-2xl font-bold" style={{ color: s.color }}>{s.value}</div>
                           <div className="text-sm font-semibold" style={{ color: "rgba(255,255,255,0.4)" }}>{s.label}</div>
                         </div>
                       ))}
@@ -328,7 +331,7 @@ export default function StatsPage() {
                   )}
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     {data.tracks.map((t: any, i: number) => (
-                      <div key={i} className="flex flex-col p-5 rounded-2xl transition-all duration-200"
+                      <div key={i} className="flex flex-col p-4 md:p-5 rounded-2xl transition-all duration-200"
                         style={{ background: "rgba(18,18,22,0.9)", border: "1px solid rgba(255,255,255,0.06)" }}
                         onMouseEnter={(e) => { e.currentTarget.style.borderColor = "rgba(168,85,247,0.25)"; e.currentTarget.style.transform = "translateY(-2px)"; }}
                         onMouseLeave={(e) => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.06)"; e.currentTarget.style.transform = "translateY(0)"; }}
@@ -348,17 +351,17 @@ export default function StatsPage() {
               {tab === "genres" && data?.genre_progression && (
                 <div className="space-y-6">
                   {data.insight && (
-                    <div className="p-6 rounded-2xl" style={{ background: "rgba(168,85,247,0.06)", border: "1px solid rgba(168,85,247,0.12)" }}>
+                    <div className="p-5 md:p-6 rounded-2xl" style={{ background: "rgba(168,85,247,0.06)", border: "1px solid rgba(168,85,247,0.12)" }}>
                       <div className="flex items-center gap-2 mb-2">
                         <div className="w-2 h-2 rounded-full animate-pulse" style={{ background: "var(--accent)" }} />
                         <span className="text-sm font-bold" style={{ color: "var(--accent)" }}>AI Insight</span>
                       </div>
-                      <p className="text-base font-semibold leading-relaxed" style={{ color: "rgba(255,255,255,0.7)" }}>{data.insight}</p>
+                      <p className="text-sm md:text-base font-semibold leading-relaxed" style={{ color: "rgba(255,255,255,0.7)" }}>{data.insight}</p>
                     </div>
                   )}
                   {Object.entries(data.genre_progression).map(([key, val]: [string, any]) => (
-                    <div key={key} className="p-6 rounded-2xl" style={{ background: "rgba(18,18,22,0.9)", border: "1px solid rgba(255,255,255,0.06)" }}>
-                      <h3 className="text-lg font-bold mb-5">{val.label}</h3>
+                    <div key={key} className="p-5 md:p-6 rounded-2xl" style={{ background: "rgba(18,18,22,0.9)", border: "1px solid rgba(255,255,255,0.06)" }}>
+                      <h3 className="text-base md:text-lg font-bold mb-4 md:mb-5">{val.label}</h3>
                       <div className="space-y-4">
                         {val.top_genres?.slice(0, 8).map((g: any, i: number) => (
                           <div key={g.genre}>
@@ -386,33 +389,33 @@ export default function StatsPage() {
           )}
 
           {/* ===== TASTE GRAPH ===== */}
-          <div className="mt-8 rounded-2xl p-6" style={{ background: "rgba(18,18,22,0.9)", border: "1px solid rgba(168,85,247,0.15)" }}>
-            <div className="flex items-center justify-between mb-4">
+          <div className="mt-8 rounded-2xl p-4 md:p-6" style={{ background: "rgba(18,18,22,0.9)", border: "1px solid rgba(168,85,247,0.15)" }}>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: "rgba(168,85,247,0.15)" }}>
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: "rgba(168,85,247,0.15)" }}>
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a855f7" strokeWidth="2"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="5" r="1.5"/><circle cx="19" cy="5" r="1.5"/><circle cx="19" cy="19" r="1.5"/><line x1="12" y1="9" x2="5" y2="6.5" opacity="0.4"/><line x1="15" y1="12" x2="19" y2="5" opacity="0.4"/><line x1="15" y1="14" x2="19" y2="19" opacity="0.4"/></svg>
                 </div>
                 <div>
-                  <h2 className="text-xl font-bold">Your Taste Graph</h2>
+                  <h2 className="text-lg md:text-xl font-bold">Your Taste Graph</h2>
                   <p className="text-xs" style={{ color: "rgba(255,255,255,0.4)" }}>Map of your listening DNA — artists, genres, and connections</p>
                 </div>
               </div>
               <button onClick={loadTasteGraph} disabled={graphLoading}
-                className="px-4 py-2 rounded-xl text-sm font-bold transition-all hover:scale-[1.02]"
+                className="px-4 py-2 rounded-xl text-sm font-bold transition-all hover:scale-[1.02] shrink-0 self-start sm:self-auto"
                 style={{ background: "rgba(168,85,247,0.15)", border: "1px solid rgba(168,85,247,0.25)", color: "#a855f7" }}>
                 {graphLoading ? "Building..." : tasteGraph ? "Refresh" : "Build Graph"}
               </button>
             </div>
 
-            {/* Natural language query */}
-            <div className="flex gap-2 mb-5">
+            {/* Natural language query — flex-wrap on mobile */}
+            <div className="flex flex-col sm:flex-row gap-2 mb-5">
               <input value={graphQuery} onChange={(e) => setGraphQuery(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && queryTasteGraph()}
                 placeholder="Ask your graph: 'artists that fans of Drake and Travis Scott both love'..."
-                className="flex-1 px-4 py-3 rounded-xl text-sm"
+                className="flex-1 px-4 py-3 rounded-xl text-sm min-w-0"
                 style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", color: "var(--fg)" }} />
               <button onClick={queryTasteGraph} disabled={graphQueryLoading || !graphQuery.trim()}
-                className="px-5 py-3 rounded-xl text-sm font-bold"
+                className="px-5 py-3 rounded-xl text-sm font-bold shrink-0"
                 style={{ background: "rgba(168,85,247,0.2)", border: "1px solid rgba(168,85,247,0.3)", color: "#a855f7" }}>
                 {graphQueryLoading ? "..." : "Ask"}
               </button>
@@ -420,17 +423,17 @@ export default function StatsPage() {
 
             {/* Graph stats */}
             {tasteGraph && (
-              <div className="grid grid-cols-3 gap-3 mb-5">
+              <div className="grid grid-cols-3 gap-2 md:gap-3 mb-5">
                 <div className="rounded-xl p-3 text-center" style={{ background: "rgba(168,85,247,0.06)", border: "1px solid rgba(168,85,247,0.1)" }}>
-                  <p className="text-2xl font-black" style={{ color: "#a855f7" }}>{tasteGraph.node_count}</p>
+                  <p className="text-xl md:text-2xl font-black" style={{ color: "#a855f7" }}>{tasteGraph.node_count}</p>
                   <p className="text-[10px] font-bold" style={{ color: "rgba(255,255,255,0.4)" }}>Nodes</p>
                 </div>
                 <div className="rounded-xl p-3 text-center" style={{ background: "rgba(34,197,94,0.06)", border: "1px solid rgba(34,197,94,0.1)" }}>
-                  <p className="text-2xl font-black" style={{ color: "#22c55e" }}>{tasteGraph.edge_count}</p>
+                  <p className="text-xl md:text-2xl font-black" style={{ color: "#22c55e" }}>{tasteGraph.edge_count}</p>
                   <p className="text-[10px] font-bold" style={{ color: "rgba(255,255,255,0.4)" }}>Connections</p>
                 </div>
                 <div className="rounded-xl p-3 text-center" style={{ background: "rgba(59,130,246,0.06)", border: "1px solid rgba(59,130,246,0.1)" }}>
-                  <p className="text-2xl font-black" style={{ color: "#3b82f6" }}>{tasteGraph.nodes?.filter((n: any) => n.type === "artist").length || 0}</p>
+                  <p className="text-xl md:text-2xl font-black" style={{ color: "#3b82f6" }}>{tasteGraph.nodes?.filter((n: any) => n.type === "artist").length || 0}</p>
                   <p className="text-[10px] font-bold" style={{ color: "rgba(255,255,255,0.4)" }}>Artists</p>
                 </div>
               </div>

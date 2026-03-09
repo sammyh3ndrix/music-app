@@ -9,7 +9,7 @@ interface Props {
   label?: string;
 }
 
-export default function GoogleSignInButton({ onSuccess, onError, label = "Continue with Google" }: Props) {
+function GoogleSignInButtonInner({ onSuccess, onError, label = "Continue with Google" }: Props) {
   const [loading, setLoading] = useState(false);
 
   const login = useGoogleLogin({
@@ -21,9 +21,6 @@ export default function GoogleSignInButton({ onSuccess, onError, label = "Contin
       onError?.("Google sign-in was cancelled");
     },
   });
-
-  const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
-  if (!clientId) return null;
 
   return (
     <button
@@ -49,4 +46,9 @@ export default function GoogleSignInButton({ onSuccess, onError, label = "Contin
       {loading ? "Signing in..." : label}
     </button>
   );
+}
+
+export default function GoogleSignInButton(props: Props) {
+  if (!process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID) return null;
+  return <GoogleSignInButtonInner {...props} />;
 }

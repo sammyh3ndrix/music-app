@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
@@ -345,9 +345,9 @@ export default function PlatformSyncPage() {
   };
 
   const formatLastSync = (value?: string | null) => {
-    if (!value) return "—";
+    if (!value) return "\u2014";
     const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return "—";
+    if (Number.isNaN(d.getTime())) return "\u2014";
     return d.toLocaleString();
   };
 
@@ -386,7 +386,7 @@ export default function PlatformSyncPage() {
     disconnectSupported: boolean;
   }> = [
     { id: "spotify", name: "Spotify", logo: "S", logoBg: "#1DB954", connectSupported: true, disconnectSupported: false },
-    { id: "apple_music", name: "Apple Music", logo: "", logoBg: "#f43f5e", connectSupported: true, disconnectSupported: false },
+    { id: "apple_music", name: "Apple Music", logo: "\u266B", logoBg: "#f43f5e", connectSupported: true, disconnectSupported: false },
     { id: "soundcloud", name: "SoundCloud", logo: "SC", logoBg: "#f97316", connectSupported: true, disconnectSupported: false },
   ];
 
@@ -422,33 +422,35 @@ export default function PlatformSyncPage() {
   return (
     <>
       <WebGLBackground />
-      <div className="relative min-h-screen noise" style={{ zIndex: 1 }}>
+      <div className="relative min-h-screen" style={{ zIndex: 1 }}>
       <Nav />
-      <div className="min-h-[calc(100vh-72px)] flex items-center justify-center px-8 py-10 md:px-6 md:py-8 px-4 py-6">
-      <div className="w-full max-w-[1200px]">
+      <div className="w-full px-4 md:px-6 pt-6 pb-[120px]">
+      <div className="w-full max-w-[1200px] mx-auto">
         {/* Hero + segmented tabs */}
         <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold tracking-tight">Platform Sync</h1>
-          <p className="text-base mt-2 text-white/65">Search across platforms, explore charts, and discover related artists.</p>
+          <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Platform Sync</h1>
+          <p className="text-sm md:text-base mt-2 text-white/65">Search across platforms, explore charts, and discover related artists.</p>
 
-          <div className="inline-flex mt-6 rounded-full bg-white/5 border border-white/10 p-1.5 gap-1.5 backdrop-blur-xl">
-            {[
-              { id: "search" as ViewMode, label: "Cross-Platform Search" },
-              { id: "charts" as ViewMode, label: "Charts & Trending" },
-              { id: "related" as ViewMode, label: "Related Artists" },
-            ].map((t) => (
-              <button
-                key={t.id}
-                onClick={() => setView(t.id)}
-                className="px-6 py-2.5 rounded-full text-sm font-semibold transition-all duration-200"
-                style={{
-                  background: view === t.id ? "linear-gradient(135deg, rgba(147,51,234,0.85), rgba(109,40,217,0.85))" : "transparent",
-                  color: view === t.id ? "#fff" : "rgba(255,255,255,0.65)",
-                }}
-              >
-                {t.label}
-              </button>
-            ))}
+          <div className="mt-6 overflow-x-auto -mx-4 px-4">
+            <div className="inline-flex rounded-full bg-white/5 border border-white/10 p-1.5 gap-1.5 backdrop-blur-xl">
+              {[
+                { id: "search" as ViewMode, label: "Cross-Platform Search" },
+                { id: "charts" as ViewMode, label: "Charts & Trending" },
+                { id: "related" as ViewMode, label: "Related Artists" },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => setView(t.id)}
+                  className="px-4 md:px-6 py-2 md:py-2.5 rounded-full text-xs md:text-sm font-semibold transition-all duration-200 whitespace-nowrap"
+                  style={{
+                    background: view === t.id ? "linear-gradient(135deg, rgba(147,51,234,0.85), rgba(109,40,217,0.85))" : "transparent",
+                    color: view === t.id ? "#fff" : "rgba(255,255,255,0.65)",
+                  }}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -465,7 +467,7 @@ export default function PlatformSyncPage() {
             const disconnectDisabledReason = provider.disconnectSupported ? "" : "Disconnect endpoint is not available yet";
 
             return (
-              <div key={provider.id} className="rounded-3xl border border-white/10 bg-white/5 p-5 backdrop-blur-xl">
+              <div key={provider.id} className="rounded-2xl md:rounded-3xl border border-white/10 bg-white/5 p-4 md:p-5 backdrop-blur-xl">
                 <div className="flex items-start justify-between gap-3 mb-4">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-11 h-11 rounded-xl flex items-center justify-center text-sm font-bold text-white" style={{ background: provider.logoBg }}>
@@ -530,7 +532,7 @@ export default function PlatformSyncPage() {
         {/* SEARCH MODE */}
         {view === "search" && (
           <>
-            <div className="max-w-5xl mx-auto rounded-[32px] bg-white/5 border border-white/10 p-6 text-center backdrop-blur-xl shadow-[0_24px_80px_rgba(0,0,0,0.45)]">
+            <div className="max-w-5xl mx-auto rounded-2xl md:rounded-3xl bg-white/5 border border-white/10 p-4 md:p-6 text-center backdrop-blur-xl shadow-[0_24px_80px_rgba(0,0,0,0.45)]">
               {/* Platform chips */}
               <div className="flex flex-wrap justify-center gap-2 mb-5">
                 {platformChips.map((c) => {
@@ -542,7 +544,7 @@ export default function PlatformSyncPage() {
                       onMouseEnter={() => setHoveredChip(c.id)}
                       onMouseLeave={() => setHoveredChip(null)}
                       disabled={!c.clickable}
-                      className="px-4 py-2 rounded-xl text-sm font-medium px-4 py-2 transition-all duration-200"
+                      className="px-3 py-1.5 md:px-4 md:py-2 rounded-xl text-xs md:text-sm font-medium transition-all duration-200"
                       style={{
                         background: c.active ? "rgba(168,85,247,0.25)" : "rgba(255,255,255,0.03)",
                         border: lit ? `1px solid ${c.glow}` : "1px solid rgba(255,255,255,0.12)",
@@ -558,7 +560,7 @@ export default function PlatformSyncPage() {
               </div>
 
               {/* Search row */}
-              <form onSubmit={handleSearch} className="flex gap-3 max-w-3xl mx-auto w-full">
+              <form onSubmit={handleSearch} className="flex gap-2 md:gap-3 max-w-3xl mx-auto w-full">
                 <div className="relative flex-1" ref={searchBoxRef}>
                   <input
                     type="text"
@@ -566,7 +568,7 @@ export default function PlatformSyncPage() {
                     onChange={(e) => { setSearchQuery(e.target.value); setShowSuggestions(true); }}
                     onFocus={() => searchSuggestions.length > 0 && setShowSuggestions(true)}
                     placeholder="Search for a track or artist..."
-                    className="w-full h-14 rounded-2xl px-5 text-xl outline-none"
+                    className="w-full h-12 md:h-14 rounded-2xl px-4 md:px-5 text-base md:text-lg outline-none"
                     style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.14)", color: "white" }}
                   />
 
@@ -586,16 +588,16 @@ export default function PlatformSyncPage() {
                     </div>
                   )}
                 </div>
-                <button type="submit" disabled={loading} className="h-14 px-8 rounded-2xl text-2xl font-semibold" style={{ background: "linear-gradient(135deg, #8b5cf6, #7c3aed)", color: "white", boxShadow: "0 8px 30px rgba(124,58,237,0.45)" }}>
+                <button type="submit" disabled={loading} className="h-12 px-6 text-base md:h-14 md:px-8 rounded-2xl font-semibold" style={{ background: "linear-gradient(135deg, #8b5cf6, #7c3aed)", color: "white", boxShadow: "0 8px 30px rgba(124,58,237,0.45)" }}>
                   {loading ? "Searching..." : "Search"}
                 </button>
               </form>
 
-              <p className="text-xs mt-3 text-white/50">Tip: try “Feel Good Inc” or “Drake Headlines”.</p>
+              <p className="text-xs mt-3 text-white/50">Tip: try &quot;Feel Good Inc&quot; or &quot;Drake Headlines&quot;.</p>
             </div>
 
             {/* Results panel */}
-            <div className="max-w-5xl mx-auto mt-3 rounded-[32px] bg-white/5 border border-white/10 p-0 overflow-hidden backdrop-blur-xl">
+            <div className="max-w-5xl mx-auto mt-3 rounded-2xl md:rounded-3xl bg-white/5 border border-white/10 p-0 overflow-hidden backdrop-blur-xl">
               {loading ? (
                 <RowSkeleton rows={8} />
               ) : combinedResults.length ? (
@@ -608,8 +610,8 @@ export default function PlatformSyncPage() {
                           <p className="text-sm font-semibold truncate">{r.title}</p>
                           <p className="text-xs truncate text-white/60">{r.artist}</p>
                         </div>
-                        <span className="text-[10px] px-2.5 py-1 rounded-full border border-white/10 bg-white/5">{r.platform}</span>
-                        {r.href && <a href={r.href} target="_blank" rel="noopener noreferrer" className="text-xs px-3 py-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10">Open</a>}
+                        <span className="text-[10px] px-2.5 py-1 rounded-full border border-white/10 bg-white/5 hidden sm:inline">{r.platform}</span>
+                        {r.href && <a href={r.href} target="_blank" rel="noopener noreferrer" className="text-xs px-3 py-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 hidden sm:inline">Open</a>}
                         <button onClick={() => router.push(`/compare?mode=tracks&a=${encodeURIComponent(r.title)}&b=${encodeURIComponent(r.artist || "")}`)} className="text-xs px-3 py-1.5 rounded-lg" style={{ background: "rgba(168,85,247,0.2)", border: "1px solid rgba(168,85,247,0.35)" }}>Analyze</button>
                       </div>
                     </div>
@@ -617,7 +619,7 @@ export default function PlatformSyncPage() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                  <div className="rounded-2xl border border-white/10 bg-white/5 p-8">
+                  <div className="rounded-2xl border border-white/10 bg-white/5 p-6 md:p-8">
                     <div className="text-lg font-semibold mb-2">No results yet</div>
                     <p className="text-sm text-white/70 mb-4">Search to compare matches across Spotify/Deezer and jump straight into analysis.</p>
                     <div className="flex flex-wrap gap-2">
@@ -633,12 +635,12 @@ export default function PlatformSyncPage() {
                     </div>
                   </div>
 
-                  <div className="rounded-2xl border border-white/10 bg-white/5 p-8">
+                  <div className="rounded-2xl border border-white/10 bg-white/5 p-6 md:p-8">
                     <div className="text-lg font-semibold mb-3">What you can do here</div>
                     <ul className="space-y-2 text-sm text-white/70">
-                      <li>• Cross-check track availability by platform</li>
-                      <li>• Open source links instantly</li>
-                      <li>• Send candidates to Compare for deeper analysis</li>
+                      <li>Cross-check track availability by platform</li>
+                      <li>Open source links instantly</li>
+                      <li>Send candidates to Compare for deeper analysis</li>
                     </ul>
                   </div>
                 </div>
@@ -649,11 +651,16 @@ export default function PlatformSyncPage() {
 
         {/* CHARTS MODE */}
         {view === "charts" && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-            <div className="rounded-3xl p-6 bg-white/5 border border-white/10">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 md:gap-8">
+            <div className="rounded-2xl md:rounded-3xl p-4 md:p-6 bg-white/5 border border-white/10">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="text-xl font-semibold">Top Tracks</h3>
-                <select value={selectedGenre} onChange={(e) => loadGenreCharts(Number(e.target.value))} className="rounded-xl px-3 py-2 text-xs bg-white/5 border border-white/10">
+                <h3 className="text-lg md:text-xl font-semibold">Top Tracks</h3>
+                <select
+                  value={selectedGenre}
+                  onChange={(e) => loadGenreCharts(Number(e.target.value))}
+                  className="rounded-xl px-3 py-2 text-xs border border-white/10"
+                  style={{ backgroundColor: "rgba(255,255,255,0.05)", color: "white" }}
+                >
                   <option value={0}>All Genres</option>
                   {genres.slice(0, 12).map((g: any) => <option key={g.id} value={g.id}>{g.name}</option>)}
                 </select>
@@ -678,9 +685,9 @@ export default function PlatformSyncPage() {
               ) : <div className="text-sm text-white/60 py-10 text-center">No chart tracks available.</div>}
             </div>
 
-            <div className="rounded-3xl p-6 bg-white/5 border border-white/10">
+            <div className="rounded-2xl md:rounded-3xl p-4 md:p-6 bg-white/5 border border-white/10">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="text-xl font-semibold">Top Artists</h3>
+                <h3 className="text-lg md:text-xl font-semibold">Top Artists</h3>
                 <span className="text-xs text-white/60">Trending</span>
               </div>
 
@@ -696,7 +703,7 @@ export default function PlatformSyncPage() {
                           <p className="text-xs text-white/60 truncate">{formatNumber(a.fans)} followers</p>
                         </div>
                       </div>
-                      <span className="text-xs text-white/60">→</span>
+                      <span className="text-xs text-white/60">{"\u2192"}</span>
                     </div>
                   ))}
                 </div>
@@ -708,9 +715,9 @@ export default function PlatformSyncPage() {
         {/* RELATED MODE */}
         {view === "related" && (
           <>
-            <div className="max-w-4xl mx-auto rounded-3xl bg-white/5 border border-white/10 p-8">
+            <div className="max-w-4xl mx-auto rounded-2xl md:rounded-3xl bg-white/5 border border-white/10 p-4 md:p-8">
               <p className="text-sm mb-4 text-white/70">Search an artist to discover related names.</p>
-              <div className="flex gap-3">
+              <div className="flex gap-2 md:gap-3">
                 <div className="relative flex-1" ref={artistBoxRef}>
                   <input
                     type="text"
@@ -719,7 +726,7 @@ export default function PlatformSyncPage() {
                     onFocus={() => artistSuggestions.length > 0 && setShowArtistSuggestions(true)}
                     onKeyDown={(e) => e.key === "Enter" && searchArtists()}
                     placeholder="Search an artist..."
-                    className="w-full h-14 rounded-2xl px-5 text-xl outline-none"
+                    className="w-full h-12 md:h-14 rounded-2xl px-4 md:px-5 text-base md:text-lg outline-none"
                     style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.14)", color: "white" }}
                   />
                   {showArtistSuggestions && artistSuggestions.length > 0 && (
@@ -733,15 +740,15 @@ export default function PlatformSyncPage() {
                     </div>
                   )}
                 </div>
-                <button onClick={searchArtists} disabled={loading} className="h-14 px-8 rounded-2xl text-2xl font-semibold" style={{ background: "linear-gradient(135deg, #8b5cf6, #7c3aed)", color: "white", boxShadow: "0 8px 30px rgba(124,58,237,0.45)" }}>Search</button>
+                <button onClick={searchArtists} disabled={loading} className="h-12 px-6 text-base md:h-14 md:px-8 rounded-2xl font-semibold" style={{ background: "linear-gradient(135deg, #8b5cf6, #7c3aed)", color: "white", boxShadow: "0 8px 30px rgba(124,58,237,0.45)" }}>Search</button>
               </div>
             </div>
 
             {selectedArtist && (
               <div className="max-w-4xl mx-auto mt-6 rounded-2xl p-4 border border-white/10 bg-white/5 flex items-center gap-3">
                 <div className="w-12 h-12 rounded-full overflow-hidden bg-white/10">{selectedArtist.picture ? <img src={selectedArtist.picture} alt="" className="w-full h-full object-cover" /> : null}</div>
-                <div className="flex-1">
-                  <p className="font-semibold">{selectedArtist.name}</p>
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold truncate">{selectedArtist.name}</p>
                   <p className="text-xs text-white/60">{formatNumber(selectedArtist.fans)} followers</p>
                 </div>
                 <a
@@ -760,10 +767,10 @@ export default function PlatformSyncPage() {
               {loading ? <RowSkeleton rows={8} /> : (
                 <>
                   {artistResults.length > 0 && !selectedArtist && (
-                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
                       {artistResults.map((a: any) => (
-                        <button key={a.id} onClick={() => loadRelated(a)} className="rounded-2xl p-5 text-center border border-white/10 bg-white/5 hover:-translate-y-[2px] hover:bg-white/10 transition-all">
-                          <div className="w-20 h-20 rounded-full overflow-hidden mx-auto mb-3 bg-white/10">{a.picture ? <img src={a.picture} alt="" className="w-full h-full object-cover" /> : null}</div>
+                        <button key={a.id} onClick={() => loadRelated(a)} className="rounded-2xl p-4 md:p-5 text-center border border-white/10 bg-white/5 hover:-translate-y-[2px] hover:bg-white/10 transition-all">
+                          <div className="w-16 h-16 md:w-20 md:h-20 rounded-full overflow-hidden mx-auto mb-3 bg-white/10">{a.picture ? <img src={a.picture} alt="" className="w-full h-full object-cover" /> : null}</div>
                           <p className="text-sm font-semibold truncate">{a.name}</p>
                           <p className="text-xs text-white/60">{formatNumber(a.fans)} followers</p>
                         </button>
@@ -772,10 +779,10 @@ export default function PlatformSyncPage() {
                   )}
 
                   {relatedArtists.length > 0 && (
-                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
                       {relatedArtists.map((a: any) => (
-                        <button key={a.id} onClick={() => loadRelated(a)} className="rounded-2xl p-5 text-center border border-white/10 bg-white/5 hover:-translate-y-[2px] hover:bg-white/10 transition-all">
-                          <div className="w-20 h-20 rounded-full overflow-hidden mx-auto mb-3 bg-white/10">{a.picture ? <img src={a.picture} alt="" className="w-full h-full object-cover" /> : null}</div>
+                        <button key={a.id} onClick={() => loadRelated(a)} className="rounded-2xl p-4 md:p-5 text-center border border-white/10 bg-white/5 hover:-translate-y-[2px] hover:bg-white/10 transition-all">
+                          <div className="w-16 h-16 md:w-20 md:h-20 rounded-full overflow-hidden mx-auto mb-3 bg-white/10">{a.picture ? <img src={a.picture} alt="" className="w-full h-full object-cover" /> : null}</div>
                           <p className="text-sm font-semibold truncate">{a.name}</p>
                           <p className="text-xs text-white/60">{formatNumber(a.fans)} followers</p>
                         </button>
@@ -784,7 +791,7 @@ export default function PlatformSyncPage() {
                   )}
 
                   {!artistResults.length && !relatedArtists.length && (
-                    <div className="rounded-3xl p-10 text-center border border-white/10 bg-white/5 text-white/60">Search an artist to start discovering similar artists.</div>
+                    <div className="rounded-2xl md:rounded-3xl p-8 md:p-10 text-center border border-white/10 bg-white/5 text-white/60">Search an artist to start discovering similar artists.</div>
                   )}
                 </>
               )}
@@ -797,16 +804,3 @@ export default function PlatformSyncPage() {
     </>
   );
 }
-
-
-
-
-
-
-
-
-
-
-
-
-

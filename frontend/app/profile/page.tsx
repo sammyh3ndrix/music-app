@@ -194,7 +194,7 @@ export default function ProfilePage() {
   };
 
   if (!profile || !form.listening_identity) {
-    return <div className="min-h-screen" style={{ background: "var(--bg)" }}><Nav /><div className="h-[70vh] flex items-center justify-center"><div className="w-8 h-8 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" /></div></div>;
+    return <div style={{ background: "var(--bg)", minHeight: "100dvh" }}><Nav /><div className="h-[70vh] flex items-center justify-center"><div className="w-8 h-8 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" /></div></div>;
   }
 
   const navSections: { id: Section; label: string }[] = [
@@ -212,11 +212,11 @@ export default function ProfilePage() {
   const sectionTitle = "text-lg font-semibold mb-4";
 
   return (
-    <div className="min-h-screen text-white" style={{ background: "var(--bg, #060910)" }}>
+    <div className="text-white" style={{ background: "var(--bg, #060910)", minHeight: "100dvh", paddingBottom: 120 }}>
       <Nav />
-      <div className="w-full max-w-5xl mx-auto px-4 md:px-8 pt-4 pb-8 md:pt-6 md:pb-10">
-        <div className="mb-5 text-center md:text-left">
-          <h1 className="text-xl font-semibold">Settings</h1>
+      <div style={{ maxWidth: 880, margin: "0 auto", padding: "16px 16px 0" }}>
+        <div className="mb-5">
+          <h1 className="text-xl font-semibold" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Settings</h1>
           <p className="text-sm mt-0.5" style={{ color: "rgba(255,255,255,0.45)" }}>Profile and preferences</p>
         </div>
 
@@ -311,9 +311,9 @@ export default function ProfilePage() {
             {active === "privacy" && (
               <div className="space-y-4">
                 <h2 className={sectionTitle}>Privacy</h2>
-                <div><label className={labelDim} style={{ color: "rgba(255,255,255,0.5)" }}>Listening</label><select className="input py-2 text-sm w-full" value={form.privacy_settings.listening_visibility} onChange={(e) => setForm({ ...form, privacy_settings: { ...form.privacy_settings, listening_visibility: e.target.value } })}><option value="public">Public</option><option value="followers">Followers</option><option value="private">Private</option></select></div>
-                <div><label className={labelDim} style={{ color: "rgba(255,255,255,0.5)" }}>Stats</label><select className="input py-2 text-sm w-full" value={form.privacy_settings.stats_visibility} onChange={(e) => setForm({ ...form, privacy_settings: { ...form.privacy_settings, stats_visibility: e.target.value } })}><option value="public">Public</option><option value="followers">Followers</option><option value="private">Private</option></select></div>
-                <div><label className={labelDim} style={{ color: "rgba(255,255,255,0.5)" }}>Followers</label><select className="input py-2 text-sm w-full" value={form.privacy_settings.follower_visibility} onChange={(e) => setForm({ ...form, privacy_settings: { ...form.privacy_settings, follower_visibility: e.target.value } })}><option value="public">Public</option><option value="followers">Followers</option><option value="private">Private</option></select></div>
+                <div><label className={labelDim} style={{ color: "rgba(255,255,255,0.5)" }}>Listening</label><select style={{ width: "100%", padding: "8px 12px", fontSize: 14, borderRadius: 8, background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.9)", border: "1px solid rgba(255,255,255,0.08)", outline: "none" }} value={form.privacy_settings.listening_visibility} onChange={(e) => setForm({ ...form, privacy_settings: { ...form.privacy_settings, listening_visibility: e.target.value } })}><option value="public">Public</option><option value="followers">Followers</option><option value="private">Private</option></select></div>
+                <div><label className={labelDim} style={{ color: "rgba(255,255,255,0.5)" }}>Stats</label><select style={{ width: "100%", padding: "8px 12px", fontSize: 14, borderRadius: 8, background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.9)", border: "1px solid rgba(255,255,255,0.08)", outline: "none" }} value={form.privacy_settings.stats_visibility} onChange={(e) => setForm({ ...form, privacy_settings: { ...form.privacy_settings, stats_visibility: e.target.value } })}><option value="public">Public</option><option value="followers">Followers</option><option value="private">Private</option></select></div>
+                <div><label className={labelDim} style={{ color: "rgba(255,255,255,0.5)" }}>Followers</label><select style={{ width: "100%", padding: "8px 12px", fontSize: 14, borderRadius: 8, background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.9)", border: "1px solid rgba(255,255,255,0.08)", outline: "none" }} value={form.privacy_settings.follower_visibility} onChange={(e) => setForm({ ...form, privacy_settings: { ...form.privacy_settings, follower_visibility: e.target.value } })}><option value="public">Public</option><option value="followers">Followers</option><option value="private">Private</option></select></div>
                 <div className="flex gap-2 pt-2">
                   <button type="button" className="px-3 py-2 rounded-lg text-[13px] font-medium" style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)" }}>Export data</button>
                   <button type="button" className="px-3 py-2 rounded-lg text-[13px] font-medium" style={{ background: "rgba(239,68,68,0.12)", color: "#fca5a5", border: "1px solid rgba(239,68,68,0.25)" }}>Delete account</button>
@@ -328,7 +328,7 @@ export default function ProfilePage() {
                 <h2 className={sectionTitle}>Artist mode</h2>
                 {!form.is_artist ? <p className="text-sm" style={{ color: "rgba(255,255,255,0.5)" }}>Turn on Artist mode in Profile to use artist tools.</p> : (
                   <>
-                    <div><label className={labelDim} style={{ color: "rgba(255,255,255,0.5)" }}>Default upload visibility</label><select className="input py-2 text-sm w-full" value={form.artist_mode_settings.upload_visibility_default} onChange={(e) => setForm({ ...form, artist_mode_settings: { ...form.artist_mode_settings, upload_visibility_default: e.target.value } })}><option value="public">Public</option><option value="private">Private</option><option value="unlisted">Unlisted</option></select></div>
+                    <div><label className={labelDim} style={{ color: "rgba(255,255,255,0.5)" }}>Default upload visibility</label><select style={{ width: "100%", padding: "8px 12px", fontSize: 14, borderRadius: 8, background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.9)", border: "1px solid rgba(255,255,255,0.08)", outline: "none" }} value={form.artist_mode_settings.upload_visibility_default} onChange={(e) => setForm({ ...form, artist_mode_settings: { ...form.artist_mode_settings, upload_visibility_default: e.target.value } })}><option value="public">Public</option><option value="private">Private</option><option value="unlisted">Unlisted</option></select></div>
                     <label className="text-[13px] flex items-center gap-2 cursor-pointer" style={{ color: "rgba(255,255,255,0.6)" }}><input type="checkbox" checked={form.artist_mode_settings.ai_sound_identity_enabled} onChange={(e) => setForm({ ...form, artist_mode_settings: { ...form.artist_mode_settings, ai_sound_identity_enabled: e.target.checked } })} /> AI sound identity</label>
                     <label className="text-[13px] flex items-center gap-2 cursor-pointer" style={{ color: "rgba(255,255,255,0.6)" }}><input type="checkbox" checked={form.artist_mode_settings.growth_recommendations_enabled} onChange={(e) => setForm({ ...form, artist_mode_settings: { ...form.artist_mode_settings, growth_recommendations_enabled: e.target.checked } })} /> Growth recommendations</label>
                     {streamStats && <div className="py-2.5 px-3 rounded-lg text-sm" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.06)" }}>Avg monthly streams: <strong>{profile.avg_monthly_streams}</strong></div>}

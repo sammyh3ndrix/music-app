@@ -134,34 +134,34 @@ export default function DashboardPage() {
     return (
       <div className="min-h-screen" style={{ background: "var(--bg)" }}>
         <Nav />
-        <div className="max-w-[1850px] mx-auto px-8 py-8 animate-pulse">
+        <div className="max-w-[960px] mx-auto px-4 md:px-6 py-8 pb-[120px] animate-pulse">
           <div
-            className="h-12 w-[520px] rounded-xl mb-3"
+            className="h-10 md:h-12 w-3/4 max-w-[520px] rounded-xl mb-3"
             style={{ background: "rgba(255,255,255,0.07)" }}
           />
           <div
-            className="h-6 w-[780px] rounded mb-8"
+            className="h-5 md:h-6 w-full max-w-[480px] rounded mb-8"
             style={{ background: "rgba(255,255,255,0.05)" }}
           />
           <div
-            className="h-14 w-[460px] rounded-full mb-8"
+            className="h-12 md:h-14 w-3/4 max-w-[360px] rounded-full mb-8"
             style={{ background: "rgba(255,255,255,0.05)" }}
           />
-          <div className="grid grid-cols-12 gap-5">
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
             <div
-              className="col-span-12 h-36 rounded-3xl"
+              className="xl:col-span-12 h-36 rounded-3xl"
               style={{ background: "rgba(255,255,255,0.05)" }}
             />
             <div
-              className="col-span-12 xl:col-span-8 h-[38vh] rounded-3xl"
+              className="xl:col-span-8 h-[38vh] rounded-3xl"
               style={{ background: "rgba(255,255,255,0.05)" }}
             />
             <div
-              className="col-span-12 xl:col-span-4 h-[78vh] rounded-3xl"
+              className="xl:col-span-4 h-[60vh] rounded-3xl"
               style={{ background: "rgba(255,255,255,0.05)" }}
             />
             <div
-              className="col-span-12 xl:col-span-8 h-[38vh] rounded-3xl"
+              className="xl:col-span-8 h-[38vh] rounded-3xl"
               style={{ background: "rgba(255,255,255,0.05)" }}
             />
           </div>
@@ -175,12 +175,12 @@ export default function DashboardPage() {
       <Nav />
       <DashboardTour />
 
-      <div style={{ maxWidth: 1400, margin: "0 auto", padding: "32px 32px" }}>
+      <div className="max-w-[960px] mx-auto px-4 md:px-6 py-6 md:py-8 pb-[120px]">
         {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-10">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8 md:mb-10">
           <div>
             <h1
-              className="text-2xl font-semibold tracking-tight"
+              className="text-xl md:text-2xl font-semibold tracking-tight"
               style={{ letterSpacing: "-0.02em" }}
             >
               {(() => {
@@ -214,7 +214,7 @@ export default function DashboardPage() {
         </div>
 
         {/* Tabs + Time range in one row */}
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex items-center justify-between mb-6 md:mb-8">
           <div data-tour="tabs" className="flex items-center gap-4">
             {[
               { key: "overview" as const, label: "Overview" },
@@ -246,7 +246,7 @@ export default function DashboardPage() {
           </div>
 
           {dashTab === "overview" && (
-            <div data-tour="time-range" className="flex items-center gap-3">
+            <div data-tour="time-range" className="flex items-center gap-2 md:gap-3">
               {timeRanges.map((t) => (
                 <button
                   key={t.value}
@@ -273,10 +273,10 @@ export default function DashboardPage() {
         {dashTab === "overview" && (
           <>
             {/* Stats cards */}
-            <div className="grid grid-cols-12 gap-5">
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
               <div
                 data-tour="stats"
-                className="col-span-12 flex flex-wrap gap-3"
+                className="xl:col-span-12 grid grid-cols-2 md:grid-cols-4 gap-3"
               >
                 {[
                   {
@@ -312,8 +312,7 @@ export default function DashboardPage() {
                       background: "rgba(255,255,255,0.02)",
                       border: "1px solid rgba(255,255,255,0.08)",
                       padding: "14px 18px",
-                      width: "fit-content",
-                      minWidth: 160,
+                      minWidth: 0,
                       transition: "all 0.25s cubic-bezier(0.4,0,0.2,1)",
                     }}
                     onMouseEnter={(e) => {
@@ -354,19 +353,19 @@ export default function DashboardPage() {
                       style={{ paddingTop: 14 }}
                     >
                       <p
-                        className="text-xl font-bold leading-none mb-1"
+                        className="text-lg md:text-xl font-bold leading-none mb-1 truncate"
                         style={{ letterSpacing: "-0.02em" }}
                       >
                         {m.value}
                       </p>
                       <span
-                        className="text-[11px] font-medium block"
+                        className="text-[11px] font-medium block truncate"
                         style={{ color: "var(--text-dim)" }}
                       >
                         {m.label}
                       </span>
                       <span
-                        className="text-[10px] block mt-0.5"
+                        className="text-[10px] block mt-0.5 truncate"
                         style={{ color: "var(--text-dim)", opacity: 0.7 }}
                       >
                         {m.desc}
@@ -379,13 +378,13 @@ export default function DashboardPage() {
               {/* left stack */}
               <section
                 data-tour="top-tracks"
-                className="col-span-12 xl:col-span-8 rounded-2xl p-6 min-h-[38vh]"
+                className="xl:col-span-8 rounded-2xl p-4 md:p-6 min-h-[38vh]"
                 style={cardBase}
               >
                 <div className="flex items-center justify-between mb-5">
                   <div>
                     <h2
-                      className="text-lg font-semibold"
+                      className="text-base md:text-lg font-semibold"
                       style={{ letterSpacing: "-0.01em" }}
                     >
                       Top Tracks
@@ -401,7 +400,7 @@ export default function DashboardPage() {
                     {topTracks.length} tracks
                   </span>
                 </div>
-                <div className="grid grid-cols-1 2xl:grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-1.5">
                   {topTracks.slice(0, 12).map((t, i) => (
                     <button
                       key={t.spotify_id || i}
@@ -413,7 +412,7 @@ export default function DashboardPage() {
                       className="w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-150 hover:bg-white/[0.04]"
                     >
                       <span
-                        className="w-6 text-xs font-mono text-right"
+                        className="w-6 text-xs font-mono text-right shrink-0"
                         style={{ color: "var(--text-dim)" }}
                       >
                         {String(i + 1).padStart(2, "0")}
@@ -422,12 +421,12 @@ export default function DashboardPage() {
                         <img
                           src={t.artwork}
                           alt=""
-                          className="w-10 h-10 rounded-lg object-cover"
+                          className="w-10 h-10 rounded-lg object-cover shrink-0"
                           loading="lazy"
                         />
                       ) : (
                         <div
-                          className="w-10 h-10 rounded-lg"
+                          className="w-10 h-10 rounded-lg shrink-0"
                           style={{ background: "rgba(139,92,246,0.15)" }}
                         />
                       )}
@@ -450,12 +449,12 @@ export default function DashboardPage() {
               {/* right insights spans both rows */}
               <aside
                 data-tour="insights"
-                className="col-span-12 xl:col-span-4 xl:row-span-2 rounded-2xl p-6 min-h-[78vh]"
+                className="xl:col-span-4 xl:row-span-2 rounded-2xl p-4 md:p-6"
                 style={cardBase}
               >
                 <div className="mb-6">
                   <h2
-                    className="text-lg font-semibold mb-1"
+                    className="text-base md:text-lg font-semibold mb-1"
                     style={{ letterSpacing: "-0.01em" }}
                   >
                     Insights
@@ -562,15 +561,15 @@ export default function DashboardPage() {
                   ].map((item) => (
                     <div
                       key={item.label}
-                      className="flex items-center justify-between"
+                      className="flex items-center justify-between gap-2"
                     >
                       <span
-                        className="text-xs"
+                        className="text-xs shrink-0"
                         style={{ color: "var(--text-dim)" }}
                       >
                         {item.label}
                       </span>
-                      <span className="text-xs font-medium">{item.value}</span>
+                      <span className="text-xs font-medium truncate text-right">{item.value}</span>
                     </div>
                   ))}
                 </div>
@@ -589,12 +588,12 @@ export default function DashboardPage() {
               </aside>
 
               <section
-                className="col-span-12 xl:col-span-8 rounded-2xl p-6 min-h-[38vh]"
+                className="xl:col-span-8 rounded-2xl p-4 md:p-6 min-h-[38vh]"
                 style={cardBase}
               >
                 <div className="flex items-center justify-between mb-5">
                   <h2
-                    className="text-lg font-semibold"
+                    className="text-base md:text-lg font-semibold"
                     style={{ letterSpacing: "-0.01em" }}
                   >
                     Top Artists
@@ -609,14 +608,14 @@ export default function DashboardPage() {
                     {topArtists.length} artists
                   </span>
                 </div>
-                <div className="grid grid-cols-1 2xl:grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-1.5">
                   {topArtists.slice(0, 12).map((a, i) => (
                     <div
                       key={a.rank || i}
                       className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-150 hover:bg-white/[0.04]"
                     >
                       <span
-                        className="w-6 text-xs font-mono text-right"
+                        className="w-6 text-xs font-mono text-right shrink-0"
                         style={{ color: "var(--text-dim)" }}
                       >
                         {String(i + 1).padStart(2, "0")}
@@ -625,12 +624,12 @@ export default function DashboardPage() {
                         <img
                           src={a.image}
                           alt=""
-                          className="w-10 h-10 rounded-full object-cover"
+                          className="w-10 h-10 rounded-full object-cover shrink-0"
                           loading="lazy"
                         />
                       ) : (
                         <div
-                          className="w-10 h-10 rounded-full"
+                          className="w-10 h-10 rounded-full shrink-0"
                           style={{ background: "rgba(139,92,246,0.15)" }}
                         />
                       )}
@@ -654,47 +653,47 @@ export default function DashboardPage() {
         {/* ═══ HISTORY TAB ═══ */}
         {dashTab === "history" && (
           <>
-            <div className="grid grid-cols-12 gap-5">
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
               {/* History stats banner */}
               {historyStats && (
-                <div className="col-span-12 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                <div className="xl:col-span-12 grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-5">
                   {[
                     {
                       label: "Tracks Played",
                       value: historyStats.tracks_played || 0,
-                      icon: "🎵",
+                      icon: "\u{1F3B5}",
                     },
                     {
                       label: "Hours Listened",
                       value: historyStats.total_hours || 0,
-                      icon: "⏱️",
+                      icon: "\u23F1\uFE0F",
                     },
                     {
                       label: "Unique Artists",
                       value: historyStats.unique_artists || 0,
-                      icon: "🎤",
+                      icon: "\u{1F3A4}",
                     },
                     {
                       label: "Completion Rate",
                       value: `${historyStats.avg_completion_pct || 0}%`,
-                      icon: "✅",
+                      icon: "\u2705",
                     },
                   ].map((m) => (
                     <div
                       key={m.label}
-                      className="rounded-3xl p-6 transition-all duration-200 hover:-translate-y-1"
+                      className="rounded-2xl md:rounded-3xl p-4 md:p-6 transition-all duration-200 hover:-translate-y-1"
                       style={cardBase}
                     >
                       <div className="flex items-center gap-2 mb-2">
-                        <span className="text-xl">{m.icon}</span>
+                        <span className="text-lg md:text-xl">{m.icon}</span>
                         <p
-                          className="text-sm font-semibold"
+                          className="text-xs md:text-sm font-semibold truncate"
                           style={{ color: "var(--text-dim)" }}
                         >
                           {m.label}
                         </p>
                       </div>
-                      <p className="text-4xl font-black">{m.value}</p>
+                      <p className="text-2xl md:text-4xl font-black truncate">{m.value}</p>
                     </div>
                   ))}
                 </div>
@@ -703,13 +702,13 @@ export default function DashboardPage() {
               {/* ── TASK 13: Continue Listening ── */}
               {continueTracks.length > 0 && (
                 <section
-                  className="col-span-12 rounded-3xl p-6"
+                  className="xl:col-span-12 rounded-2xl md:rounded-3xl p-4 md:p-6"
                   style={cardBase}
                 >
-                  <h2 className="text-3xl font-black mb-4">
+                  <h2 className="text-xl md:text-2xl font-black mb-4">
                     Continue Listening
                   </h2>
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5 gap-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                     {continueTracks.map((t, i) => {
                       const stoppedAt = Math.floor(t.duration_listened);
                       const totalDur = Math.floor(t.track_duration);
@@ -720,7 +719,7 @@ export default function DashboardPage() {
                       return (
                         <div
                           key={i}
-                          className="flex items-center gap-3 p-4 rounded-xl transition-all hover:-translate-y-0.5 cursor-pointer"
+                          className="flex items-center gap-3 p-3 md:p-4 rounded-xl transition-all hover:-translate-y-0.5 cursor-pointer"
                           style={{ background: "rgba(255,255,255,0.03)" }}
                           onClick={() => {
                             const ev = new CustomEvent("play-track", {
@@ -740,11 +739,11 @@ export default function DashboardPage() {
                               <img
                                 src={t.artwork}
                                 alt=""
-                                className="w-14 h-14 rounded-xl object-cover"
+                                className="w-12 h-12 md:w-14 md:h-14 rounded-xl object-cover"
                               />
                             ) : (
                               <div
-                                className="w-14 h-14 rounded-xl"
+                                className="w-12 h-12 md:w-14 md:h-14 rounded-xl"
                                 style={{ background: "rgba(168,85,247,0.2)" }}
                               />
                             )}
@@ -760,11 +759,11 @@ export default function DashboardPage() {
                             </div>
                           </div>
                           <div className="min-w-0 flex-1">
-                            <p className="text-base font-bold truncate">
+                            <p className="text-sm md:text-base font-bold truncate">
                               {t.track_title}
                             </p>
                             <p
-                              className="text-sm truncate"
+                              className="text-xs md:text-sm truncate"
                               style={{ color: "var(--text-dim)" }}
                             >
                               {t.artist}
@@ -788,11 +787,11 @@ export default function DashboardPage() {
               {/* ── TASKS 11-12: Recently Played ── */}
               {recentlyPlayed.length > 0 && (
                 <section
-                  className="col-span-12 rounded-3xl p-6"
+                  className="xl:col-span-12 rounded-2xl md:rounded-3xl p-4 md:p-6"
                   style={cardBase}
                 >
                   <div className="flex items-center justify-between mb-4">
-                    <h2 className="text-3xl font-black">Recently Played</h2>
+                    <h2 className="text-xl md:text-2xl font-black">Recently Played</h2>
                     <button
                       onClick={() => router.push("/history")}
                       className="text-sm font-bold transition-all hover:text-white"
@@ -801,7 +800,7 @@ export default function DashboardPage() {
                       View All
                     </button>
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 md:gap-4">
                     {recentlyPlayed.slice(0, 8).map((t, i) => {
                       const pct =
                         t.track_duration > 0
@@ -827,7 +826,7 @@ export default function DashboardPage() {
                       return (
                         <div
                           key={t.id}
-                          className="relative p-4 rounded-xl transition-all duration-200 hover:-translate-y-1 group cursor-pointer"
+                          className="relative p-3 md:p-4 rounded-xl transition-all duration-200 hover:-translate-y-1 group cursor-pointer"
                           style={{ background: "rgba(255,255,255,0.03)" }}
                           onMouseEnter={() => setHoveredRecent(i)}
                           onMouseLeave={() => setHoveredRecent(null)}
@@ -843,9 +842,9 @@ export default function DashboardPage() {
                             window.dispatchEvent(ev);
                           }}
                         >
-                          <div className="flex items-center gap-4">
+                          <div className="flex items-center gap-3 md:gap-4">
                             {/* Album art with progress ring */}
-                            <div className="relative shrink-0 w-16 h-16">
+                            <div className="relative shrink-0 w-14 h-14 md:w-16 md:h-16">
                               <svg
                                 viewBox="0 0 64 64"
                                 className="absolute inset-0 w-full h-full -rotate-90"
@@ -948,11 +947,11 @@ export default function DashboardPage() {
                               )}
                             </div>
                             <div className="min-w-0 flex-1">
-                              <p className="text-lg font-bold truncate">
+                              <p className="text-sm md:text-base font-bold truncate">
                                 {t.track_title}
                               </p>
                               <p
-                                className="text-sm truncate"
+                                className="text-xs md:text-sm truncate"
                                 style={{ color: "var(--text-dim)" }}
                               >
                                 {t.artist}
@@ -988,10 +987,10 @@ export default function DashboardPage() {
               {/* ── TASK 14: Listening Patterns ── */}
               {patterns?.time_of_day && (
                 <section
-                  className="col-span-12 xl:col-span-8 rounded-3xl p-6"
+                  className="xl:col-span-12 rounded-2xl md:rounded-3xl p-4 md:p-6"
                   style={cardBase}
                 >
-                  <h2 className="text-3xl font-black mb-4">
+                  <h2 className="text-xl md:text-2xl font-black mb-4">
                     Your Listening Patterns
                   </h2>
                   {(() => {
@@ -1042,7 +1041,7 @@ export default function DashboardPage() {
                       <>
                         {currentGenre && (
                           <p
-                            className="text-lg mb-5"
+                            className="text-sm md:text-lg mb-5"
                             style={{ color: "var(--text-mid)" }}
                           >
                             Right now you usually listen to:{" "}
@@ -1061,11 +1060,11 @@ export default function DashboardPage() {
                             return (
                               <div
                                 key={b.key}
-                                className="flex items-center gap-3"
+                                className="flex items-center gap-2 md:gap-3"
                               >
-                                <span className="text-xl w-8">{b.emoji}</span>
+                                <span className="text-lg md:text-xl w-7 md:w-8">{b.emoji}</span>
                                 <span
-                                  className="text-sm font-bold w-24"
+                                  className="text-xs md:text-sm font-bold w-16 md:w-24 truncate"
                                   style={{
                                     color:
                                       b.key === currentBucket
@@ -1076,7 +1075,7 @@ export default function DashboardPage() {
                                   {b.label}
                                 </span>
                                 <div
-                                  className="flex-1 h-6 rounded-full overflow-hidden relative"
+                                  className="flex-1 h-5 md:h-6 rounded-full overflow-hidden relative"
                                   style={{
                                     background: "rgba(255,255,255,0.06)",
                                   }}
@@ -1099,10 +1098,10 @@ export default function DashboardPage() {
                                   )}
                                 </div>
                                 <span
-                                  className="text-xs w-20 text-right"
+                                  className="text-xs w-16 md:w-20 text-right truncate hidden sm:block"
                                   style={{ color: "var(--text-dim)" }}
                                 >
-                                  {data.top_genre || "—"}
+                                  {data.top_genre || "\u2014"}
                                 </span>
                               </div>
                             );
@@ -1115,10 +1114,10 @@ export default function DashboardPage() {
               )}
 
               {/* View full history link */}
-              <div className="col-span-12 text-center py-4">
+              <div className="xl:col-span-12 text-center py-4">
                 <button
                   onClick={() => router.push("/history")}
-                  className="px-8 py-3 rounded-full text-base font-bold transition-all hover:-translate-y-0.5"
+                  className="px-6 md:px-8 py-3 rounded-full text-sm md:text-base font-bold transition-all hover:-translate-y-0.5"
                   style={{
                     background: "rgba(168,85,247,0.15)",
                     color: "var(--accent)",

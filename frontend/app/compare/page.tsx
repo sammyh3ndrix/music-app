@@ -128,7 +128,7 @@ function AutoInput({ value, onChange, placeholder, color, label, onSelect, mode,
       <div className="flex items-center justify-between mb-2">
         <label className="text-[11px] font-bold uppercase tracking-widest" style={{ color }}>{label}</label>
         {canRemove && onRemove && (
-          <button onClick={onRemove} className="text-[10px] px-2 py-0.5 rounded-md transition hover:bg-white/10" style={{ color: "var(--text-dim)" }}>✕ Remove</button>
+          <button onClick={onRemove} className="text-[10px] px-2 py-0.5 rounded-md transition hover:bg-white/10 flex items-center gap-1" style={{ color: "var(--text-dim)" }}><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> Remove</button>
         )}
       </div>
       <div className="relative">
@@ -137,13 +137,13 @@ function AutoInput({ value, onChange, placeholder, color, label, onSelect, mode,
           onChange={(e) => onChange(e.target.value)}
           onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
           placeholder={placeholder}
-          className="w-full px-6 py-5 rounded-2xl text-lg focus:outline-none transition-all duration-200"
+          className="w-full px-4 py-3.5 sm:px-6 sm:py-5 rounded-2xl text-sm sm:text-lg focus:outline-none transition-all duration-200"
           style={{ background: "rgba(18,18,22,0.95)", border: `1px solid var(--card-border)`, color: "var(--fg)" }}
           onFocusCapture={(e) => (e.target.style.borderColor = color)}
           onBlur={(e) => setTimeout(() => (e.target.style.borderColor = "var(--card-border)"), 200)}
         />
         {showSuggestions && suggestions.length > 0 && (
-          <div className="absolute top-full left-0 right-0 mt-1 rounded-lg overflow-hidden z-50" style={{
+          <div className="absolute top-full left-0 right-0 mt-1 rounded-lg overflow-hidden" style={{ zIndex: 1000,
             background: "rgba(18,18,22,0.98)", border: "1px solid var(--card-border)", boxShadow: "0 8px 30px rgba(0,0,0,0.5)",
           }}>
             {suggestions.map((s) => (
@@ -515,20 +515,20 @@ function ComparePageInner() {
   const answerFallbackLines = summarizeInsight(result?.answer || "");
 
   return (
-    <div className="min-h-screen noise flex flex-col" style={{ background: "var(--bg)" }} onKeyDown={handleKeyDown}>
+    <div className="noise flex flex-col" style={{ background: "var(--bg)", minHeight: "100dvh" }} onKeyDown={handleKeyDown}>
       <Nav />
-      <div className="flex-1 flex items-center justify-center">
-      <div className={`w-full max-w-6xl px-6 ${showResults || loading ? "py-8" : ""}`} style={{ marginTop: "0" }}>
+      <div className="flex-1 flex items-center justify-center" style={{ paddingBottom: 120 }}>
+      <div className={`w-full px-4 sm:px-6 ${showResults || loading ? "py-8" : ""}`} style={{ maxWidth: 880, margin: "0 auto" }}>
 
         {/* ── PAGE HEADER ── */}
-        <div className="text-center mb-10 animate-fade-up">
-          <h1 className="text-4xl font-bold tracking-tight mb-2">Compare</h1>
-          <p className="text-sm" style={{ color: "var(--text-dim)" }}>Side-by-side AI-powered analysis</p>
+        <div className="text-center mb-8 sm:mb-10 animate-fade-up">
+          <h1 className="text-2xl sm:text-4xl font-bold tracking-tight mb-2" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Compare</h1>
+          <p className="text-xs sm:text-sm" style={{ color: "var(--text-dim)" }}>Side-by-side AI-powered analysis</p>
         </div>
 
         {/* ── MODE SELECTOR ── */}
         {!showResults && (
-          <div className="flex justify-center gap-2 mb-10 animate-fade-up">
+          <div className="flex justify-center gap-1.5 sm:gap-2 mb-6 sm:mb-10 animate-fade-up">
             {MODES.map((m) => (
               <button key={m.id} onClick={() => { setMode(m.id); resetAll(); }}
                 className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200"
@@ -548,12 +548,14 @@ function ComparePageInner() {
         {!showResults && !loading && (
           <div className="animate-fade-up space-y-5">
             {/* Input row */}
-            <div className="flex items-end gap-3">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
               {inputs.map((val, idx) => (
                 <div key={idx} className="contents">
                   {idx > 0 && (
-                    <div className="flex flex-col items-center gap-1 pb-3">
-                      <button onClick={() => swapInputs(idx - 1, idx)} className="text-[10px] transition hover:text-white" style={{ color: "var(--text-dim)" }} title="Swap">⇄</button>
+                    <div className="flex sm:flex-col items-center justify-center gap-1 py-1 sm:pb-3">
+                      <button onClick={() => swapInputs(idx - 1, idx)} className="text-[10px] transition hover:text-white" style={{ color: "var(--text-dim)" }} title="Swap">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
+                      </button>
                       <div className="w-9 h-9 rounded-full flex items-center justify-center text-[10px] font-black shrink-0"
                         style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.25)", color: "var(--accent)" }}>VS</div>
                     </div>
@@ -596,11 +598,11 @@ function ComparePageInner() {
 
             {/* Suggestions */}
             <div className="text-center pt-4">
-              <p className="text-lg uppercase tracking-wider font-bold mb-6" style={{ color: "var(--text-dim)" }}>Popular Comparisons</p>
-              <div className="flex flex-wrap justify-center gap-4 transition-all duration-300">
+              <p className="text-sm sm:text-lg uppercase tracking-wider font-bold mb-4 sm:mb-6" style={{ color: "var(--text-dim)" }}>Popular Comparisons</p>
+              <div className="flex flex-wrap justify-center gap-2 sm:gap-4 transition-all duration-300">
                 {currentSuggestions.map(([a, b], i) => (
                   <button key={i} onClick={() => fillSuggestion([a, b])}
-                    className="px-8 py-5 rounded-2xl text-lg font-semibold transition-all duration-300"
+                    className="px-4 py-3 sm:px-8 sm:py-5 rounded-xl sm:rounded-2xl text-xs sm:text-lg font-semibold transition-all duration-300"
                     style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--card-border)", color: "var(--text-dim)", boxShadow: "none" }}
                     onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(168,85,247,0.5)"; e.currentTarget.style.color = "white"; e.currentTarget.style.background = "rgba(168,85,247,0.1)"; e.currentTarget.style.boxShadow = "0 0 20px rgba(168,85,247,0.25), 0 0 40px rgba(168,85,247,0.1)"; e.currentTarget.style.transform = "translateY(-2px)"; }}
                     onMouseLeave={e => { e.currentTarget.style.borderColor = "var(--card-border)"; e.currentTarget.style.color = "var(--text-dim)"; e.currentTarget.style.background = "rgba(255,255,255,0.03)"; e.currentTarget.style.boxShadow = "none"; e.currentTarget.style.transform = "translateY(0)"; }}>
@@ -642,7 +644,7 @@ function ComparePageInner() {
               <div className="flex items-center gap-2">
                 <button onClick={() => swapInputs(0, 1)} className="text-[10px] px-3 py-1.5 rounded-lg font-medium transition hover:bg-white/10" style={{ color: "var(--text-dim)", border: "1px solid var(--card-border)" }}>⇄ Swap</button>
                 <button onClick={copyResults} className="text-[10px] px-3 py-1.5 rounded-lg font-medium transition hover:bg-white/10" style={{ color: copied ? "#22c55e" : "var(--text-dim)", border: "1px solid var(--card-border)" }}>
-                  {copied ? "✓ Copied" : "📋 Copy"}
+                  {copied ? "Copied" : "Copy"}
                 </button>
                 {result.confidence && (
                   <span className="text-[10px] px-3 py-1.5 rounded-full font-semibold" style={{
@@ -657,7 +659,7 @@ function ComparePageInner() {
             {isGenre && (
               <>
                 {/* Genre identity stat cards */}
-                <div className="gap-4 animate-fade-up" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)`, animationDelay: "0.05s" }}>
+                <div className="gap-4 animate-fade-up" style={{ display: "grid", gridTemplateColumns: allProfiles.length <= 2 ? "repeat(auto-fit, minmax(240px, 1fr))" : `repeat(${allProfiles.length}, 1fr)`, gap: 16, animationDelay: "0.05s" }}>
                   {allProfiles.map((p, i) => (
                     <div key={i} className="glass p-5 rounded-xl" style={{ borderTop: `3px solid ${SLOT_COLORS[i]}` }}>
                       <h3 className="text-base font-bold mb-3" style={{ color: SLOT_COLORS[i] }}>{titleCase(p.name || "")}</h3>
@@ -743,7 +745,7 @@ function ComparePageInner() {
 
                   {!intel?.sections && answerFallbackLines.length > 0 && (
                     <div className="glass p-5 rounded-xl animate-fade-up">
-                      <h3 className="text-sm font-bold mb-4">🧠 Genre Comparison Summary</h3>
+                      <h3 className="text-sm font-bold mb-4">Genre Comparison Summary</h3>
                       <div className="space-y-2">
                         {answerFallbackLines.map((line, i) => (
                           <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(168,85,247,0.04)", border: "1px solid rgba(168,85,247,0.08)" }}>
@@ -758,7 +760,7 @@ function ComparePageInner() {
                   {/* Confidence strip */}
                   {intel?.confidence && (
                     <div className="flex items-center gap-3 px-4 py-2.5 rounded-lg" style={{ background: `${confidenceColor(intel.confidence)}08`, border: `1px solid ${confidenceColor(intel.confidence)}20` }}>
-                      <span className="text-xs">✅</span>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
                       <span className="text-[10px] font-bold" style={{ color: confidenceColor(intel.confidence) }}>{intel.confidence}%</span>
                       <p className="text-[10px]" style={{ color: "var(--text-dim)" }}>{(intel.evidence || []).join(" · ")}</p>
                     </div>
@@ -771,7 +773,7 @@ function ComparePageInner() {
             {!isGenre && !isTrack && (
               <>
                 {/* Profile cards */}
-                <div className="gap-4 animate-fade-up" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)`, animationDelay: "0.05s" }}>
+                <div className="gap-4 animate-fade-up" style={{ display: "grid", gridTemplateColumns: allProfiles.length <= 2 ? "repeat(auto-fit, minmax(240px, 1fr))" : `repeat(${allProfiles.length}, 1fr)`, gap: 16, animationDelay: "0.05s" }}>
                   {allProfiles.map((p, i) => (
                     <div key={i} className="glass p-5 rounded-xl" style={{ borderTop: `3px solid ${SLOT_COLORS[i]}` }}>
                       <div className="flex items-center gap-3 mb-4">
@@ -800,7 +802,7 @@ function ComparePageInner() {
                   const maxF = Math.max(...allProfiles.map(p => p.followers || 0));
                   return (
                     <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.15s" }}>
-                      <h3 className="text-sm font-bold mb-4">📊 Follower Comparison</h3>
+                      <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--accent)" }}><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 17V13M12 17V7M17 17V11"/></svg> Follower Comparison</h3>
                       <div className="space-y-3">
                         {allProfiles.map((p, i) => (
                           <div key={i}>
@@ -821,7 +823,7 @@ function ComparePageInner() {
                 {/* Popularity comparison */}
                 {allProfiles.length >= 2 && allProfiles.every(p => p.popularity != null) && (
                   <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.2s" }}>
-                    <h3 className="text-sm font-bold mb-4">🔥 Popularity</h3>
+                    <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "#f59e0b" }}><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2z"/><path d="M12 6v6l4 2"/></svg> Popularity</h3>
                     <div className="gap-6" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
                       {allProfiles.map((p, i) => (
                         <div key={i} className="text-center">
@@ -858,7 +860,7 @@ function ComparePageInner() {
 
                       {sections["differences"] && (
                         <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.3s" }}>
-                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span style={{ color: "#f59e0b" }}>⚡</span> Key Differences</h3>
+                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Key Differences</h3>
                           <div className="space-y-2">
                             {sections["differences"].split("\n").filter(l => l.trim()).map((line, i) => (
                               <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(245,158,11,0.04)", border: "1px solid rgba(245,158,11,0.08)" }}>
@@ -872,7 +874,7 @@ function ComparePageInner() {
 
                       {sections["similarities"] && (
                         <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.35s" }}>
-                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span style={{ color: "#22c55e" }}>🤝</span> Similarities</h3>
+                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.42 4.58a5.4 5.4 0 00-7.65 0l-.77.78-.77-.78a5.4 5.4 0 00-7.65 7.65l8.42 8.42 8.42-8.42a5.4 5.4 0 000-7.65z"/></svg> Similarities</h3>
                           <div className="space-y-2">
                             {sections["similarities"].split("\n").filter(l => l.trim()).map((line, i) => (
                               <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(34,197,94,0.04)", border: "1px solid rgba(34,197,94,0.08)" }}>
@@ -886,7 +888,7 @@ function ComparePageInner() {
 
                       {sections["impact"] && (
                         <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.4s" }}>
-                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span>🌍</span> Impact & Legacy</h3>
+                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--accent)" }}><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg> Impact &amp; Legacy</h3>
                           <div className="space-y-2">
                             {sections["impact"].split("\n").filter(l => l.trim()).map((line, i) => (
                               <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(168,85,247,0.04)", border: "1px solid rgba(168,85,247,0.08)" }}>
@@ -900,7 +902,7 @@ function ComparePageInner() {
 
                       {!sections["differences"] && !sections["similarities"] && !sections["impact"] && answerFallbackLines.length > 0 && (
                         <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.42s" }}>
-                          <h3 className="text-sm font-bold mb-4">🧠 Comparison Summary</h3>
+                          <h3 className="text-sm font-bold mb-4">Comparison Summary</h3>
                           <div className="space-y-2">
                             {answerFallbackLines.map((line, i) => (
                               <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(168,85,247,0.04)", border: "1px solid rgba(168,85,247,0.08)" }}>
@@ -915,7 +917,7 @@ function ComparePageInner() {
                       {/* Genre DNA tags */}
                       {allProfiles.some(p => p.genres?.length > 0) && (
                         <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.45s" }}>
-                          <h3 className="text-sm font-bold mb-4">🏷️ Genre DNA</h3>
+                          <h3 className="text-sm font-bold mb-4">Genre DNA</h3>
                           <div className="gap-6" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
                             {allProfiles.map((p, i) => (
                               <div key={i}>
@@ -939,7 +941,7 @@ function ComparePageInner() {
                         if (shared.length === 0) return null;
                         return (
                           <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.48s" }}>
-                            <h3 className="text-sm font-bold mb-3 flex items-center gap-2"><span style={{ color: "#22c55e" }}>🔗</span> Genre Overlap</h3>
+                            <h3 className="text-sm font-bold mb-3 flex items-center gap-2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg> Genre Overlap</h3>
                             <div className="flex flex-wrap gap-1.5">
                               {shared.map(g => (
                                 <span key={g} className="px-3 py-1.5 rounded-full text-[11px] font-semibold" style={{ background: "rgba(34,197,94,0.1)", border: "1px solid rgba(34,197,94,0.25)", color: "#22c55e" }}>{titleCase(g)}</span>
@@ -953,7 +955,7 @@ function ComparePageInner() {
                       {/* Top tracks per artist */}
                       {Object.keys(topTracksMap).length > 0 && (
                         <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.5s" }}>
-                          <h3 className="text-sm font-bold mb-4">🎵 Top Tracks</h3>
+                          <h3 className="text-sm font-bold mb-4">Top Tracks</h3>
                           <div className="gap-6" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
                             {allProfiles.map((p, i) => {
                               const tracks = topTracksMap[inputs[i]?.trim()] || topTracksMap[p.name] || [];
@@ -1033,7 +1035,7 @@ function ComparePageInner() {
                   {/* Audio DNA bars */}
                   {trackProfiles.length >= 2 && trackProfiles.every(t => t.features) && (
                     <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.15s" }}>
-                      <h3 className="text-sm font-bold mb-5">🎛️ Audio DNA</h3>
+                      <h3 className="text-sm font-bold mb-5">Audio DNA</h3>
                       {["energy", "danceability", "valence", "acousticness", "speechiness", "instrumentalness"].map((metric) => {
                         const labels: Record<string, string> = { energy: "Energy", danceability: "Danceability", valence: "Mood", acousticness: "Acousticness", speechiness: "Speechiness", instrumentalness: "Instrumentalness" };
                         return (
@@ -1070,7 +1072,7 @@ function ComparePageInner() {
                       <>
                         {sections["differences"] && (
                           <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.25s" }}>
-                            <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span style={{ color: "#f59e0b" }}>⚡</span> Key Differences</h3>
+                            <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Key Differences</h3>
                             <div className="space-y-2">
                               {sections["differences"].split("\n").filter(l => l.trim()).map((line, i) => (
                                 <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(245,158,11,0.04)" }}>
@@ -1083,7 +1085,7 @@ function ComparePageInner() {
                         )}
                         {sections["similarities"] && (
                           <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.3s" }}>
-                            <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span style={{ color: "#22c55e" }}>🤝</span> Similarities</h3>
+                            <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.42 4.58a5.4 5.4 0 00-7.65 0l-.77.78-.77-.78a5.4 5.4 0 00-7.65 7.65l8.42 8.42 8.42-8.42a5.4 5.4 0 000-7.65z"/></svg> Similarities</h3>
                             <div className="space-y-2">
                               {sections["similarities"].split("\n").filter(l => l.trim()).map((line, i) => (
                                 <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(34,197,94,0.04)" }}>
@@ -1097,7 +1099,7 @@ function ComparePageInner() {
 
                         {!sections["differences"] && !sections["similarities"] && answerFallbackLines.length > 0 && (
                           <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.33s" }}>
-                            <h3 className="text-sm font-bold mb-4">🧠 Track Comparison Summary</h3>
+                            <h3 className="text-sm font-bold mb-4">Track Comparison Summary</h3>
                             <div className="space-y-2">
                               {answerFallbackLines.map((line, i) => (
                                 <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(168,85,247,0.04)", border: "1px solid rgba(168,85,247,0.08)" }}>
@@ -1146,7 +1148,7 @@ function ComparePageInner() {
 export default function ComparePage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center" style={{ background: "var(--bg)" }}>
+      <div className="flex items-center justify-center" style={{ background: "var(--bg)", minHeight: "100dvh" }}>
         <div className="w-8 h-8 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" />
       </div>
     }>

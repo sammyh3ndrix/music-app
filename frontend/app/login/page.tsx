@@ -147,6 +147,18 @@ function LoginForm() {
             onError={(msg) => setError(msg)}
           />
 
+          <button
+            type="button"
+            onClick={() => {
+              api.loginDemo();
+              router.push(redirect);
+            }}
+            className="w-full mt-2 py-3 rounded-xl text-sm font-bold tracking-wide transition-all hover:brightness-110"
+            style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)", color: "var(--text-mid)" }}
+          >
+            Try Demo (no account needed)
+          </button>
+
           <div className="mt-6 p-4 rounded-xl" style={{ background: "rgba(168,85,247,0.08)", border: "1px solid rgba(168,85,247,0.2)" }}>
             <p className="text-sm font-semibold" style={{ color: "rgba(255,255,255,0.9)" }}>New here?</p>
             <p className="text-xs mt-1" style={{ color: "var(--text-dim)" }}>Create an account to save your vault, sync platforms, and unlock AI music intelligence features.</p>

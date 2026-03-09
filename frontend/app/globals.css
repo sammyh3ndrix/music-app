@@ -1072,6 +1072,16 @@ svg circle[stroke-dasharray] {
   .search-right-rail {
     display: none !important;
   }
+  /* Center panel: auto height on mobile instead of fixed viewport height */
+  .search-grid-layout > div:not(.search-left-rail):not(.search-right-rail) {
+    height: auto !important;
+    max-height: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    box-shadow: none !important;
+  }
   /* Mini player: full width, compact */
   .mp-expanded-bar {
     height: 80px !important;

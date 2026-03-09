@@ -6,6 +6,7 @@ import { playTrackGlobal } from "@/components/PlayableTrack";
 import Nav from "@/components/Nav";
 import { api } from "@/lib/api";
 import { useSCPlayerStore, useSpotifyPlayerStore } from "@/lib/stores";
+
 type ServiceFilter = "all" | "local" | "spotify" | "soundcloud";
 type CategoryTab = "all" | "playlists" | "songs" | "albums" | "people";
 
@@ -15,10 +16,117 @@ const formatDuration = (ms: number) => {
 };
 
 const SERVICE_COLORS: Record<string, { bg: string; border: string; accent: string; dim: string }> = {
-  local:      { bg: "rgba(139,92,246,0.08)", border: "rgba(139,92,246,0.35)", accent: "#a855f7", dim: "rgba(139,92,246,0.15)" },
-  spotify:    { bg: "rgba(30,215,96,0.06)",  border: "rgba(30,215,96,0.3)",   accent: "#1DB954", dim: "rgba(30,215,96,0.12)" },
-  soundcloud: { bg: "rgba(255,85,0,0.07)",   border: "rgba(255,85,0,0.4)",    accent: "#ff5500", dim: "rgba(255,85,0,0.12)" },
+  local:      { bg: "rgba(139,92,246,0.08)", border: "rgba(139,92,246,0.18)", accent: "#a855f7", dim: "rgba(139,92,246,0.15)" },
+  spotify:    { bg: "rgba(30,215,96,0.06)",  border: "rgba(30,215,96,0.18)",  accent: "#1DB954", dim: "rgba(30,215,96,0.12)" },
+  soundcloud: { bg: "rgba(255,85,0,0.07)",   border: "rgba(255,85,0,0.18)",   accent: "#ff5500", dim: "rgba(255,85,0,0.12)" },
 };
+
+/* ── Icons (stroke-based, consistent 24x24 viewBox) ── */
+
+function IconMusic({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9 18V5l12-2v13" />
+      <circle cx="6" cy="18" r="3" />
+      <circle cx="18" cy="16" r="3" />
+    </svg>
+  );
+}
+
+function IconPlaylist({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <line x1="8" y1="6" x2="21" y2="6" />
+      <line x1="8" y1="12" x2="21" y2="12" />
+      <line x1="8" y1="18" x2="21" y2="18" />
+      <line x1="3" y1="6" x2="3.01" y2="6" />
+      <line x1="3" y1="12" x2="3.01" y2="12" />
+      <line x1="3" y1="18" x2="3.01" y2="18" />
+    </svg>
+  );
+}
+
+function IconDisc({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+function IconUsers({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </svg>
+  );
+}
+
+function IconPlay({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
+      <path d="M8 5v14l11-7z" />
+    </svg>
+  );
+}
+
+function IconPlus({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <line x1="12" y1="5" x2="12" y2="19" />
+      <line x1="5" y1="12" x2="19" y2="12" />
+    </svg>
+  );
+}
+
+function IconChevron({ size = 14 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="9 18 15 12 9 6" />
+    </svg>
+  );
+}
+
+function IconX({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <line x1="18" y1="6" x2="6" y2="18" />
+      <line x1="6" y1="6" x2="18" y2="18" />
+    </svg>
+  );
+}
+
+function IconShare({ size = 14 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+      <polyline points="16 6 12 2 8 6" />
+      <line x1="12" y1="2" x2="12" y2="15" />
+    </svg>
+  );
+}
+
+function IconTrash({ size = 14 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="3 6 5 6 21 6" />
+      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+    </svg>
+  );
+}
+
+function IconSearch({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="11" cy="11" r="8" />
+      <line x1="21" y1="21" x2="16.65" y2="16.65" />
+    </svg>
+  );
+}
 
 export default function LibraryPage() {
   const searchParams = useSearchParams();
@@ -42,6 +150,7 @@ export default function LibraryPage() {
   const [likedAlbums, setLikedAlbums] = useState<any[]>([]);
   const [integrationStatus, setIntegrationStatus] = useState<any>(null);
   const [topArtists, setTopArtists] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
 
   // Spotify song state
   const [spotifyTracks, setSpotifyTracks] = useState<any[]>([]);
@@ -71,26 +180,30 @@ export default function LibraryPage() {
   };
 
   const load = async () => {
-    const [s, l] = await Promise.all([api.spotifySyncedPlaylists().catch(() => ({ results: [] })), api.localPlaylists().catch(() => [])]);
-    setSynced(s?.results || []);
-    setLocal(l || []);
-    try { setIntegrationStatus(await api.integrationsStatus()); } catch {}
-    try { const a: any = await api.topArtists("medium_term", 12); setTopArtists(a?.artists || a?.items || a || []); } catch {}
-    // Fetch Spotify tracks (top tracks + recently played, deduplicated)
+    setLoading(true);
     try {
-      const [top, recent]: any[] = await Promise.all([
-        api.topTracks("short_term", 50).catch(() => ({ tracks: [] })),
-        api.recentlyPlayed(50).catch(() => ({ tracks: [] })),
-      ]);
-      const seen = new Set<string>();
-      const combined: any[] = [];
-      for (const t of [...(top?.tracks || []), ...(recent?.tracks || [])]) {
-        if (!t?.spotify_id || seen.has(t.spotify_id)) continue;
-        seen.add(t.spotify_id);
-        combined.push(t);
-      }
-      setSpotifyTracks(combined);
-    } catch {}
+      const [s, l] = await Promise.all([api.spotifySyncedPlaylists().catch(() => ({ results: [] })), api.localPlaylists().catch(() => [])]);
+      setSynced(s?.results || []);
+      setLocal(l || []);
+      try { setIntegrationStatus(await api.integrationsStatus()); } catch {}
+      try { const a: any = await api.topArtists("medium_term", 12); setTopArtists(a?.artists || a?.items || a || []); } catch {}
+      try {
+        const [top, recent]: any[] = await Promise.all([
+          api.topTracks("short_term", 50).catch(() => ({ tracks: [] })),
+          api.recentlyPlayed(50).catch(() => ({ tracks: [] })),
+        ]);
+        const seen = new Set<string>();
+        const combined: any[] = [];
+        for (const t of [...(top?.tracks || []), ...(recent?.tracks || [])]) {
+          if (!t?.spotify_id || seen.has(t.spotify_id)) continue;
+          seen.add(t.spotify_id);
+          combined.push(t);
+        }
+        setSpotifyTracks(combined);
+      } catch {}
+    } finally {
+      setLoading(false);
+    }
   };
 
   const loadSoundCloud = async () => {
@@ -140,57 +253,47 @@ export default function LibraryPage() {
   type Tile = { id: string; label: string; sub: string; service: "local" | "spotify" | "soundcloud"; category: CategoryTab; artwork?: string; icon?: React.ReactNode; type: string; data?: any };
   const tiles: Tile[] = [];
 
-  // Local playlists
   local.forEach((p) => {
     tiles.push({ id: `local-${p.id}`, label: p.name, sub: `${p.track_count || 0} tracks`, service: "local", category: "playlists", type: "playlist", artwork: p.cover_image, data: p });
   });
 
-  // Spotify synced playlists
   synced.forEach((p) => {
     const count = p.track_count ?? p.tracks?.total ?? 0;
     tiles.push({ id: `spotify-${p.id || p.spotify_id}`, label: p.name, sub: `${count} tracks`, service: "spotify", category: "playlists", type: "playlist", artwork: p.image || p.images?.[0]?.url || p.cover_image, data: p });
   });
 
-  // SC Playlists
   scPlaylists.forEach((p) => {
     const count = p.track_count || p.tracks?.length || 0;
     tiles.push({ id: `sc-pl-${p.id}`, label: p.title, sub: `${count} tracks`, service: "soundcloud", category: "playlists", type: "sc-playlist", artwork: p.artwork, data: p });
   });
 
-  // Local albums
   likedAlbums.forEach((a, i) => {
     tiles.push({ id: `album-${a.id || a.spotify_id || i}`, label: a.name, sub: a.artist, service: "local", category: "albums", type: "album", artwork: a.artwork, data: a });
   });
 
-  // SC Followers
   if (scConnected && scProfile?.followers > 0) {
     tiles.push({ id: "sc-followers", label: "Followers", sub: `${scProfile.followers.toLocaleString()} people`, service: "soundcloud", category: "people", type: "sc-followers",
-      icon: <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ff5500" strokeWidth="1.8" strokeLinecap="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> });
+      icon: <IconUsers size={22} /> });
   }
 
-  // SC Following
   if (scConnected && scProfile?.following > 0) {
     tiles.push({ id: "sc-following", label: "Following", sub: `${scProfile.following.toLocaleString()} people`, service: "soundcloud", category: "people", type: "sc-following",
-      icon: <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ff5500" strokeWidth="1.8" strokeLinecap="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg> });
+      icon: <IconUsers size={22} /> });
   }
 
-  // Build individual song tiles (for "songs" and "all" views)
   type SongTile = { id: string; title: string; artist: string; artwork?: string; service: "local" | "spotify" | "soundcloud"; data: any };
   const songTiles: SongTile[] = [];
 
-  // Local liked tracks as individual song tiles
   likedTracks.forEach((t, i) => {
     songTiles.push({ id: `liked-${t.id || t.spotify_id || i}`, title: t.title || t.name, artist: t.artist, artwork: t.artwork, service: "local", data: t });
   });
 
-  // Spotify tracks as individual song tiles
   if (spotifyConnected) {
     spotifyTracks.forEach((t) => {
       songTiles.push({ id: `spotify-${t.spotify_id}`, title: t.title, artist: t.artist, artwork: t.artwork, service: "spotify", data: t });
     });
   }
 
-  // SC liked tracks as individual song tiles
   if (scConnected) {
     scLikes.forEach((t) => {
       songTiles.push({ id: `sclike-${t.id}`, title: t.title, artist: t.artist, artwork: t.artwork, service: "soundcloud", data: t });
@@ -244,217 +347,426 @@ export default function LibraryPage() {
     setShareUrl(`${window.location.origin}${d.share_url}`);
   };
 
+  /* Shared pill style helpers */
+  const pill = (active: boolean) => ({
+    background: active ? "rgba(255,255,255,.1)" : "transparent",
+    color: active ? "var(--text-primary)" : "var(--text-secondary)",
+  });
+  const accentPill = (active: boolean) => ({
+    background: active ? "rgba(139,92,246,.18)" : "transparent",
+    color: active ? "var(--accent-primary)" : "var(--text-secondary)",
+  });
+
+  const CATEGORIES: [CategoryTab, string][] = [
+    ["all", "All"],
+    ["playlists", "Playlists"],
+    ["songs", "Songs"],
+    ["albums", "Albums"],
+    ["people", "People"],
+  ];
+
   const FILTERS: [ServiceFilter, string, string][] = [
-    ["all", "All", "#fff"],
+    ["all", "All", "var(--text-primary)"],
     ["local", "Local", "#a855f7"],
     ["spotify", "Spotify", "#1DB954"],
     ["soundcloud", "SoundCloud", "#ff5500"],
   ];
 
   return (
-    <div className="min-h-screen text-white" style={{ background: "var(--bg, #060910)" }}>
+    <div style={{ minHeight: "100vh", minHeight: "100dvh", background: "var(--bg-primary)" } as React.CSSProperties}>
       <Nav />
 
-      <div className="flex" style={{ maxWidth: 1300, margin: "0 auto", padding: "2rem 1.5rem 6rem", gap: "2rem" }}>
+      <main style={{ maxWidth: 880, margin: "0 auto", padding: "24px 16px 120px" }}>
 
-        {/* Main content */}
-        <div className="flex-1 min-w-0">
-          {/* Header */}
-          <div className="mb-5">
-            <h1 className="text-2xl font-bold">Library</h1>
-            <p className="text-sm mt-1" style={{ color: "var(--text-dim, rgba(255,255,255,0.4))" }}>Your music, all in one place</p>
-          </div>
+        {/* ─── Header ─── */}
+        <h1 style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", marginBottom: 4 }}>
+          Library
+        </h1>
+        <p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 24, lineHeight: 1.4 }}>
+          Your music, all in one place
+        </p>
 
-          {/* Category tabs + service filters */}
-          <div className="flex items-center gap-4 mb-5 flex-wrap">
-            {/* Category pills */}
-            <div className="flex gap-1.5">
-              {([
-                ["all", "All"],
-                ["playlists", "Playlists"],
-                ["songs", "Songs"],
-                ["albums", "Albums"],
-                ["people", "People"],
-              ] as [CategoryTab, string][]).map(([id, label]) => (
-                <button key={id} onClick={() => { setCategory(id); setSongPage(0); }}
-                  className="px-4 py-2 rounded-full text-[13px] font-semibold transition-all whitespace-nowrap"
-                  style={{
-                    background: category === id ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.03)",
-                    border: `1px solid ${category === id ? "rgba(255,255,255,0.2)" : "rgba(255,255,255,0.06)"}`,
-                    color: category === id ? "#fff" : "rgba(255,255,255,0.4)",
-                  }}>
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {/* Service dot filters */}
-            <div className="flex gap-1.5">
-              {FILTERS.map(([id, label, color]) => (
-                <button key={id} onClick={() => { setFilter(id); setSongPage(0); }}
-                  className="w-8 h-8 rounded-full flex items-center justify-center transition-all"
-                  title={label}
-                  style={{
-                    background: filter === id ? (id === "all" ? "rgba(255,255,255,0.15)" : `${color}30`) : "rgba(255,255,255,0.04)",
-                    border: `2px solid ${filter === id ? (id === "all" ? "rgba(255,255,255,0.3)" : color) : "rgba(255,255,255,0.08)"}`,
-                  }}>
-                  {id === "all" ? (
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={filter === id ? "#fff" : "rgba(255,255,255,0.3)"} strokeWidth="2.5" strokeLinecap="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
-                  ) : (
-                    <span className="w-2.5 h-2.5 rounded-full" style={{ background: color }} />
-                  )}
-                </button>
-              ))}
-            </div>
-
-            <button onClick={() => setShowCreate(!showCreate)}
-              className="ml-auto px-3.5 py-1.5 rounded-full text-[12px] font-semibold transition-all hover:bg-white/[0.08]"
-              style={{ background: "rgba(139,92,246,0.1)", border: "1px solid rgba(139,92,246,0.2)", color: "#c084fc" }}>
-              + New Playlist
+        {/* ─── Category tabs (segmented control) ─── */}
+        <div style={{
+          display: "inline-flex", borderRadius: 10, padding: 3,
+          background: "var(--bg-surface)", marginBottom: 16,
+        }}>
+          {CATEGORIES.map(([id, label]) => (
+            <button key={id} onClick={() => { setCategory(id); setSongPage(0); }} style={{
+              padding: "6px 16px", borderRadius: 8, fontSize: 13, fontWeight: 600,
+              border: "none", cursor: "pointer", transition: "all .15s",
+              background: category === id ? "var(--bg-elevated)" : "transparent",
+              color: category === id ? "var(--text-primary)" : "var(--text-secondary)",
+              boxShadow: category === id ? "0 1px 4px rgba(0,0,0,.25)" : "none",
+              whiteSpace: "nowrap",
+            }}>
+              {label}
             </button>
-          </div>
+          ))}
+        </div>
 
-          {/* Create form */}
-          {showCreate && (
-            <div className="rounded-xl p-5 mb-5 space-y-3" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)" }}>
-              <div className="grid grid-cols-2 gap-3">
-                <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Playlist name"
-                  className="rounded-xl px-4 py-2.5 text-[14px] outline-none" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", color: "white" }} />
-                <input value={cover} onChange={(e) => setCover(e.target.value)} placeholder="Cover image URL"
-                  className="rounded-xl px-4 py-2.5 text-[14px] outline-none" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", color: "white" }} />
-              </div>
-              <input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Description"
-                className="w-full rounded-xl px-4 py-2.5 text-[14px] outline-none" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", color: "white" }} />
-              <div className="flex gap-2">
-                {(["private", "unlisted", "public"] as const).map((v) => (
-                  <button key={v} onClick={() => setVisibility(v)} className="px-3 py-1.5 rounded-lg text-[12px] font-semibold"
-                    style={{ background: visibility === v ? "rgba(139,92,246,0.3)" : "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>{v}</button>
-                ))}
-                <button onClick={createPlaylist} className="ml-auto px-5 py-1.5 rounded-lg text-[13px] font-bold"
-                  style={{ background: "linear-gradient(135deg, #7c3aed, #a855f7)", color: "white" }}>Create</button>
-              </div>
-            </div>
-          )}
-
-          {/* PLAYLISTS (on All or Playlists tab) */}
-          {(category === "all" || category === "playlists") && (() => {
-            const plTiles = filteredTiles.filter((t) => t.category === "playlists");
-            if (plTiles.length === 0) return null;
-            return (
-              <div>
-                {category === "all" && <h2 className="text-[15px] font-bold mb-3">Playlists</h2>}
-                {category === "all" ? (
-                  <Carousel items={plTiles} onOpen={openTile} />
-                ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                    {plTiles.map((tile) => <CollectionTile key={tile.id} tile={tile} onOpen={openTile} scPlay={scPlay} />)}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
-
-          {/* SONGS — album art tiles, clicking plays, paginated */}
-          {(category === "all" || category === "songs") && filteredSongs.length > 0 && (() => {
-            const totalPages = Math.ceil(filteredSongs.length / SONGS_PER_PAGE);
-            const page = Math.min(songPage, totalPages - 1);
-            const pageSongs = filteredSongs.slice(page * SONGS_PER_PAGE, (page + 1) * SONGS_PER_PAGE);
-            return (
-              <div>
-                {category === "all" && <h2 className="text-[15px] font-bold mb-3 mt-6">Songs</h2>}
-                <SongGrid songs={pageSongs} scNowPlaying={scNowPlaying} scPlay={scPlay} spotifyPlay={spotifyPlay} spotifyNowPlaying={spotifyNowPlaying} />
-                {totalPages > 1 && (
-                  <div className="flex items-center justify-center gap-3 mt-4">
-                    <button onClick={() => setSongPage(Math.max(0, page - 1))} disabled={page === 0}
-                      className="w-9 h-9 rounded-full flex items-center justify-center transition-all"
-                      style={{ background: page === 0 ? "rgba(255,255,255,0.03)" : "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.1)", opacity: page === 0 ? 0.3 : 1 }}>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round"><polyline points="15,18 9,12 15,6"/></svg>
-                    </button>
-                    <span className="text-[13px] font-medium" style={{ color: "rgba(255,255,255,0.5)" }}>
-                      {page + 1} / {totalPages}
-                    </span>
-                    <button onClick={() => setSongPage(Math.min(totalPages - 1, page + 1))} disabled={page >= totalPages - 1}
-                      className="w-9 h-9 rounded-full flex items-center justify-center transition-all"
-                      style={{ background: page >= totalPages - 1 ? "rgba(255,255,255,0.03)" : "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.1)", opacity: page >= totalPages - 1 ? 0.3 : 1 }}>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round"><polyline points="9,18 15,12 9,6"/></svg>
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })()}
-
-          {/* ALBUMS — horizontal scroll with arrows */}
-          {(category === "all" || category === "albums") && (() => {
-            const albumTiles = filteredTiles.filter((t) => t.category === "albums");
-            if (albumTiles.length === 0) return null;
-            return (
-              <div>
-                {category === "all" && <h2 className="text-[15px] font-bold mb-3 mt-6">Albums</h2>}
-                <Carousel items={albumTiles} onOpen={openTile} />
-              </div>
-            );
-          })()}
-
-          {/* PEOPLE (followers/following) */}
-          {(category === "all" || category === "people") && (() => {
-            const peopleTiles = filteredTiles.filter((t) => t.category === "people");
-            if (peopleTiles.length === 0) return null;
-            return (
-              <div>
-                {category === "all" && <h2 className="text-[15px] font-bold mb-3 mt-6">People</h2>}
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                  {peopleTiles.map((tile) => <CollectionTile key={tile.id} tile={tile} onOpen={openTile} scPlay={scPlay} />)}
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* Empty state */}
-          {filteredTiles.length === 0 && filteredSongs.length === 0 && (
-            <div className="rounded-xl p-12 text-center" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)" }}>
-              <p className="text-[15px]" style={{ color: "rgba(255,255,255,0.4)" }}>
-                {filter === "soundcloud" && !scConnected ? "Connect SoundCloud to see your music here" : "No items to show"}
-              </p>
-              {filter === "soundcloud" && !scConnected && (
-                <button onClick={() => router.push("/profile?tab=apps")} className="mt-3 px-5 py-2 rounded-xl text-[13px] font-semibold" style={{ background: "#ff5500", color: "white" }}>
-                  Connect SoundCloud
-                </button>
+        {/* ─── Filter bar ─── */}
+        <div style={{
+          display: "flex", alignItems: "center", gap: 6,
+          marginBottom: 28, overflowX: "auto", paddingBottom: 4,
+          scrollbarWidth: "none", WebkitOverflowScrolling: "touch",
+        }}>
+          {FILTERS.map(([id, label, color]) => (
+            <button key={id} onClick={() => { setFilter(id); setSongPage(0); }} style={{
+              flexShrink: 0, padding: "5px 12px", borderRadius: 20,
+              fontSize: 12, fontWeight: 600, border: "none", cursor: "pointer",
+              whiteSpace: "nowrap", transition: "all .15s",
+              ...(filter === id
+                ? { background: id === "all" ? "rgba(255,255,255,.1)" : `${color}30`, color: id === "all" ? "var(--text-primary)" : color }
+                : { background: "transparent", color: "var(--text-secondary)" }
+              ),
+            }}>
+              {id !== "all" && (
+                <span style={{
+                  display: "inline-block", width: 8, height: 8, borderRadius: "50%",
+                  background: color, marginRight: 6, verticalAlign: "middle",
+                }} />
               )}
-            </div>
-          )}
+              {label}
+            </button>
+          ))}
 
-          {/* EXPANDED DETAIL PANEL */}
-          {selectedTile && (
-            <div className="mt-5 rounded-xl overflow-hidden" style={{ background: "rgba(255,255,255,0.02)", border: `1px solid ${SERVICE_COLORS[selectedTile.service].border}` }}>
-              {/* Header */}
-              <div className="flex items-center justify-between p-5 pb-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0" style={{ background: SERVICE_COLORS[selectedTile.service].dim }}>
-                    {selectedTile.artwork ? <img src={selectedTile.artwork} alt="" className="w-full h-full rounded-lg object-cover" /> :
-                      selectedTile.icon || <div className="w-4 h-4 rounded-full" style={{ background: SERVICE_COLORS[selectedTile.service].accent }} />}
+          <span style={{ flex: 1, minWidth: 8 }} />
+
+          <button onClick={() => setShowCreate(!showCreate)} style={{
+            flexShrink: 0, display: "inline-flex", alignItems: "center", gap: 4,
+            padding: "5px 14px", borderRadius: 20,
+            fontSize: 12, fontWeight: 600, border: "none", cursor: "pointer",
+            background: showCreate ? "rgba(139,92,246,.25)" : "rgba(139,92,246,.1)",
+            color: "var(--accent-primary)", transition: "all .15s",
+            whiteSpace: "nowrap",
+          }}>
+            <IconPlus size={12} />
+            New Playlist
+          </button>
+        </div>
+
+        {/* ─── Create playlist form ─── */}
+        {showCreate && (
+          <div style={{
+            borderRadius: 14, padding: 16, marginBottom: 24,
+            background: "var(--bg-surface)",
+            border: "1px solid rgba(148,163,184,.06)",
+          }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 10 }}>
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Playlist name"
+                style={{
+                  width: "100%", padding: "8px 14px", borderRadius: 10, fontSize: 13,
+                  background: "var(--bg-elevated)", border: "1px solid rgba(148,163,184,.08)",
+                  color: "var(--text-primary)", outline: "none",
+                }} />
+              <input value={cover} onChange={(e) => setCover(e.target.value)} placeholder="Cover image URL"
+                style={{
+                  width: "100%", padding: "8px 14px", borderRadius: 10, fontSize: 13,
+                  background: "var(--bg-elevated)", border: "1px solid rgba(148,163,184,.08)",
+                  color: "var(--text-primary)", outline: "none",
+                }} />
+            </div>
+            <input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Description"
+              style={{
+                width: "100%", padding: "8px 14px", borderRadius: 10, fontSize: 13,
+                background: "var(--bg-elevated)", border: "1px solid rgba(148,163,184,.08)",
+                color: "var(--text-primary)", outline: "none", marginBottom: 10,
+                boxSizing: "border-box",
+              }} />
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              {(["private", "unlisted", "public"] as const).map((v) => (
+                <button key={v} onClick={() => setVisibility(v)} style={{
+                  padding: "6px 14px", borderRadius: 8, fontSize: 12, fontWeight: 600,
+                  border: "none", cursor: "pointer", transition: "all .15s", textTransform: "capitalize",
+                  ...accentPill(visibility === v),
+                }}>
+                  {v}
+                </button>
+              ))}
+              <span style={{ flex: 1 }} />
+              <button onClick={createPlaylist} style={{
+                padding: "7px 20px", borderRadius: 8, fontSize: 13, fontWeight: 700,
+                border: "none", cursor: "pointer",
+                background: "var(--accent-primary)", color: "#fff",
+              }}>
+                Create
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ─── Loading skeleton ─── */}
+        {loading && (
+          <div className="animate-pulse">
+            <div style={{ height: 10, width: 80, borderRadius: 5, background: "var(--bg-surface)", marginBottom: 16 }} />
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 16 }}>
+              {[0,1,2,3,4,5].map((i) => (
+                <div key={i}>
+                  <div style={{ width: "100%", aspectRatio: "1", borderRadius: 12, background: "var(--bg-surface)", marginBottom: 8 }} />
+                  <div style={{ height: 10, width: "70%", borderRadius: 5, background: "var(--bg-surface)", marginBottom: 6 }} />
+                  <div style={{ height: 8, width: "50%", borderRadius: 4, background: "var(--bg-surface)" }} />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {!loading && (
+          <>
+            {/* ═══ PLAYLISTS ═══ */}
+            {(category === "all" || category === "playlists") && (() => {
+              const plTiles = filteredTiles.filter((t) => t.category === "playlists");
+              if (plTiles.length === 0) return null;
+              return (
+                <section style={{ marginBottom: 32 }}>
+                  {category === "all" && <SectionLabel icon={<IconPlaylist size={13} />} text="Playlists" />}
+                  {category === "all" ? (
+                    <HorizontalScroll>
+                      {plTiles.map((tile) => <CollectionCard key={tile.id} tile={tile} onOpen={openTile} scPlay={scPlay} />)}
+                    </HorizontalScroll>
+                  ) : (
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 16 }}>
+                      {plTiles.map((tile) => <CollectionCard key={tile.id} tile={tile} onOpen={openTile} scPlay={scPlay} />)}
+                    </div>
+                  )}
+                </section>
+              );
+            })()}
+
+            {/* ═══ SONGS ═══ */}
+            {(category === "all" || category === "songs") && filteredSongs.length > 0 && (() => {
+              const totalPages = Math.ceil(filteredSongs.length / SONGS_PER_PAGE);
+              const page = Math.min(songPage, totalPages - 1);
+              const pageSongs = filteredSongs.slice(page * SONGS_PER_PAGE, (page + 1) * SONGS_PER_PAGE);
+              return (
+                <section style={{ marginBottom: 32 }}>
+                  {category === "all" && <SectionLabel icon={<IconMusic size={13} />} text="Songs" />}
+                  <SongGrid songs={pageSongs} scNowPlaying={scNowPlaying} scPlay={scPlay} spotifyPlay={spotifyPlay} spotifyNowPlaying={spotifyNowPlaying} />
+                  {totalPages > 1 && (
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 12, marginTop: 16 }}>
+                      <button onClick={() => setSongPage(Math.max(0, page - 1))} disabled={page === 0}
+                        style={{
+                          width: 36, height: 36, borderRadius: "50%", border: "none", cursor: page === 0 ? "default" : "pointer",
+                          display: "flex", alignItems: "center", justifyContent: "center",
+                          background: "var(--bg-surface)", color: "var(--text-secondary)",
+                          opacity: page === 0 ? 0.3 : 1, transition: "all .15s",
+                        }}>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><polyline points="15,18 9,12 15,6"/></svg>
+                      </button>
+                      <span style={{ fontSize: 13, fontWeight: 500, color: "var(--text-secondary)", fontVariantNumeric: "tabular-nums" }}>
+                        {page + 1} / {totalPages}
+                      </span>
+                      <button onClick={() => setSongPage(Math.min(totalPages - 1, page + 1))} disabled={page >= totalPages - 1}
+                        style={{
+                          width: 36, height: 36, borderRadius: "50%", border: "none", cursor: page >= totalPages - 1 ? "default" : "pointer",
+                          display: "flex", alignItems: "center", justifyContent: "center",
+                          background: "var(--bg-surface)", color: "var(--text-secondary)",
+                          opacity: page >= totalPages - 1 ? 0.3 : 1, transition: "all .15s",
+                        }}>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><polyline points="9,18 15,12 9,6"/></svg>
+                      </button>
+                    </div>
+                  )}
+                </section>
+              );
+            })()}
+
+            {/* ═══ ALBUMS ═══ */}
+            {(category === "all" || category === "albums") && (() => {
+              const albumTiles = filteredTiles.filter((t) => t.category === "albums");
+              if (albumTiles.length === 0) return null;
+              return (
+                <section style={{ marginBottom: 32 }}>
+                  {category === "all" && <SectionLabel icon={<IconDisc size={13} />} text="Albums" />}
+                  {category === "all" ? (
+                    <HorizontalScroll>
+                      {albumTiles.map((tile) => <CollectionCard key={tile.id} tile={tile} onOpen={openTile} scPlay={scPlay} />)}
+                    </HorizontalScroll>
+                  ) : (
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 16 }}>
+                      {albumTiles.map((tile) => <CollectionCard key={tile.id} tile={tile} onOpen={openTile} scPlay={scPlay} />)}
+                    </div>
+                  )}
+                </section>
+              );
+            })()}
+
+            {/* ═══ PEOPLE ═══ */}
+            {(category === "all" || category === "people") && (() => {
+              const peopleTiles = filteredTiles.filter((t) => t.category === "people");
+              if (peopleTiles.length === 0) return null;
+              return (
+                <section style={{ marginBottom: 32 }}>
+                  {category === "all" && <SectionLabel icon={<IconUsers size={13} />} text="People" />}
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 16 }}>
+                    {peopleTiles.map((tile) => <CollectionCard key={tile.id} tile={tile} onOpen={openTile} scPlay={scPlay} />)}
                   </div>
-                  <div className="min-w-0">
-                    <h3 className="text-[17px] font-bold truncate">{selectedTile.label}</h3>
-                    <p className="text-[12px]" style={{ color: "rgba(255,255,255,0.4)" }}>{selectedTile.sub}</p>
+                </section>
+              );
+            })()}
+
+            {/* ═══ Synced Libraries row ═══ */}
+            <section style={{ marginBottom: 32 }}>
+              <SectionLabel icon={<svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 4 23 10 17 10" /><polyline points="1 20 1 14 7 14" /><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" /></svg>} text="Synced Libraries" />
+              <div style={{ borderRadius: 14, overflow: "hidden", background: "var(--bg-surface)" }}>
+                {[
+                  { name: "Spotify", color: "#1DB954", connected: spotifyConnected, sub: spotifyConnected ? `${synced.length} playlists` : "Not connected",
+                    icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="white"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg>,
+                    action: () => setFilter("spotify") },
+                  { name: "SoundCloud", color: "#FF5500", connected: scConnected, sub: scConnected ? `${scTracks.length} tracks` : "Not connected",
+                    icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round"><path d="M3 18v-6m4 6v-8m4 8V4m4 14V8m4 10v-4"/></svg>,
+                    action: scConnected ? () => setFilter("soundcloud") : () => router.push("/profile?tab=apps") },
+                ].map((p, i, arr) => (
+                  <button
+                    key={p.name}
+                    onClick={p.action}
+                    style={{
+                      width: "100%", display: "flex", alignItems: "center", gap: 12,
+                      padding: "10px 14px", textAlign: "left" as const,
+                      background: "none", border: "none",
+                      borderBottom: i < arr.length - 1 ? "1px solid rgba(148,163,184,.06)" : "none",
+                      cursor: "pointer", color: "var(--text-primary)", transition: "background .12s",
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = "var(--bg-elevated)"; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
+                  >
+                    <div style={{
+                      width: 36, height: 36, borderRadius: 8, flexShrink: 0,
+                      background: p.color, display: "flex", alignItems: "center", justifyContent: "center",
+                    }}>
+                      {p.icon}
+                    </div>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <p style={{ fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", lineHeight: 1.3 }}>
+                        {p.name}
+                      </p>
+                      <p style={{
+                        fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", lineHeight: 1.3,
+                        color: p.connected ? p.color : "var(--text-secondary)",
+                      }}>
+                        {p.sub}
+                      </p>
+                    </div>
+                    {p.connected && (
+                      <span style={{ width: 8, height: 8, borderRadius: "50%", flexShrink: 0, background: p.color, boxShadow: `0 0 8px ${p.color}60` }} />
+                    )}
+                    <span style={{ flexShrink: 0, color: "var(--text-secondary)", opacity: 0.4 }}>
+                      <IconChevron size={14} />
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            {/* ═══ Empty state ═══ */}
+            {filteredTiles.length === 0 && filteredSongs.length === 0 && (
+              <EmptyBlock
+                icon={filter === "soundcloud" && !scConnected ? <IconMusic size={24} /> : <IconSearch size={24} />}
+                title={filter === "soundcloud" && !scConnected ? "Connect SoundCloud" : "No items to show"}
+                desc={filter === "soundcloud" && !scConnected ? "Connect your SoundCloud account to see your music here." : "Try adjusting your filters or add some music."}
+                action={filter === "soundcloud" && !scConnected ? (
+                  <button onClick={() => router.push("/profile?tab=apps")} style={{
+                    fontSize: 13, fontWeight: 600, padding: "8px 20px", borderRadius: 8,
+                    background: "#ff5500", color: "#fff", border: "none", cursor: "pointer",
+                  }}>
+                    Connect SoundCloud
+                  </button>
+                ) : undefined}
+              />
+            )}
+          </>
+        )}
+
+        {/* ═══ DETAIL PANEL (selected tile) ═══ */}
+        {selectedTile && (
+          <div style={{
+            position: "fixed", inset: 0, zIndex: 50,
+            display: "flex", alignItems: "flex-end", justifyContent: "center",
+          }}>
+            {/* Backdrop */}
+            <div onClick={closeTile} style={{
+              position: "absolute", inset: 0,
+              background: "rgba(0,0,0,.6)", backdropFilter: "blur(4px)",
+            }} />
+            {/* Panel */}
+            <div style={{
+              position: "relative", width: "100%", maxWidth: 880,
+              maxHeight: "80vh", borderRadius: "16px 16px 0 0",
+              background: "var(--bg-primary)", border: "1px solid rgba(148,163,184,.1)",
+              borderBottom: "none", overflow: "hidden",
+              display: "flex", flexDirection: "column",
+            }}>
+              {/* Header */}
+              <div style={{
+                display: "flex", alignItems: "center", justifyContent: "space-between",
+                padding: "16px 20px", borderBottom: "1px solid rgba(148,163,184,.06)",
+                flexShrink: 0,
+              }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0, flex: 1 }}>
+                  <div style={{
+                    width: 44, height: 44, borderRadius: 10, flexShrink: 0, overflow: "hidden",
+                    background: SERVICE_COLORS[selectedTile.service].bg,
+                    color: SERVICE_COLORS[selectedTile.service].accent,
+                    display: "flex", alignItems: "center", justifyContent: "center",
+                  }}>
+                    {selectedTile.artwork ? (
+                      <img src={selectedTile.artwork} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                    ) : selectedTile.icon || <IconMusic size={20} />}
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <p style={{ fontSize: 15, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {selectedTile.label}
+                    </p>
+                    <p style={{ fontSize: 12, color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {selectedTile.sub}
+                    </p>
                   </div>
                 </div>
-                <div className="flex gap-2 shrink-0">
+                <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
                   {selectedTile.type === "playlist" && selectedTile.service === "local" && (
                     <>
-                      <button onClick={doShare} className="px-3 py-1.5 rounded-lg text-[12px] font-semibold" style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)" }}>Share</button>
-                      <button onClick={deletePlaylist} className="px-3 py-1.5 rounded-lg text-[12px] font-semibold" style={{ background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.2)", color: "#fca5a5" }}>Delete</button>
+                      <button onClick={doShare} style={{
+                        width: 36, height: 36, borderRadius: 8, border: "none", cursor: "pointer",
+                        background: "var(--bg-surface)", color: "var(--text-secondary)",
+                        display: "flex", alignItems: "center", justifyContent: "center",
+                        transition: "all .15s",
+                      }}>
+                        <IconShare />
+                      </button>
+                      <button onClick={deletePlaylist} style={{
+                        width: 36, height: 36, borderRadius: 8, border: "none", cursor: "pointer",
+                        background: "rgba(239,68,68,.1)", color: "#f87171",
+                        display: "flex", alignItems: "center", justifyContent: "center",
+                        transition: "all .15s",
+                      }}>
+                        <IconTrash />
+                      </button>
                     </>
                   )}
-                  <button onClick={closeTile} className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 transition-all">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="2" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                  <button onClick={closeTile} style={{
+                    width: 36, height: 36, borderRadius: 8, border: "none", cursor: "pointer",
+                    background: "var(--bg-surface)", color: "var(--text-secondary)",
+                    display: "flex", alignItems: "center", justifyContent: "center",
+                    transition: "all .15s",
+                  }}>
+                    <IconX />
                   </button>
                 </div>
               </div>
-              {shareUrl && <input readOnly value={shareUrl} className="mx-5 mb-3 w-[calc(100%-2.5rem)] rounded-xl px-3 py-2 text-[12px] outline-none" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)", color: "white" }} />}
+
+              {shareUrl && (
+                <div style={{ padding: "0 20px 12px" }}>
+                  <input readOnly value={shareUrl} style={{
+                    width: "100%", padding: "8px 14px", borderRadius: 10, fontSize: 12,
+                    background: "var(--bg-surface)", border: "1px solid rgba(148,163,184,.08)",
+                    color: "var(--text-primary)", outline: "none", boxSizing: "border-box",
+                  }} />
+                </div>
+              )}
 
               {/* Content */}
-              <div className="max-h-[400px] overflow-y-auto px-2 pb-3" style={{ scrollbarWidth: "thin" }}>
+              <div style={{ overflowY: "auto", flex: 1, padding: "4px 0 20px" }}>
                 {/* Local playlist items */}
                 {selectedTile.type === "playlist" && selectedTile.service === "local" && selectedDetail?.items?.map((item: any, i: number) => (
                   <TrackRow key={item.id || i} track={item} index={i} />
@@ -462,16 +774,7 @@ export default function LibraryPage() {
 
                 {/* Local likes */}
                 {selectedTile.type === "likes" && selectedTile.data?.map((t: any, i: number) => (
-                  <div key={trackKey(t) + i}
-                    className="flex items-center gap-3 px-3 py-2.5 mx-1 rounded-xl cursor-pointer transition-all hover:bg-white/[0.04]"
-                    onClick={() => playTrackGlobal(t.title || t.name, t.artist, t.artwork)}>
-                    <span className="text-[12px] font-mono w-5 text-right" style={{ color: "rgba(255,255,255,0.2)" }}>{i + 1}</span>
-                    {t.artwork ? <img src={t.artwork} alt="" className="w-10 h-10 rounded-lg object-cover" loading="lazy" /> : <div className="w-10 h-10 rounded-lg" style={{ background: "rgba(255,255,255,0.04)" }} />}
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[13px] font-semibold truncate">{t.title || t.name}</p>
-                      <p className="text-[11px] truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{t.artist}</p>
-                    </div>
-                  </div>
+                  <TrackRow key={trackKey(t) + i} track={t} index={i} />
                 ))}
 
                 {/* SC likes / tracks */}
@@ -486,149 +789,134 @@ export default function LibraryPage() {
 
                 {/* SC followers / following */}
                 {(selectedTile.type === "sc-followers" || selectedTile.type === "sc-following") && (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 p-2">
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 8, padding: "0 16px" }}>
                     {(selectedTile.type === "sc-followers" ? scFollowers : scFollowing).map((u) => (
                       <a key={u.id} href={u.permalink_url} target="_blank" rel="noopener noreferrer"
-                        className="rounded-xl p-3 flex items-center gap-3 transition-all hover:bg-white/[0.04] hover:scale-[1.02]"
-                        style={{ border: "2px solid rgba(255,85,0,0.3)", background: "rgba(255,85,0,0.03)" }}>
+                        style={{
+                          display: "flex", alignItems: "center", gap: 10, padding: 10,
+                          borderRadius: 12, background: "var(--bg-surface)",
+                          textDecoration: "none", color: "var(--text-primary)",
+                          transition: "background .12s",
+                        }}
+                        onMouseEnter={(e) => { e.currentTarget.style.background = "var(--bg-elevated)"; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.background = "var(--bg-surface)"; }}
+                      >
                         {u.avatar ? (
-                          <img src={u.avatar} alt="" className="w-10 h-10 rounded-full object-cover shrink-0" loading="lazy" />
+                          <img src={u.avatar} alt="" style={{ width: 36, height: 36, borderRadius: "50%", objectFit: "cover", flexShrink: 0 }} loading="lazy" />
                         ) : (
-                          <div className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center" style={{ background: "rgba(255,85,0,0.1)" }}>
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,85,0,0.4)" strokeWidth="1.8"><circle cx="12" cy="8" r="4"/><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/></svg>
+                          <div style={{ width: 36, height: 36, borderRadius: "50%", flexShrink: 0, background: "rgba(255,85,0,.1)", display: "flex", alignItems: "center", justifyContent: "center", color: "#ff5500" }}>
+                            <IconUsers size={16} />
                           </div>
                         )}
-                        <div className="min-w-0">
-                          <p className="text-[12px] font-semibold truncate">{u.full_name || u.username}</p>
-                          <p className="text-[10px] truncate" style={{ color: "rgba(255,255,255,0.3)" }}>@{u.username}</p>
+                        <div style={{ minWidth: 0 }}>
+                          <p style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {u.full_name || u.username}
+                          </p>
+                          <p style={{ fontSize: 11, color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            @{u.username}
+                          </p>
                         </div>
                       </a>
                     ))}
                     {(selectedTile.type === "sc-followers" ? scFollowers : scFollowing).length === 0 && (
-                      <div className="col-span-full py-8 text-center">
-                        <div className="w-6 h-6 border-2 border-t-transparent rounded-full animate-spin mx-auto mb-2" style={{ borderColor: "#ff550066", borderTopColor: "transparent" }} />
-                        <p className="text-[12px]" style={{ color: "rgba(255,255,255,0.3)" }}>Loading...</p>
+                      <div style={{ gridColumn: "1 / -1", padding: "40px 0", textAlign: "center" }}>
+                        <div className="animate-spin" style={{ width: 20, height: 20, border: "2px solid rgba(255,85,0,.2)", borderTopColor: "#ff5500", borderRadius: "50%", margin: "0 auto 8px" }} />
+                        <p style={{ fontSize: 12, color: "var(--text-secondary)" }}>Loading...</p>
                       </div>
                     )}
                   </div>
                 )}
 
-                {/* Spotify playlist (no detail loaded, just show info) */}
+                {/* Spotify playlist info */}
                 {selectedTile.type === "playlist" && selectedTile.service === "spotify" && (
-                  <div className="px-5 py-6 text-center">
-                    <p className="text-[13px]" style={{ color: "rgba(255,255,255,0.4)" }}>Synced from Spotify · {selectedTile.sub}</p>
+                  <div style={{ padding: "40px 20px", textAlign: "center" }}>
+                    <p style={{ fontSize: 13, color: "var(--text-secondary)" }}>Synced from Spotify · {selectedTile.sub}</p>
                   </div>
                 )}
 
-                {/* Album */}
+                {/* Album detail */}
                 {selectedTile.type === "album" && (
-                  <div className="flex items-center gap-4 px-5 py-4">
-                    {selectedTile.artwork && <img src={selectedTile.artwork} alt="" className="w-20 h-20 rounded-xl object-cover" />}
-                    <div>
-                      <p className="text-[16px] font-bold">{selectedTile.label}</p>
-                      <p className="text-[13px]" style={{ color: "rgba(255,255,255,0.4)" }}>{selectedTile.data?.artist}</p>
+                  <div style={{ display: "flex", alignItems: "center", gap: 16, padding: "16px 20px" }}>
+                    {selectedTile.artwork && (
+                      <img src={selectedTile.artwork} alt="" style={{ width: 72, height: 72, borderRadius: 12, objectFit: "cover", flexShrink: 0 }} />
+                    )}
+                    <div style={{ minWidth: 0 }}>
+                      <p style={{ fontSize: 16, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {selectedTile.label}
+                      </p>
+                      <p style={{ fontSize: 13, color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {selectedTile.data?.artist}
+                      </p>
                     </div>
                   </div>
                 )}
               </div>
             </div>
-          )}
-        </div>
-
-        {/* RIGHT SIDEBAR - Synced Libraries */}
-        <aside className="hidden xl:block w-[260px] shrink-0 space-y-4 pt-[4.5rem]">
-          <div className="rounded-xl" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)" }}>
-            <div className="p-4 pb-2">
-              <h3 className="text-[14px] font-bold">Synced Libraries</h3>
-            </div>
-            <div className="p-2 pt-0 space-y-1">
-              {[
-                { name: "Spotify", color: "#1DB954", connected: spotifyConnected, sub: `${synced.length} playlists`,
-                  icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="white"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg>,
-                  action: () => setFilter("spotify") },
-                { name: "SoundCloud", color: "#FF5500", connected: scConnected, sub: scConnected ? `${scTracks.length} tracks` : "Not connected",
-                  icon: <div className="w-3.5 h-3.5 rounded-full" style={{ background: "white" }} />,
-                  action: scConnected ? () => setFilter("soundcloud") : () => router.push("/profile?tab=apps") },
-                { name: "YouTube Music", color: "#FF0000", connected: false, sub: "Coming soon",
-                  icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="white"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg> },
-              ].map((p) => (
-                <div key={p.name} onClick={p.action}
-                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg transition-all ${p.action ? "cursor-pointer hover:bg-white/[0.03]" : ""}`}>
-                  <div className="w-8 h-8 rounded-md flex items-center justify-center shrink-0" style={{ background: p.color }}>
-                    {p.icon}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[12px] font-semibold">{p.name}</p>
-                    <p className="text-[10px]" style={{ color: p.connected ? p.color : "rgba(255,255,255,0.3)" }}>{p.sub}</p>
-                  </div>
-                  {p.connected && <div className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: p.color, boxShadow: `0 0 6px ${p.color}60` }} />}
-                </div>
-              ))}
-            </div>
           </div>
+        )}
+      </main>
+    </div>
+  );
+}
 
-          {/* SC Profile mini card */}
-          {scProfile && (
-            <div className="rounded-xl p-4" style={{ background: "rgba(255,85,0,0.04)", border: "1px solid rgba(255,85,0,0.12)" }}>
-              <div className="flex items-center gap-3 mb-3">
-                {scProfile.avatar ? (
-                  <img src={scProfile.avatar} alt="" className="w-10 h-10 rounded-full object-cover" />
-                ) : (
-                  <div className="w-10 h-10 rounded-full" style={{ background: "rgba(255,85,0,0.15)" }} />
-                )}
-                <div className="min-w-0">
-                  <p className="text-[13px] font-bold truncate">{scProfile.full_name || scProfile.username}</p>
-                  <p className="text-[10px] truncate" style={{ color: "rgba(255,255,255,0.35)" }}>@{scProfile.username}</p>
-                </div>
-              </div>
-              <div className="grid grid-cols-3 gap-2 text-center">
-                {[
-                  { n: scProfile.followers, label: "Followers" },
-                  { n: scProfile.track_count, label: "Tracks" },
-                  { n: scProfile.likes_count, label: "Likes" },
-                ].map(({ n, label }) => (
-                  <div key={label}>
-                    <p className="text-[14px] font-bold" style={{ color: "#ff5500" }}>{typeof n === "number" ? n.toLocaleString() : "-"}</p>
-                    <p className="text-[9px] uppercase tracking-wider" style={{ color: "rgba(255,255,255,0.3)" }}>{label}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+/* ── Shared sub-components ── */
 
-          {/* Quick links */}
-          <div className="rounded-xl" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)" }}>
-            <div className="p-4 pb-2">
-              <h3 className="text-[14px] font-bold">Quick Links</h3>
-            </div>
-            <div className="p-2 pt-0">
-              {[
-                { label: "Discover New Music", link: "/search" },
-                { label: "Underground", link: "/underground" },
-                { label: "Your Stats", link: "/stats" },
-                { label: "For Artists", link: "/for-artists" },
-              ].map((row) => (
-                <div key={row.label} onClick={() => router.push(row.link)}
-                  className="flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer transition-all hover:bg-white/[0.03]">
-                  <p className="text-[12px] font-medium">{row.label}</p>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.15)" strokeWidth="2" strokeLinecap="round"><polyline points="9,18 15,12 9,6"/></svg>
-                </div>
-              ))}
-            </div>
+function SectionLabel({ icon, text }: { icon: React.ReactNode; text: string }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 14, color: "var(--text-secondary)" }}>
+      {icon}
+      <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em" }}>
+        {text}
+      </span>
+    </div>
+  );
+}
+
+function EmptyBlock({ icon, title, desc, action }: { icon: React.ReactNode; title: string; desc: string; action?: React.ReactNode }) {
+  return (
+    <div style={{ padding: "60px 0", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
+      <div style={{
+        width: 48, height: 48, borderRadius: "50%", marginBottom: 16,
+        background: "rgba(139,92,246,.08)", color: "var(--accent-primary)",
+        display: "flex", alignItems: "center", justifyContent: "center",
+      }}>
+        {icon}
+      </div>
+      <p style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>{title}</p>
+      <p style={{ fontSize: 13, color: "var(--text-secondary)", maxWidth: 260, lineHeight: 1.4 }}>{desc}</p>
+      {action && <div style={{ marginTop: 12 }}>{action}</div>}
+    </div>
+  );
+}
+
+function HorizontalScroll({ children }: { children: React.ReactNode }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const scroll = (dir: number) => {
+    if (!scrollRef.current) return;
+    scrollRef.current.scrollBy({ left: dir * 300, behavior: "smooth" });
+  };
+  return (
+    <div style={{ position: "relative" }}>
+      <div ref={scrollRef} style={{
+        display: "flex", gap: 14, overflowX: "auto", paddingBottom: 4,
+        scrollbarWidth: "none", margin: "0 -16px", padding: "0 16px 4px",
+        scrollSnapType: "x mandatory",
+      }}>
+        {(Array.isArray(children) ? children : [children]).map((child, i) => (
+          <div key={i} style={{ flexShrink: 0, width: 160, scrollSnapAlign: "start" }}>
+            {child}
           </div>
-        </aside>
+        ))}
       </div>
     </div>
   );
 }
 
-/* ─── Shared Components ─── */
-
-function CollectionTile({ tile, onOpen, scPlay }: { tile: any; onOpen: (t: any) => void; scPlay?: (t: any) => void }) {
+function CollectionCard({ tile, onOpen, scPlay }: { tile: any; onOpen: (t: any) => void; scPlay?: (t: any) => void }) {
   const svc = SERVICE_COLORS[tile.service];
   const [coverIdx, setCoverIdx] = useState(0);
+  const [hovered, setHovered] = useState(false);
 
-  // Gather cover images + matching track data: playlist cover first, then track artworks
   const trackList = tile.data?.tracks || tile.data?.items || [];
   const covers: { artwork: string; track?: any }[] = [];
   if (tile.artwork) covers.push({ artwork: tile.artwork });
@@ -648,52 +936,76 @@ function CollectionTile({ tile, onOpen, scPlay }: { tile: any; onOpen: (t: any) 
   };
 
   return (
-    <div className="rounded-xl overflow-hidden text-left group transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-      style={{ background: "rgba(255,255,255,0.02)", border: `3px solid ${svc.border}` }}>
-      <div className="aspect-square relative overflow-hidden flex items-center justify-center" style={{ background: svc.bg }}
-        onClick={playCurrentTrack}>
+    <div
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      style={{
+        borderRadius: 14, overflow: "hidden", textAlign: "left" as const,
+        background: svc.bg, cursor: "pointer",
+        transition: "transform .15s",
+        transform: hovered ? "scale(1.02)" : "scale(1)",
+      }}
+    >
+      <div
+        onClick={playCurrentTrack}
+        style={{
+          width: "100%", aspectRatio: "1", position: "relative", overflow: "hidden",
+          background: svc.bg, display: "flex", alignItems: "center", justifyContent: "center",
+          color: svc.accent,
+        }}
+      >
         {current?.artwork ? (
-          <img src={current.artwork} alt="" className="w-full h-full object-cover" loading="lazy" key={current.artwork} />
+          <img src={current.artwork} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} loading="lazy" key={current.artwork} />
         ) : (
-          <div className="flex items-center justify-center w-full h-full">
-            {tile.icon || (
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke={svc.accent} strokeWidth="1.5" opacity="0.4">
-                <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
-              </svg>
-            )}
-          </div>
+          tile.icon || <IconMusic size={32} />
         )}
-        {/* Cycle arrows */}
-        {hasCycle && (
-          <>
-            <button onClick={(e) => { e.stopPropagation(); setCoverIdx((i) => (i - 1 + covers.length) % covers.length); }}
-              className="absolute left-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all"
-              style={{ background: "rgba(0,0,0,0.7)", backdropFilter: "blur(4px)" }}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round"><polyline points="15,18 9,12 15,6"/></svg>
-            </button>
-            <button onClick={(e) => { e.stopPropagation(); setCoverIdx((i) => (i + 1) % covers.length); }}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all"
-              style={{ background: "rgba(0,0,0,0.7)", backdropFilter: "blur(4px)" }}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round"><polyline points="9,18 15,12 9,6"/></svg>
-            </button>
-            {/* Dots */}
-            <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 flex gap-1 opacity-0 group-hover:opacity-100 transition-all">
-              {covers.map((_, i) => (
-                <div key={i} className="w-1.5 h-1.5 rounded-full" style={{ background: i === coverIdx % covers.length ? "#fff" : "rgba(255,255,255,0.35)" }} />
-              ))}
-            </div>
-          </>
-        )}
-        {/* Play icon center */}
-        <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all pointer-events-none" style={{ background: "rgba(0,0,0,0.25)" }}>
-          <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: svc.accent, opacity: 0.9 }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="white"><polygon points="8,4 20,12 8,20"/></svg>
+        {/* Hover play overlay */}
+        <div style={{
+          position: "absolute", inset: 0,
+          display: "flex", alignItems: "center", justifyContent: "center",
+          background: "rgba(0,0,0,.4)", opacity: hovered ? 1 : 0,
+          transition: "opacity .15s", pointerEvents: "none",
+        }}>
+          <div style={{
+            width: 40, height: 40, borderRadius: "50%",
+            background: svc.accent,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            color: "#fff",
+          }}>
+            <IconPlay size={16} />
           </div>
         </div>
+        {/* Cycle arrows */}
+        {hasCycle && hovered && (
+          <>
+            <button onClick={(e) => { e.stopPropagation(); setCoverIdx((i) => (i - 1 + covers.length) % covers.length); }}
+              style={{
+                position: "absolute", left: 6, top: "50%", transform: "translateY(-50%)",
+                width: 28, height: 28, borderRadius: "50%", border: "none", cursor: "pointer",
+                background: "rgba(0,0,0,.7)", backdropFilter: "blur(4px)",
+                display: "flex", alignItems: "center", justifyContent: "center", color: "#fff",
+              }}>
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><polyline points="15,18 9,12 15,6"/></svg>
+            </button>
+            <button onClick={(e) => { e.stopPropagation(); setCoverIdx((i) => (i + 1) % covers.length); }}
+              style={{
+                position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)",
+                width: 28, height: 28, borderRadius: "50%", border: "none", cursor: "pointer",
+                background: "rgba(0,0,0,.7)", backdropFilter: "blur(4px)",
+                display: "flex", alignItems: "center", justifyContent: "center", color: "#fff",
+              }}>
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><polyline points="9,18 15,12 9,6"/></svg>
+            </button>
+          </>
+        )}
       </div>
-      <div className="px-3 py-2.5" onClick={() => onOpen(tile)}>
-        <p className="text-[13px] font-bold truncate">{tile.label}</p>
-        <p className="text-[11px] truncate" style={{ color: "rgba(255,255,255,0.35)" }}>{tile.sub}</p>
+      <div onClick={() => onOpen(tile)} style={{ padding: "8px 10px" }}>
+        <p style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {tile.label}
+        </p>
+        <p style={{ fontSize: 11, color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {tile.sub}
+        </p>
       </div>
     </div>
   );
@@ -701,116 +1013,118 @@ function CollectionTile({ tile, onOpen, scPlay }: { tile: any; onOpen: (t: any) 
 
 function SongGrid({ songs, scNowPlaying, scPlay, spotifyPlay, spotifyNowPlaying }: { songs: any[]; scNowPlaying: any; scPlay: (t: any) => void; spotifyPlay: (t: any) => void; spotifyNowPlaying: any }) {
   return (
-    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2.5">
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 14 }}>
       {songs.map((song) => {
         const sc = SERVICE_COLORS[song.service];
         const isPlaying = song.service === "soundcloud" ? scNowPlaying?.id === song.data?.id : song.service === "spotify" && spotifyNowPlaying?.spotify_id === song.data?.spotify_id;
         return (
-          <button key={song.id}
-            onClick={() => {
-              if (song.service === "soundcloud") scPlay(song.data);
-              else if (song.service === "spotify" && song.data?.spotify_id) spotifyPlay({ spotify_id: song.data.spotify_id, title: song.title, artist: song.artist, artwork: song.artwork, spotify_url: song.data.spotify_url });
-              else playTrackGlobal(song.title, song.artist, song.artwork);
-            }}
-            className="rounded-lg overflow-hidden text-left group transition-all hover:scale-[1.03] active:scale-[0.97]"
-            style={{ border: `3px solid ${isPlaying ? sc.accent : sc.border}`, boxShadow: isPlaying ? `0 0 12px ${sc.accent}40` : "none" }}>
-            <div className="aspect-square relative overflow-hidden" style={{ background: sc.bg }}>
-              {song.artwork ? (
-                <img src={song.artwork} alt="" className="w-full h-full object-cover" loading="lazy" />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={sc.accent} strokeWidth="1.5" opacity="0.3">
-                    <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
-                  </svg>
-                </div>
-              )}
-              <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all" style={{ background: "rgba(0,0,0,0.4)" }}>
-                <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ background: sc.accent }}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="white"><polygon points="8,4 20,12 8,20"/></svg>
-                </div>
-              </div>
-              {isPlaying && (
-                <div className="absolute bottom-1.5 right-1.5 w-5 h-5 rounded-full flex items-center justify-center" style={{ background: sc.accent }}>
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="white"><polygon points="8,4 20,12 8,20"/></svg>
-                </div>
-              )}
-            </div>
-            <div className="px-2 py-1.5">
-              <p className="text-[11px] font-semibold truncate">{song.title}</p>
-              <p className="text-[10px] truncate" style={{ color: "rgba(255,255,255,0.35)" }}>{song.artist}</p>
-            </div>
-          </button>
+          <SongCard key={song.id} song={song} sc={sc} isPlaying={isPlaying} scPlay={scPlay} spotifyPlay={spotifyPlay} />
         );
       })}
     </div>
   );
 }
 
-function Carousel({ items, onOpen }: { items: any[]; onOpen: (t: any) => void }) {
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const scroll = (dir: number) => {
-    if (!scrollRef.current) return;
-    scrollRef.current.scrollBy({ left: dir * 300, behavior: "smooth" });
-  };
+function SongCard({ song, sc, isPlaying, scPlay, spotifyPlay }: { song: any; sc: any; isPlaying: boolean; scPlay: (t: any) => void; spotifyPlay: (t: any) => void }) {
+  const [hovered, setHovered] = useState(false);
   return (
-    <div className="relative group/carousel">
-      <button onClick={() => scroll(-1)}
-        className="absolute -left-3 top-[calc(50%-20px)] z-10 w-10 h-10 rounded-full flex items-center justify-center opacity-0 group-hover/carousel:opacity-100 transition-all shadow-lg"
-        style={{ background: "rgba(0,0,0,0.8)", border: "1px solid rgba(255,255,255,0.2)", backdropFilter: "blur(8px)" }}>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round"><polyline points="15,18 9,12 15,6"/></svg>
-      </button>
-      <button onClick={() => scroll(1)}
-        className="absolute -right-3 top-[calc(50%-20px)] z-10 w-10 h-10 rounded-full flex items-center justify-center opacity-0 group-hover/carousel:opacity-100 transition-all shadow-lg"
-        style={{ background: "rgba(0,0,0,0.8)", border: "1px solid rgba(255,255,255,0.2)", backdropFilter: "blur(8px)" }}>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round"><polyline points="9,18 15,12 9,6"/></svg>
-      </button>
-      <div ref={scrollRef} className="flex gap-3 overflow-x-auto pb-2 px-1" style={{ scrollbarWidth: "none", scrollSnapType: "x mandatory" }}>
-        {items.map((tile) => {
-          const sc = SERVICE_COLORS[tile.service];
-          return (
-            <button key={tile.id} onClick={() => onOpen(tile)}
-              className="shrink-0 w-[170px] rounded-xl overflow-hidden text-left group transition-all hover:scale-[1.02]"
-              style={{ background: "rgba(255,255,255,0.02)", border: `3px solid ${sc.border}`, scrollSnapAlign: "start" }}>
-              <div className="aspect-square relative overflow-hidden" style={{ background: sc.bg }}>
-                {tile.artwork ? (
-                  <img src={tile.artwork} alt="" className="w-full h-full object-cover" loading="lazy" />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center">
-                    {tile.icon || (
-                      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke={sc.accent} strokeWidth="1.5" opacity="0.4">
-                        <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
-                      </svg>
-                    )}
-                  </div>
-                )}
-                <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all" style={{ background: "rgba(0,0,0,0.4)" }}>
-                  <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: sc.accent }}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="white"><polygon points="8,4 20,12 8,20"/></svg>
-                  </div>
-                </div>
-              </div>
-              <div className="px-3 py-2">
-                <p className="text-[12px] font-bold truncate">{tile.label}</p>
-                <p className="text-[10px] truncate" style={{ color: "rgba(255,255,255,0.35)" }}>{tile.sub}</p>
-              </div>
-            </button>
-          );
-        })}
+    <button
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onClick={() => {
+        if (song.service === "soundcloud") scPlay(song.data);
+        else if (song.service === "spotify" && song.data?.spotify_id) spotifyPlay({ spotify_id: song.data.spotify_id, title: song.title, artist: song.artist, artwork: song.artwork, spotify_url: song.data.spotify_url });
+        else playTrackGlobal(song.title, song.artist, song.artwork);
+      }}
+      style={{
+        borderRadius: 14, overflow: "hidden", textAlign: "left" as const,
+        background: isPlaying ? sc.bg : "transparent",
+        border: "none", cursor: "pointer", padding: 0,
+        color: "var(--text-primary)",
+        transition: "transform .15s",
+        transform: hovered ? "scale(1.03)" : "scale(1)",
+      }}
+    >
+      <div style={{
+        width: "100%", aspectRatio: "1", position: "relative", overflow: "hidden",
+        borderRadius: 14, background: sc.bg,
+        display: "flex", alignItems: "center", justifyContent: "center",
+        color: sc.accent,
+      }}>
+        {song.artwork ? (
+          <img src={song.artwork} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} loading="lazy" />
+        ) : (
+          <IconMusic size={24} />
+        )}
+        {/* Play overlay on hover */}
+        <div style={{
+          position: "absolute", inset: 0,
+          display: "flex", alignItems: "center", justifyContent: "center",
+          background: "rgba(0,0,0,.4)", opacity: hovered ? 1 : 0,
+          transition: "opacity .15s",
+        }}>
+          <div style={{
+            width: 36, height: 36, borderRadius: "50%",
+            background: sc.accent, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff",
+          }}>
+            <IconPlay size={14} />
+          </div>
+        </div>
+        {/* Now-playing indicator */}
+        {isPlaying && (
+          <div style={{
+            position: "absolute", bottom: 6, right: 6,
+            width: 22, height: 22, borderRadius: "50%",
+            background: sc.accent, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff",
+          }}>
+            <IconPlay size={10} />
+          </div>
+        )}
       </div>
-    </div>
+      <div style={{ padding: "6px 2px 2px" }}>
+        <p style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {song.title}
+        </p>
+        <p style={{ fontSize: 11, color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {song.artist}
+        </p>
+      </div>
+    </button>
   );
 }
 
 function TrackRow({ track, index }: { track: any; index: number }) {
   const t = track;
+  const [hovered, setHovered] = useState(false);
   return (
-    <div onClick={() => playTrackGlobal(t.title || t.name, t.artist, t.artwork)}
-      className="flex items-center gap-3 px-3 py-2.5 mx-1 rounded-xl cursor-pointer transition-all hover:bg-white/[0.04]">
-      <span className="text-[12px] font-mono w-5 text-right" style={{ color: "rgba(255,255,255,0.2)" }}>{index + 1}</span>
-      {t.artwork ? <img src={t.artwork} alt="" className="w-10 h-10 rounded-lg object-cover" loading="lazy" /> : <div className="w-10 h-10 rounded-lg" style={{ background: "rgba(255,255,255,0.04)" }} />}
-      <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-semibold truncate">{t.title || t.name}</p>
-        <p className="text-[11px] truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{t.artist}</p>
+    <div
+      onClick={() => playTrackGlobal(t.title || t.name, t.artist, t.artwork)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      style={{
+        display: "flex", alignItems: "center", gap: 12,
+        padding: "8px 20px", cursor: "pointer",
+        background: hovered ? "var(--bg-surface)" : "transparent",
+        transition: "background .12s",
+      }}
+    >
+      <span style={{ width: 22, textAlign: "right" as const, fontSize: 13, fontWeight: 500, flexShrink: 0, color: "rgba(148,163,184,.35)", fontVariantNumeric: "tabular-nums" }}>
+        {index + 1}
+      </span>
+      {t.artwork ? (
+        <img src={t.artwork} alt="" style={{ width: 40, height: 40, borderRadius: 8, objectFit: "cover", flexShrink: 0 }} loading="lazy" />
+      ) : (
+        <div style={{ width: 40, height: 40, borderRadius: 8, flexShrink: 0, background: "var(--bg-surface)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-secondary)" }}>
+          <IconMusic size={16} />
+        </div>
+      )}
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <p style={{ fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", lineHeight: 1.3 }}>
+          {t.title || t.name}
+        </p>
+        <p style={{ fontSize: 12, color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", lineHeight: 1.3 }}>
+          {t.artist}
+        </p>
       </div>
     </div>
   );
@@ -818,27 +1132,46 @@ function TrackRow({ track, index }: { track: any; index: number }) {
 
 function SCTrackRow({ track, index, showStats, active, onPlay }: { track: any; index: number; showStats?: boolean; active?: boolean; onPlay?: (t: any) => void }) {
   const t = track;
+  const [hovered, setHovered] = useState(false);
   return (
-    <div onClick={() => onPlay?.(t)}
-      className="flex items-center gap-3 px-5 py-3 cursor-pointer transition-all hover:bg-white/[0.03]"
-      style={{ borderBottom: "1px solid rgba(255,255,255,0.03)", background: active ? "rgba(255,85,0,0.06)" : undefined }}>
-      <span className="text-[12px] font-mono w-6 text-right" style={{ color: active ? "#ff5500" : "rgba(255,255,255,0.2)" }}>{active ? "\u25B6" : index + 1}</span>
-      {t.artwork ? <img src={t.artwork} alt="" className="w-11 h-11 rounded-lg object-cover" loading="lazy" /> :
-        <div className="w-11 h-11 rounded-lg flex items-center justify-center" style={{ background: "rgba(255,85,0,0.06)" }}>
-          <div className="w-4 h-4 rounded-full" style={{ background: "rgba(255,85,0,0.3)" }} />
-        </div>}
-      <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-semibold truncate">{t.title}</p>
-        <p className="text-[11px] truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{t.artist}</p>
+    <div
+      onClick={() => onPlay?.(t)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      style={{
+        display: "flex", alignItems: "center", gap: 12,
+        padding: "8px 20px", cursor: "pointer",
+        borderBottom: "1px solid rgba(148,163,184,.04)",
+        background: active ? "rgba(255,85,0,.06)" : hovered ? "var(--bg-surface)" : "transparent",
+        transition: "background .12s",
+      }}
+    >
+      <span style={{ width: 22, textAlign: "right" as const, fontSize: 13, fontWeight: 500, flexShrink: 0, fontVariantNumeric: "tabular-nums", color: active ? "#ff5500" : "rgba(148,163,184,.35)" }}>
+        {active ? "\u25B6" : index + 1}
+      </span>
+      {t.artwork ? (
+        <img src={t.artwork} alt="" style={{ width: 42, height: 42, borderRadius: 8, objectFit: "cover", flexShrink: 0 }} loading="lazy" />
+      ) : (
+        <div style={{ width: 42, height: 42, borderRadius: 8, flexShrink: 0, background: "rgba(255,85,0,.06)", display: "flex", alignItems: "center", justifyContent: "center", color: "rgba(255,85,0,.3)" }}>
+          <IconMusic size={18} />
+        </div>
+      )}
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <p style={{ fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", lineHeight: 1.3 }}>
+          {t.title}
+        </p>
+        <p style={{ fontSize: 12, color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", lineHeight: 1.3 }}>
+          {t.artist}
+        </p>
       </div>
       {showStats && t.playback_count != null && (
-        <div className="text-right shrink-0">
-          <p className="text-[12px] font-medium" style={{ color: "#ff8833" }}>{t.playback_count?.toLocaleString()}</p>
-          <p className="text-[10px]" style={{ color: "rgba(255,255,255,0.25)" }}>plays</p>
+        <div style={{ textAlign: "right" as const, flexShrink: 0 }}>
+          <p style={{ fontSize: 12, fontWeight: 500, color: "#ff8833" }}>{t.playback_count?.toLocaleString()}</p>
+          <p style={{ fontSize: 10, color: "var(--text-secondary)" }}>plays</p>
         </div>
       )}
       {t.duration_ms && (
-        <span className="text-[11px] shrink-0" style={{ color: "rgba(255,255,255,0.25)" }}>
+        <span style={{ fontSize: 11, flexShrink: 0, color: "var(--text-secondary)", fontVariantNumeric: "tabular-nums" }}>
           {formatDuration(t.duration_ms)}
         </span>
       )}
