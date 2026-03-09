@@ -23,6 +23,48 @@ type CacheEntry = {
   expiresAt: number;
 };
 
+// Fake JWT for demo mode (header.payload.signature — passes 3-part validation)
+const DEMO_TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJkZW1vIjp0cnVlfQ.demo_signature";
+
+const DEMO_USER = {
+  id: 1, username: "demo_user", email: "demo@example.com",
+  display_name: "Demo User", is_artist: false, created_at: "2025-01-01T00:00:00Z",
+};
+
+const DEMO_RESPONSES: Record<string, () => any> = {
+  "/users/me": () => DEMO_USER,
+  "/profiles/me": () => ({ ...DEMO_USER, bio: "Exploring music in demo mode", avatar_url: null, followers_count: 0, following_count: 0 }),
+  "/stats/spotify/top-artists": () => ({ artists: [], genre_distribution: [] }),
+  "/stats/spotify/top-tracks": () => ({ tracks: [] }),
+  "/stats/spotify/recently-played": () => ({ items: [] }),
+  "/stats/spotify/genre-progression": () => ({ progressions: [] }),
+  "/stats/combined/taste-profile": () => ({ profile: {} }),
+  "/stats/combined/overview": () => ({ overview: {} }),
+  "/history": () => ({ items: [], total: 0 }),
+  "/history/stats": () => ({ total_tracks: 0, total_time: 0, unique_artists: 0 }),
+  "/history/patterns": () => ({ hours: [], days: [] }),
+  "/integrations/status": () => ({ integrations: [] }),
+  "/integrations/health": () => ({ providers: [] }),
+  "/playlists/synced/spotify": () => ([]),
+  "/playlists/local": () => ([]),
+  "/notifications": () => ([]),
+  "/notifications/unread-count": () => ({ count: 0 }),
+  "/social/feed": () => ({ items: [] }),
+  "/social/recommendations": () => ({ users: [] }),
+  "/onboarding/goals": () => ({ goals: [] }),
+  "/onboarding/genres": () => ({ genres: [] }),
+  "/ask/discover": () => ({ signals: [] }),
+  "/leaderboard/filters": () => ({ genres: [], periods: [] }),
+  "/leaderboard/top-artists": () => ({ artists: [] }),
+  "/leaderboard/top-tracks": () => ({ tracks: [] }),
+  "/leaderboard/discover": () => ({ items: [] }),
+  "/artist-studio/tracks": () => ({ tracks: [] }),
+  "/artist-studio/sound-identity": () => ({ identity: {} }),
+  "/artist-studio/performance": () => ({ performance: {} }),
+  "/artist-studio/albums": () => ({ albums: [] }),
+  "/rag/stats": () => ({ total: 0 }),
+};
+
 class ApiClient {
   private token: string | null = null;
   private cache = new Map<string, CacheEntry>();
@@ -76,6 +118,23 @@ class ApiClient {
     if (typeof window !== "undefined") {
       localStorage.removeItem("token");
       localStorage.removeItem("refresh_token");
+      localStorage.removeItem("demo_mode");
+    }
+    this.clearCache();
+  }
+
+  isDemoMode(): boolean {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem("demo_mode") === "1";
+  }
+
+  loginDemo() {
+    if (typeof window !== "undefined") {
+      localStorage.setItem("demo_mode", "1");
+    }
+    this.token = DEMO_TOKEN;
+    if (typeof window !== "undefined") {
+      localStorage.setItem("token", DEMO_TOKEN);
     }
     this.clearCache();
   }
@@ -118,6 +177,18 @@ class ApiClient {
   }
 
   private async request(path: string, options: RequestInit = {}, cfg: RequestConfig = {}) {
+    // Demo mode: return mock data instead of hitting the backend
+    if (this.isDemoMode()) {
+      const basePath = path.split("?")[0];
+      for (const key of Object.keys(DEMO_RESPONSES)) {
+        if (basePath === key || basePath.startsWith(key + "/")) {
+          return DEMO_RESPONSES[key]();
+        }
+      }
+      // Fallback: return empty object for unknown endpoints
+      return {};
+    }
+
     const method = (options.method || "GET").toUpperCase();
     const isGet = method === "GET";
     const cacheKey = `${method}:${path}`;

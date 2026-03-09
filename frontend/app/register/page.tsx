@@ -37,14 +37,14 @@ export default function Register() {
   return (
     <>
       <WebGLBackground />
-      <div className="relative min-h-screen flex flex-col" style={{ zIndex: 1 }}>
-        <nav className="px-10 py-6">
+      <div className="relative flex flex-col" style={{ zIndex: 1, minHeight: "100dvh" }}>
+        <nav className="px-4 sm:px-10 py-4 sm:py-6">
           <Link href="/" className="text-sm font-semibold tracking-wide transition hover:text-white" style={{ color: "var(--text-mid)" }}>
             <span style={{ color: "var(--accent)" }}>●</span>&nbsp;&nbsp;MUSIC PLATFORM
           </Link>
         </nav>
-        <div className="flex-1 flex items-center justify-center px-4">
-        <div className="glass p-10 w-full max-w-md animate-fade-up">
+        <div className="flex-1 flex items-center justify-center px-4" style={{ paddingBottom: 120 }}>
+        <div className="glass p-6 sm:p-10 w-full max-w-md animate-fade-up">
           <Link href="/" className="text-xs mb-8 block transition hover:text-white" style={{ color: "var(--text-dim)" }}>
             ← Back
           </Link>

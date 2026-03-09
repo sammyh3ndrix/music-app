@@ -591,15 +591,15 @@ export default function ForArtistsPage() {
   const displayName = user?.display_name || user?.username?.split("@")[0] || "Artist";
 
   return (
-    <div className="min-h-screen text-white relative flex flex-col" style={{ background: "var(--bg, #060910)" }}>
+    <div className="text-white relative flex flex-col" style={{ background: "var(--bg, #060910)", minHeight: "100dvh" }}>
       <div className="relative z-30 shrink-0">
         <Nav />
       </div>
 
-      <div className="relative z-10 flex overflow-hidden" style={{ height: "calc(100vh - 80px)" }}>
+      <div className="relative z-10 flex overflow-hidden" style={{ height: "calc(100dvh - 80px)" }}>
         <ArtistSidebar displayName={displayName} active={activeSection} onSelect={setSection} onScrollTo={scrollToSection} />
 
-        <main ref={mainRef} className="flex-1 min-w-0 px-6 md:px-10 overflow-y-auto for-artists-main" style={{ maxWidth: 1200, margin: "0 auto", paddingTop: "4rem", paddingBottom: "6rem" }}>
+        <main ref={mainRef} className="flex-1 min-w-0 px-4 sm:px-6 md:px-10 overflow-y-auto for-artists-main" style={{ maxWidth: 1200, margin: "0 auto", paddingTop: "2.5rem", paddingBottom: "8rem" }}>
           <div className={`flex flex-col ${SECTION_GAP}`}>
             {/* Dashboard */}
             <section id="dashboard" className="scroll-mt-28">
