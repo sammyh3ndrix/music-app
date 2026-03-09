@@ -594,21 +594,71 @@ function ComparePageInner() {
 
             {error && <p className="text-center text-xs" style={{ color: "#ef4444" }}>{error}</p>}
 
-            {/* Suggestions */}
-            <div className="text-center pt-4">
-              <p className="text-sm sm:text-lg uppercase tracking-wider font-bold mb-4 sm:mb-6" style={{ color: "var(--text-dim)" }}>Popular Comparisons</p>
-              <div className="flex flex-wrap justify-center gap-2 sm:gap-4 transition-all duration-300">
-                {currentSuggestions.map(([a, b], i) => (
-                  <button key={i} onClick={() => fillSuggestion([a, b])}
-                    className="px-4 py-3 sm:px-8 sm:py-5 rounded-xl sm:rounded-2xl text-xs sm:text-lg font-semibold transition-all duration-300"
-                    style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--card-border)", color: "var(--text-dim)", boxShadow: "none" }}
-                    onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(168,85,247,0.5)"; e.currentTarget.style.color = "white"; e.currentTarget.style.background = "rgba(168,85,247,0.1)"; e.currentTarget.style.boxShadow = "0 0 20px rgba(168,85,247,0.25), 0 0 40px rgba(168,85,247,0.1)"; e.currentTarget.style.transform = "translateY(-2px)"; }}
-                    onMouseLeave={e => { e.currentTarget.style.borderColor = "var(--card-border)"; e.currentTarget.style.color = "var(--text-dim)"; e.currentTarget.style.background = "rgba(255,255,255,0.03)"; e.currentTarget.style.boxShadow = "none"; e.currentTarget.style.transform = "translateY(0)"; }}>
-                    {a} <span style={{ color: "var(--accent)", margin: "0 8px" }}>vs</span> {b}
-                  </button>
-                ))}
-              </div>
-            </div>
+            {/* Suggestions Marquee */}
+            {(() => {
+              const allSuggestions = suggestionPool.slice(0, 12);
+              const isGenreMode = mode === "genres";
+              const GENRE_COLORS: Record<string, string> = {
+                "Trap": "#a855f7", "Drill": "#ef4444", "R&B": "#ec4899", "Soul": "#f59e0b", "Boom Bap": "#8b5cf6",
+                "Melodic Rap": "#6366f1", "Rage Rap": "#dc2626", "Lo-Fi": "#14b8a6", "Ambient": "#06b6d4", "Afrobeats": "#22c55e",
+                "Dancehall": "#eab308", "Phonk": "#f43f5e", "Hyperpop": "#d946ef", "Jazz": "#0ea5e9", "Blues": "#3b82f6",
+                "House": "#8b5cf6", "Techno": "#6366f1", "Punk": "#ef4444", "Metal": "#71717a", "Rock": "#f97316",
+                "Pop": "#ec4899", "K-Pop": "#f472b6", "Reggaeton": "#84cc16", "Grunge": "#a3a3a3", "Hip Hop": "#a855f7",
+                "EDM": "#06b6d4", "Reggae": "#22c55e", "Funk": "#f59e0b", "Disco": "#d946ef", "Gospel": "#fbbf24",
+                "Country": "#ca8a04", "Latin": "#ef4444", "Indie": "#10b981", "Alternative": "#6366f1", "Classical": "#94a3b8",
+              };
+              const genreColor = (name: string) => GENRE_COLORS[name] || "#a855f7";
+              const imgSeed = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12);
+
+              const PillImage = ({ name }: { name: string }) => {
+                if (isGenreMode) {
+                  return <div style={{ width: 24, height: 24, borderRadius: "50%", background: genreColor(name), flexShrink: 0 }} />;
+                }
+                return <img src={`https://picsum.photos/seed/${imgSeed(name)}/48/48`} alt="" style={{ width: 24, height: 24, borderRadius: "50%", objectFit: "cover", flexShrink: 0 }} loading="lazy" />;
+              };
+
+              // Duplicate for seamless loop
+              const marqueeItems = [...allSuggestions, ...allSuggestions];
+
+              return (
+                <div style={{ marginTop: 40, textAlign: "center" }}>
+                  <p style={{ fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--text-dim)", marginBottom: 16 }}>Popular Comparisons</p>
+                  <div style={{ overflow: "hidden", margin: "0 -16px", padding: "8px 0", maskImage: "linear-gradient(90deg, transparent 0%, black 8%, black 92%, transparent 100%)", WebkitMaskImage: "linear-gradient(90deg, transparent 0%, black 8%, black 92%, transparent 100%)" }}>
+                    <div className="compare-marquee" style={{ display: "flex", gap: 10, width: "max-content" }}>
+                      {marqueeItems.map(([a, b], i) => (
+                        <button key={i} onClick={() => fillSuggestion([a, b])}
+                          style={{
+                            display: "flex", alignItems: "center", gap: 8, padding: "8px 14px 8px 8px",
+                            borderRadius: 100, background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)",
+                            color: "rgba(255,255,255,0.6)", cursor: "pointer", whiteSpace: "nowrap", fontSize: 13, fontWeight: 500,
+                            transition: "all 0.2s",
+                          }}
+                          onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(168,85,247,0.4)"; e.currentTarget.style.color = "white"; e.currentTarget.style.background = "rgba(168,85,247,0.08)"; }}
+                          onMouseLeave={e => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.06)"; e.currentTarget.style.color = "rgba(255,255,255,0.6)"; e.currentTarget.style.background = "rgba(255,255,255,0.03)"; }}>
+                          <PillImage name={a} />
+                          <span>{a}</span>
+                          <span style={{ color: "rgba(255,255,255,0.2)", fontSize: 11 }}>vs</span>
+                          <PillImage name={b} />
+                          <span>{b}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <style>{`
+                    @keyframes marquee-scroll {
+                      0% { transform: translateX(0); }
+                      100% { transform: translateX(-50%); }
+                    }
+                    .compare-marquee {
+                      animation: marquee-scroll 30s linear infinite;
+                    }
+                    .compare-marquee:hover {
+                      animation-play-state: paused;
+                    }
+                  `}</style>
+                </div>
+              );
+            })()}
           </div>
         )}
 
