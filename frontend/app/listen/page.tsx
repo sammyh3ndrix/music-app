@@ -179,7 +179,7 @@ export default function ListenPage() {
   });
 
   return (
-    <div style={{ minHeight: "100vh", minHeight: "100dvh", background: "var(--bg-primary)" } as React.CSSProperties}>
+    <div style={{ minHeight: "100dvh", background: "var(--bg-primary)" }}>
       <Nav />
 
       {/* Page container — centered, mobile-safe padding bottom for MiniPlayer */}

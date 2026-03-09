@@ -373,7 +373,7 @@ export default function LibraryPage() {
   ];
 
   return (
-    <div style={{ minHeight: "100vh", minHeight: "100dvh", background: "var(--bg-primary)" } as React.CSSProperties}>
+    <div style={{ minHeight: "100dvh", background: "var(--bg-primary)" }}>
       <Nav />
 
       <main style={{ maxWidth: 880, margin: "0 auto", padding: "24px 16px 120px" }}>
