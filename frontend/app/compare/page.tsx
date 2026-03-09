@@ -515,7 +515,7 @@ function ComparePageInner() {
   const answerFallbackLines = summarizeInsight(result?.answer || "");
 
   return (
-    <div className="noise flex flex-col" style={{ background: "var(--bg)", minHeight: "100dvh" }} onKeyDown={handleKeyDown}>
+    <div style={{ background: "var(--bg)", minHeight: "100dvh", display: "flex", flexDirection: "column" }} onKeyDown={handleKeyDown}>
       <Nav />
       <div className="flex-1 flex items-center justify-center" style={{ paddingBottom: 120 }}>
       <div className={`w-full px-4 sm:px-6 ${showResults || loading ? "py-8" : ""}`} style={{ maxWidth: 880, margin: "0 auto" }}>
@@ -783,16 +783,20 @@ function ComparePageInner() {
                           <p className="text-[10px] truncate" style={{ color: "var(--text-dim)" }}>{p.genres?.slice(0, 3).join(", ") || ""}</p>
                         </div>
                       </div>
-                      {p.followers != null && (
-                        <div className="space-y-2">
-                          <div className="flex justify-between text-xs"><span style={{ color: "var(--text-dim)" }}>Followers</span><span className="font-mono font-bold">{formatFollowers(p.followers)}</span></div>
-                          <div className="flex justify-between text-xs"><span style={{ color: "var(--text-dim)" }}>Popularity</span><span className="font-mono font-bold">{p.popularity}/100</span></div>
-                          <div className="h-2 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.04)" }}>
-                            <div className="h-full rounded-full transition-all duration-1000" style={{ width: `${p.popularity || 0}%`, background: SLOT_COLORS[i] }} />
+                      {p.followers != null && (() => {
+                        const popVal = p.popularity || 0;
+                        const cardGrad = `linear-gradient(90deg, rgb(88,28,235) 0%, rgb(139,92,246) 25%, rgb(236,72,153) 50%, rgb(245,158,11) 75%, rgb(239,68,68) 100%)`;
+                        return (
+                          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}><span style={{ color: "var(--text-dim)" }}>Followers</span><span style={{ fontFamily: "monospace", fontWeight: 700 }}>{formatFollowers(p.followers)}</span></div>
+                            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}><span style={{ color: "var(--text-dim)" }}>Popularity</span><span style={{ fontFamily: "monospace", fontWeight: 700 }}>{popVal}/100</span></div>
+                            <div style={{ position: "relative", height: 6, borderRadius: 3, background: "rgba(255,255,255,0.04)" }}>
+                              <div style={{ height: "100%", borderRadius: 3, width: `${popVal}%`, background: cardGrad, backgroundSize: `${100 / Math.max(popVal / 100, 0.01)}% 100%`, transition: "width 1s ease" }} />
+                            </div>
+                            {p.spotify_url && <a href={p.spotify_url} target="_blank" rel="noopener noreferrer" style={{ fontSize: 10, marginTop: 2, display: "inline-block", color: "var(--text-dim)" }}>Open on Spotify →</a>}
                           </div>
-                          {p.spotify_url && <a href={p.spotify_url} target="_blank" rel="noopener noreferrer" className="text-[10px] mt-1 inline-block transition hover:text-white" style={{ color: "var(--text-dim)" }}>Open on Spotify →</a>}
-                        </div>
-                      )}
+                        );
+                      })()}
                     </div>
                   ))}
                 </div>
@@ -800,43 +804,135 @@ function ComparePageInner() {
                 {/* Follower comparison bar */}
                 {allProfiles.length >= 2 && allProfiles.every(p => p.followers != null) && (() => {
                   const maxF = Math.max(...allProfiles.map(p => p.followers || 0));
+                  const GRADIENT_STOPS = [
+                    { at: 0, r: 88, g: 28, b: 235 },
+                    { at: 0.25, r: 139, g: 92, b: 246 },
+                    { at: 0.5, r: 236, g: 72, b: 153 },
+                    { at: 0.75, r: 245, g: 158, b: 11 },
+                    { at: 1, r: 239, g: 68, b: 68 },
+                  ];
+                  const lerp = (a: number, b: number, t: number) => Math.round(a + (b - a) * t);
+                  const colorAt = (pct: number) => {
+                    let r = GRADIENT_STOPS[0].r, g = GRADIENT_STOPS[0].g, b = GRADIENT_STOPS[0].b;
+                    for (let i = 0; i < GRADIENT_STOPS.length - 1; i++) {
+                      if (pct >= GRADIENT_STOPS[i].at && pct <= GRADIENT_STOPS[i + 1].at) {
+                        const t = (pct - GRADIENT_STOPS[i].at) / (GRADIENT_STOPS[i + 1].at - GRADIENT_STOPS[i].at);
+                        r = lerp(GRADIENT_STOPS[i].r, GRADIENT_STOPS[i + 1].r, t);
+                        g = lerp(GRADIENT_STOPS[i].g, GRADIENT_STOPS[i + 1].g, t);
+                        b = lerp(GRADIENT_STOPS[i].b, GRADIENT_STOPS[i + 1].b, t);
+                        break;
+                      }
+                    }
+                    if (pct >= 1) { r = GRADIENT_STOPS[4].r; g = GRADIENT_STOPS[4].g; b = GRADIENT_STOPS[4].b; }
+                    return { r, g, b };
+                  };
+                  const trackGradient = `linear-gradient(90deg, rgb(88,28,235) 0%, rgb(139,92,246) 25%, rgb(236,72,153) 50%, rgb(245,158,11) 75%, rgb(239,68,68) 100%)`;
+
                   return (
-                    <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.15s" }}>
-                      <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--accent)" }}><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 17V13M12 17V7M17 17V11"/></svg> Follower Comparison</h3>
-                      <div className="space-y-3">
-                        {allProfiles.map((p, i) => (
-                          <div key={i}>
-                            <div className="flex justify-between text-xs mb-1">
-                              <span className="font-medium">{p.name}</span>
-                              <span className="font-mono font-bold" style={{ color: SLOT_COLORS[i] }}>{formatFollowers(p.followers)}</span>
+                    <div className="glass rounded-xl animate-fade-up" style={{ padding: 20, animationDelay: "0.15s" }}>
+                      <h3 style={{ fontSize: 14, fontWeight: 700, marginBottom: 20, display: "flex", alignItems: "center", gap: 8 }}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--accent)" }}><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 17V13M12 17V7M17 17V11"/></svg>
+                        Follower Comparison
+                      </h3>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                        {allProfiles.map((p, i) => {
+                          const pct = maxF > 0 ? p.followers / maxF : 0;
+                          const { r, g, b } = colorAt(pct);
+                          const accent = `rgb(${r},${g},${b})`;
+                          const glow = `rgba(${r},${g},${b},.35)`;
+                          return (
+                            <div key={i}>
+                              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 6 }}>
+                                <span style={{ fontWeight: 600 }}>{p.name}</span>
+                                <span style={{ fontFamily: "monospace", fontWeight: 800, fontSize: 14, color: accent, textShadow: `0 0 12px ${glow}`, transition: "color 0.3s, text-shadow 0.3s" }}>{formatFollowers(p.followers)}</span>
+                              </div>
+                              <div style={{ position: "relative", height: 8, borderRadius: 4, background: "rgba(255,255,255,0.04)", overflow: "visible" }}>
+                                <div style={{
+                                  position: "absolute", left: 0, top: 0, height: "100%",
+                                  width: `${pct * 100}%`, borderRadius: 4,
+                                  background: trackGradient,
+                                  backgroundSize: `${100 / Math.max(pct, 0.01)}% 100%`,
+                                  boxShadow: `0 0 14px ${glow}, 0 0 4px ${glow}`,
+                                  transition: "width 1s ease",
+                                }} />
+                                <div style={{
+                                  position: "absolute", left: `${pct * 100}%`, top: "50%",
+                                  transform: "translate(-50%, -50%)",
+                                  width: 14, height: 14, borderRadius: "50%",
+                                  background: accent, border: "2.5px solid white",
+                                  boxShadow: `0 0 12px ${glow}, 0 2px 4px rgba(0,0,0,.3)`,
+                                  transition: "left 1s ease, background 0.3s",
+                                  zIndex: 2,
+                                }} />
+                              </div>
                             </div>
-                            <div className="h-3 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.04)" }}>
-                              <div className="h-full rounded-full transition-all duration-1000" style={{ width: `${(p.followers / maxF) * 100}%`, background: SLOT_COLORS[i] }} />
-                            </div>
-                          </div>
-                        ))}
+                          );
+                        })}
+                      </div>
+                      {/* Scale */}
+                      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 10, fontSize: 9, fontFamily: "monospace", color: "var(--text-dim)" }}>
+                        <span>0</span>
+                        <span>{formatFollowers(Math.round(maxF * 0.25))}</span>
+                        <span>{formatFollowers(Math.round(maxF * 0.5))}</span>
+                        <span>{formatFollowers(Math.round(maxF * 0.75))}</span>
+                        <span>{formatFollowers(maxF)}</span>
                       </div>
                     </div>
                   );
                 })()}
 
                 {/* Popularity comparison */}
-                {allProfiles.length >= 2 && allProfiles.every(p => p.popularity != null) && (
-                  <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.2s" }}>
-                    <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "#f59e0b" }}><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2z"/><path d="M12 6v6l4 2"/></svg> Popularity</h3>
-                    <div className="gap-6" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
-                      {allProfiles.map((p, i) => (
-                        <div key={i} className="text-center">
-                          <div className="text-3xl font-black mb-1" style={{ color: SLOT_COLORS[i] }}>{p.popularity}</div>
-                          <div className="text-[10px]" style={{ color: "var(--text-dim)" }}>{p.name}</div>
-                          <div className="h-2 rounded-full overflow-hidden mt-2" style={{ background: "rgba(255,255,255,0.04)" }}>
-                            <div className="h-full rounded-full" style={{ width: `${p.popularity}%`, background: SLOT_COLORS[i] }} />
-                          </div>
-                        </div>
-                      ))}
+                {allProfiles.length >= 2 && allProfiles.every(p => p.popularity != null) && (() => {
+                  const popGradient = `linear-gradient(90deg, rgb(88,28,235) 0%, rgb(139,92,246) 25%, rgb(236,72,153) 50%, rgb(245,158,11) 75%, rgb(239,68,68) 100%)`;
+                  const GSTOPS = [
+                    { at: 0, r: 88, g: 28, b: 235 }, { at: 25, r: 139, g: 92, b: 246 },
+                    { at: 50, r: 236, g: 72, b: 153 }, { at: 75, r: 245, g: 158, b: 11 }, { at: 100, r: 239, g: 68, b: 68 },
+                  ];
+                  const lp = (a: number, b: number, t: number) => Math.round(a + (b - a) * t);
+                  const popColor = (val: number) => {
+                    let r = GSTOPS[0].r, g = GSTOPS[0].g, b = GSTOPS[0].b;
+                    for (let i = 0; i < GSTOPS.length - 1; i++) {
+                      if (val >= GSTOPS[i].at && val <= GSTOPS[i + 1].at) {
+                        const t = (val - GSTOPS[i].at) / (GSTOPS[i + 1].at - GSTOPS[i].at);
+                        r = lp(GSTOPS[i].r, GSTOPS[i + 1].r, t); g = lp(GSTOPS[i].g, GSTOPS[i + 1].g, t); b = lp(GSTOPS[i].b, GSTOPS[i + 1].b, t);
+                        break;
+                      }
+                    }
+                    if (val >= 100) { r = GSTOPS[4].r; g = GSTOPS[4].g; b = GSTOPS[4].b; }
+                    return `rgb(${r},${g},${b})`;
+                  };
+                  return (
+                    <div className="glass rounded-xl animate-fade-up" style={{ padding: 20, animationDelay: "0.2s" }}>
+                      <h3 style={{ fontSize: 14, fontWeight: 700, marginBottom: 20, display: "flex", alignItems: "center", gap: 8 }}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "#f59e0b" }}><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2z"/><path d="M12 6v6l4 2"/></svg>
+                        Popularity
+                      </h3>
+                      <div style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)`, gap: 20 }}>
+                        {allProfiles.map((p, i) => {
+                          const val = p.popularity || 0;
+                          const accent = popColor(val);
+                          const glow = accent.replace("rgb", "rgba").replace(")", ",.3)");
+                          return (
+                            <div key={i} style={{ textAlign: "center" }}>
+                              <div style={{ fontSize: 32, fontWeight: 900, color: accent, textShadow: `0 0 20px ${glow}`, transition: "color 0.3s, text-shadow 0.3s", marginBottom: 4 }}>{val}</div>
+                              <div style={{ fontSize: 10, color: "var(--text-dim)" }}>{p.name}</div>
+                              <div style={{ position: "relative", height: 6, borderRadius: 3, marginTop: 10, background: "rgba(255,255,255,0.04)", overflow: "visible" }}>
+                                <div style={{
+                                  position: "absolute", left: 0, top: 0, height: "100%",
+                                  width: `${val}%`, borderRadius: 3,
+                                  background: popGradient,
+                                  backgroundSize: `${100 / Math.max(val / 100, 0.01)}% 100%`,
+                                  boxShadow: `0 0 10px ${glow}`,
+                                  transition: "width 1s ease",
+                                }} />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* Overview + Differences + Similarities (text sections) */}
                 {(() => {
@@ -1023,8 +1119,8 @@ function ComparePageInner() {
                         <div className="space-y-1.5 text-xs">
                           <div className="flex justify-between"><span style={{ color: "var(--text-dim)" }}>Duration</span><span className="font-mono">{t.duration_ms ? formatDuration(t.duration_ms) : "?"}</span></div>
                           <div className="flex justify-between"><span style={{ color: "var(--text-dim)" }}>Popularity</span><span className="font-mono font-bold">{(t.popularity ?? "?")}/100</span></div>
-                          <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.04)" }}>
-                            <div className="h-full rounded-full" style={{ width: `${t.popularity || 0}%`, background: SLOT_COLORS[i] }} />
+                          <div style={{ position: "relative", height: 5, borderRadius: 3, background: "rgba(255,255,255,0.04)" }}>
+                            <div style={{ height: "100%", borderRadius: 3, width: `${t.popularity || 0}%`, background: "linear-gradient(90deg, rgb(88,28,235) 0%, rgb(139,92,246) 25%, rgb(236,72,153) 50%, rgb(245,158,11) 75%, rgb(239,68,68) 100%)", backgroundSize: `${100 / Math.max((t.popularity || 1) / 100, 0.01)}% 100%`, transition: "width 1s ease" }} />
                           </div>
                         </div>
                       </div>
