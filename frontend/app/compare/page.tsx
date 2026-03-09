@@ -124,39 +124,40 @@ function AutoInput({ value, onChange, placeholder, color, label, onSelect, mode,
   }, []);
 
   return (
-    <div className="flex-1 min-w-0" ref={containerRef}>
-      <div className="flex items-center justify-between mb-2">
-        <label className="text-[11px] font-bold uppercase tracking-widest" style={{ color }}>{label}</label>
+    <div style={{ flex: 1, minWidth: 0 }} ref={containerRef}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+        <label style={{ fontSize: 11, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color }}>{label}</label>
         {canRemove && onRemove && (
-          <button onClick={onRemove} className="text-[10px] px-2 py-0.5 rounded-md transition hover:bg-white/10 flex items-center gap-1" style={{ color: "var(--text-dim)" }}><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> Remove</button>
+          <button onClick={onRemove} style={{ fontSize: 10, padding: "2px 6px", borderRadius: 4, background: "transparent", border: "none", color: "var(--text-dim)", cursor: "pointer", display: "flex", alignItems: "center", gap: 3 }}>
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> Remove
+          </button>
         )}
       </div>
-      <div className="relative">
+      <div style={{ position: "relative" }}>
         <input
           type="text" value={value}
           onChange={(e) => onChange(e.target.value)}
           onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
           placeholder={placeholder}
-          className="w-full px-4 py-3.5 sm:px-6 sm:py-5 rounded-2xl text-sm sm:text-lg focus:outline-none transition-all duration-200"
-          style={{ background: "rgba(18,18,22,0.95)", border: `1px solid var(--card-border)`, color: "var(--fg)" }}
+          style={{ width: "100%", padding: "12px 16px", borderRadius: 12, fontSize: 14, outline: "none", background: "rgba(255,255,255,0.04)", border: `1.5px solid rgba(255,255,255,0.08)`, color: "var(--fg)", transition: "border-color 0.2s" }}
           onFocusCapture={(e) => (e.target.style.borderColor = color)}
-          onBlur={(e) => setTimeout(() => (e.target.style.borderColor = "var(--card-border)"), 200)}
+          onBlur={(e) => setTimeout(() => (e.target.style.borderColor = "rgba(255,255,255,0.08)"), 200)}
         />
         {showSuggestions && suggestions.length > 0 && (
-          <div className="absolute top-full left-0 right-0 mt-1 rounded-lg overflow-hidden" style={{ zIndex: 1000,
-            background: "rgba(18,18,22,0.98)", border: "1px solid var(--card-border)", boxShadow: "0 8px 30px rgba(0,0,0,0.5)",
+          <div style={{ position: "absolute", top: "100%", left: 0, right: 0, marginTop: 4, borderRadius: 12, overflow: "hidden", zIndex: 1000,
+            background: "rgba(18,18,22,0.98)", border: "1px solid rgba(255,255,255,0.08)", boxShadow: "0 8px 30px rgba(0,0,0,0.5)",
           }}>
             {suggestions.map((s) => (
               <button key={s.id} onClick={() => { onSelect(s.name); onChange(s.name); setShowSuggestions(false); }}
-                className="w-full flex items-center gap-2.5 px-3 py-2 text-left transition-all duration-150 hover:bg-white/[0.05]">
-                {s.image ? <img src={s.image} alt="" className="w-7 h-7 rounded-full object-cover" loading="lazy" /> : (
-                  <div className="w-7 h-7 rounded-full flex items-center justify-center" style={{ background: "rgba(255,255,255,0.05)" }}>
+                style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", textAlign: "left", background: "transparent", border: "none", borderBottom: "1px solid rgba(255,255,255,0.04)", color: "inherit", cursor: "pointer" }}>
+                {s.image ? <img src={s.image} alt="" style={{ width: 28, height: 28, borderRadius: "50%", objectFit: "cover" }} loading="lazy" /> : (
+                  <div style={{ width: 28, height: 28, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(255,255,255,0.05)" }}>
                     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="12" r="10"/></svg>
                   </div>
                 )}
-                <div className="min-w-0">
-                  <p className="text-xs font-medium truncate">{s.name}</p>
-                  {s.sub && <p className="text-[10px] truncate" style={{ color: "var(--text-dim)" }}>{s.sub}</p>}
+                <div style={{ minWidth: 0 }}>
+                  <p style={{ fontSize: 13, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.name}</p>
+                  {s.sub && <p style={{ fontSize: 10, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text-dim)" }}>{s.sub}</p>}
                 </div>
               </button>
             ))}
@@ -515,49 +516,50 @@ function ComparePageInner() {
   const answerFallbackLines = summarizeInsight(result?.answer || "");
 
   return (
-    <div style={{ background: "var(--bg)", minHeight: "100dvh", display: "flex", flexDirection: "column" }} onKeyDown={handleKeyDown}>
+    <div style={{ background: "var(--bg)", minHeight: "100dvh" }} onKeyDown={handleKeyDown}>
       <Nav />
-      <div className="flex-1 flex items-center justify-center" style={{ paddingBottom: 120 }}>
-      <div className={`w-full px-4 sm:px-6 ${showResults || loading ? "py-8" : ""}`} style={{ maxWidth: 880, margin: "0 auto" }}>
+      <div style={{ maxWidth: 880, margin: "0 auto", padding: "24px 16px 120px" }}>
 
         {/* ── PAGE HEADER ── */}
-        <div className="text-center mb-8 sm:mb-10 animate-fade-up">
-          <h1 className="text-2xl sm:text-4xl font-bold tracking-tight mb-2" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Compare</h1>
-          <p className="text-xs sm:text-sm" style={{ color: "var(--text-dim)" }}>Side-by-side AI-powered analysis</p>
+        <div style={{ marginBottom: showResults || loading ? 24 : 40, textAlign: "center" }}>
+          <h1 style={{ fontSize: 28, fontWeight: 800, letterSpacing: "-0.03em", marginBottom: 4 }}>Compare</h1>
+          <p style={{ fontSize: 13, color: "var(--text-dim)" }}>Side-by-side AI-powered analysis</p>
         </div>
 
         {/* ── MODE SELECTOR ── */}
         {!showResults && (
-          <div className="flex justify-center gap-1.5 sm:gap-2 mb-6 sm:mb-10 animate-fade-up">
-            {MODES.map((m) => (
-              <button key={m.id} onClick={() => { setMode(m.id); resetAll(); }}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200"
-                style={{
-                  background: mode === m.id ? "rgba(168,85,247,0.15)" : "rgba(255,255,255,0.03)",
-                  border: mode === m.id ? "1px solid rgba(168,85,247,0.4)" : "1px solid var(--card-border)",
-                  color: mode === m.id ? "white" : "var(--text-dim)",
-                }}>
-                <span style={{ display: "flex", color: mode === m.id ? "var(--accent)" : "inherit" }}>{m.icon}</span>
-                {m.label}
-              </button>
-            ))}
+          <div style={{ display: "flex", justifyContent: "center", gap: 4, marginBottom: 32 }}>
+            <div style={{ display: "inline-flex", borderRadius: 10, background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.06)", padding: 3 }}>
+              {MODES.map((m) => (
+                <button key={m.id} onClick={() => { setMode(m.id); resetAll(); }}
+                  style={{
+                    display: "flex", alignItems: "center", gap: 6, padding: "8px 16px", borderRadius: 8, fontSize: 13, fontWeight: 600,
+                    background: mode === m.id ? "rgba(255,255,255,0.08)" : "transparent",
+                    color: mode === m.id ? "white" : "var(--text-dim)",
+                    border: "none", cursor: "pointer", transition: "all 0.15s",
+                  }}>
+                  <span style={{ display: "flex", opacity: mode === m.id ? 1 : 0.5 }}>{m.icon}</span>
+                  {m.label}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
         {/* ── INPUT SECTION ── */}
         {!showResults && !loading && (
-          <div className="animate-fade-up space-y-5">
+          <div>
             {/* Input row */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               {inputs.map((val, idx) => (
-                <div key={idx} className="contents">
+                <div key={idx}>
                   {idx > 0 && (
-                    <div className="flex sm:flex-col items-center justify-center gap-1 py-1 sm:pb-3">
-                      <button onClick={() => swapInputs(idx - 1, idx)} className="text-[10px] transition hover:text-white" style={{ color: "var(--text-dim)" }} title="Swap">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "6px 0" }}>
+                      <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.06)" }} />
+                      <button onClick={() => swapInputs(idx - 1, idx)} style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 28, height: 28, borderRadius: "50%", background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)", color: "var(--text-dim)", cursor: "pointer", fontSize: 10, fontWeight: 800 }} title="Swap">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
                       </button>
-                      <div className="w-9 h-9 rounded-full flex items-center justify-center text-[10px] font-black shrink-0"
-                        style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.25)", color: "var(--accent)" }}>VS</div>
+                      <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.06)" }} />
                     </div>
                   )}
                   <AutoInput
@@ -571,42 +573,39 @@ function ComparePageInner() {
               ))}
             </div>
 
-            {/* Add slot + Compare */}
-            <div className="flex items-center justify-center gap-3">
+            {/* Actions */}
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, marginTop: 20 }}>
               {inputs.length < 4 && (
                 <button onClick={addSlot}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold transition-all duration-200"
-                  style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--card-border)", color: "var(--text-dim)" }}
-                  onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(168,85,247,0.4)"; e.currentTarget.style.color = "white"; }}
-                  onMouseLeave={e => { e.currentTarget.style.borderColor = "var(--card-border)"; e.currentTarget.style.color = "var(--text-dim)"; }}>
-                  + Add {currentMode.label.slice(0, -1)} {SLOT_LABELS[inputs.length]}
+                  style={{ padding: "9px 16px", borderRadius: 10, fontSize: 12, fontWeight: 600, background: "transparent", border: "1px solid rgba(255,255,255,0.08)", color: "var(--text-dim)", cursor: "pointer", transition: "all 0.15s" }}
+                  onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.2)"; e.currentTarget.style.color = "white"; }}
+                  onMouseLeave={e => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.08)"; e.currentTarget.style.color = "var(--text-dim)"; }}>
+                  + Add {currentMode.label.slice(0, -1)}
                 </button>
               )}
               <button onClick={runCompare} disabled={!canCompare}
-                className="px-8 py-2.5 rounded-xl text-sm font-bold transition-all duration-300"
                 style={{
-                  background: canCompare ? "linear-gradient(135deg, #a855f7, #7c3aed)" : "rgba(255,255,255,0.05)",
+                  padding: "9px 28px", borderRadius: 10, fontSize: 13, fontWeight: 700, border: "none", cursor: canCompare ? "pointer" : "not-allowed",
+                  background: canCompare ? "var(--accent)" : "rgba(255,255,255,0.05)",
                   color: canCompare ? "white" : "var(--text-dim)",
-                  boxShadow: canCompare ? "0 0 20px rgba(168,85,247,0.25)" : "none",
-                  opacity: canCompare ? 1 : 0.5,
+                  opacity: canCompare ? 1 : 0.5, transition: "all 0.2s",
                 }}>
-                Compare {currentMode.label} →
+                Compare →
               </button>
             </div>
 
-            {error && <p className="text-center text-xs" style={{ color: "#ef4444" }}>{error}</p>}
+            {error && <p style={{ textAlign: "center", fontSize: 12, color: "#ef4444", marginTop: 12 }}>{error}</p>}
 
             {/* Suggestions */}
-            <div className="text-center pt-4">
-              <p className="text-sm sm:text-lg uppercase tracking-wider font-bold mb-4 sm:mb-6" style={{ color: "var(--text-dim)" }}>Popular Comparisons</p>
-              <div className="flex flex-wrap justify-center gap-2 sm:gap-4 transition-all duration-300">
+            <div style={{ marginTop: 48, textAlign: "center" }}>
+              <p style={{ fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--text-dim)", marginBottom: 16 }}>Try these</p>
+              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 8 }}>
                 {currentSuggestions.map(([a, b], i) => (
                   <button key={i} onClick={() => fillSuggestion([a, b])}
-                    className="px-4 py-3 sm:px-8 sm:py-5 rounded-xl sm:rounded-2xl text-xs sm:text-lg font-semibold transition-all duration-300"
-                    style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--card-border)", color: "var(--text-dim)", boxShadow: "none" }}
-                    onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(168,85,247,0.5)"; e.currentTarget.style.color = "white"; e.currentTarget.style.background = "rgba(168,85,247,0.1)"; e.currentTarget.style.boxShadow = "0 0 20px rgba(168,85,247,0.25), 0 0 40px rgba(168,85,247,0.1)"; e.currentTarget.style.transform = "translateY(-2px)"; }}
-                    onMouseLeave={e => { e.currentTarget.style.borderColor = "var(--card-border)"; e.currentTarget.style.color = "var(--text-dim)"; e.currentTarget.style.background = "rgba(255,255,255,0.03)"; e.currentTarget.style.boxShadow = "none"; e.currentTarget.style.transform = "translateY(0)"; }}>
-                    {a} <span style={{ color: "var(--accent)", margin: "0 8px" }}>vs</span> {b}
+                    style={{ padding: "8px 16px", borderRadius: 8, fontSize: 13, fontWeight: 500, background: "transparent", border: "1px solid rgba(255,255,255,0.06)", color: "rgba(255,255,255,0.5)", cursor: "pointer", transition: "all 0.15s" }}
+                    onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.15)"; e.currentTarget.style.color = "white"; }}
+                    onMouseLeave={e => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.06)"; e.currentTarget.style.color = "rgba(255,255,255,0.5)"; }}>
+                    {a} <span style={{ color: "rgba(255,255,255,0.25)", margin: "0 6px", fontSize: 11 }}>vs</span> {b}
                   </button>
                 ))}
               </div>
@@ -616,9 +615,9 @@ function ComparePageInner() {
 
         {/* ── LOADING SKELETON ── */}
         {loading && (
-          <div className="animate-fade-up">
-            <p className="text-center text-xs mb-6" style={{ color: "var(--text-dim)" }}>
-              Analyzing {filledInputs.map((n, i) => <span key={i} className="font-medium text-white">{i > 0 && " vs "}{n}</span>)}...
+          <div>
+            <p style={{ textAlign: "center", fontSize: 13, marginBottom: 20, color: "var(--text-dim)" }}>
+              Analyzing {filledInputs.map((n, i) => <span key={i} style={{ fontWeight: 600, color: "white" }}>{i > 0 && " vs "}{n}</span>)}...
             </p>
             <ComparisonSkeleton cols={filledInputs.length} />
           </div>
@@ -626,31 +625,31 @@ function ComparePageInner() {
 
         {/* ── RESULTS ── */}
         {showResults && (
-          <div ref={resultsRef} className="space-y-5 animate-fade-up">
+          <div ref={resultsRef} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
 
             {/* Result header */}
-            <div className="flex items-center justify-between flex-wrap gap-3">
-              <div className="flex items-center gap-3">
-                <button onClick={goBack} className="text-xs px-3 py-1.5 rounded-lg transition hover:bg-white/10" style={{ color: "var(--text-dim)", border: "1px solid var(--card-border)" }}>← Edit</button>
-                <h2 className="text-xl font-bold">
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <button onClick={goBack} style={{ fontSize: 12, padding: "6px 12px", borderRadius: 8, background: "transparent", border: "1px solid rgba(255,255,255,0.08)", color: "var(--text-dim)", cursor: "pointer" }}>← Back</button>
+                <h2 style={{ fontSize: 18, fontWeight: 700 }}>
                   {filledInputs.map((n, i) => (
                     <span key={i}>
-                      {i > 0 && <span className="font-normal mx-2" style={{ color: "var(--text-dim)" }}>vs</span>}
+                      {i > 0 && <span style={{ fontWeight: 400, margin: "0 8px", color: "var(--text-dim)", fontSize: 14 }}>vs</span>}
                       <span style={{ color: SLOT_COLORS[i] }}>{n}</span>
                     </span>
                   ))}
                 </h2>
               </div>
-              <div className="flex items-center gap-2">
-                <button onClick={() => swapInputs(0, 1)} className="text-[10px] px-3 py-1.5 rounded-lg font-medium transition hover:bg-white/10" style={{ color: "var(--text-dim)", border: "1px solid var(--card-border)" }}>⇄ Swap</button>
-                <button onClick={copyResults} className="text-[10px] px-3 py-1.5 rounded-lg font-medium transition hover:bg-white/10" style={{ color: copied ? "#22c55e" : "var(--text-dim)", border: "1px solid var(--card-border)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <button onClick={() => swapInputs(0, 1)} style={{ fontSize: 11, padding: "5px 10px", borderRadius: 6, fontWeight: 500, background: "transparent", border: "1px solid rgba(255,255,255,0.08)", color: "var(--text-dim)", cursor: "pointer" }}>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ verticalAlign: "middle", marginRight: 3 }}><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
+                  Swap
+                </button>
+                <button onClick={copyResults} style={{ fontSize: 11, padding: "5px 10px", borderRadius: 6, fontWeight: 500, background: "transparent", border: "1px solid rgba(255,255,255,0.08)", color: copied ? "#22c55e" : "var(--text-dim)", cursor: "pointer" }}>
                   {copied ? "Copied" : "Copy"}
                 </button>
                 {result.confidence && (
-                  <span className="text-[10px] px-3 py-1.5 rounded-full font-semibold" style={{
-                    background: `${confidenceColor(result.confidence)}15`, color: confidenceColor(result.confidence),
-                    border: `1px solid ${confidenceColor(result.confidence)}30`,
-                  }}>{result.confidence}% confidence</span>
+                  <span style={{ fontSize: 10, padding: "4px 10px", borderRadius: 20, fontWeight: 600, background: `${confidenceColor(result.confidence)}15`, color: confidenceColor(result.confidence), border: `1px solid ${confidenceColor(result.confidence)}30` }}>{result.confidence}%</span>
                 )}
               </div>
             </div>
@@ -1222,19 +1221,17 @@ function ComparePageInner() {
             })()}
 
             {/* ── NEW COMPARISON ── */}
-            <div className="text-center pt-6 animate-fade-up" style={{ animationDelay: "0.5s" }}>
+            <div style={{ textAlign: "center", paddingTop: 24 }}>
               <button onClick={resetAll}
-                className="px-6 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200"
-                style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--card-border)", color: "var(--text-dim)" }}
-                onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(168,85,247,0.4)"; e.currentTarget.style.color = "white"; }}
-                onMouseLeave={e => { e.currentTarget.style.borderColor = "var(--card-border)"; e.currentTarget.style.color = "var(--text-dim)"; }}>
+                style={{ padding: "9px 20px", borderRadius: 10, fontSize: 13, fontWeight: 600, background: "transparent", border: "1px solid rgba(255,255,255,0.08)", color: "var(--text-dim)", cursor: "pointer", transition: "all 0.15s" }}
+                onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.2)"; e.currentTarget.style.color = "white"; }}
+                onMouseLeave={e => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.08)"; e.currentTarget.style.color = "var(--text-dim)"; }}>
                 ← New Comparison
               </button>
             </div>
 
           </div>
         )}
-      </div>
       </div>
     </div>
   );
