@@ -124,40 +124,39 @@ function AutoInput({ value, onChange, placeholder, color, label, onSelect, mode,
   }, []);
 
   return (
-    <div style={{ flex: 1, minWidth: 0 }} ref={containerRef}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-        <label style={{ fontSize: 11, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color }}>{label}</label>
+    <div className="flex-1 min-w-0" ref={containerRef}>
+      <div className="flex items-center justify-between mb-2">
+        <label className="text-[11px] font-bold uppercase tracking-widest" style={{ color }}>{label}</label>
         {canRemove && onRemove && (
-          <button onClick={onRemove} style={{ fontSize: 10, padding: "2px 6px", borderRadius: 4, background: "transparent", border: "none", color: "var(--text-dim)", cursor: "pointer", display: "flex", alignItems: "center", gap: 3 }}>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> Remove
-          </button>
+          <button onClick={onRemove} className="text-[10px] px-2 py-0.5 rounded-md transition hover:bg-white/10" style={{ color: "var(--text-dim)" }}>✕ Remove</button>
         )}
       </div>
-      <div style={{ position: "relative" }}>
+      <div className="relative">
         <input
           type="text" value={value}
           onChange={(e) => onChange(e.target.value)}
           onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
           placeholder={placeholder}
-          style={{ width: "100%", padding: "12px 16px", borderRadius: 12, fontSize: 14, outline: "none", background: "rgba(255,255,255,0.04)", border: `1.5px solid rgba(255,255,255,0.08)`, color: "var(--fg)", transition: "border-color 0.2s" }}
+          className="w-full px-4 py-3.5 sm:px-6 sm:py-5 rounded-2xl text-sm sm:text-lg focus:outline-none transition-all duration-200"
+          style={{ background: "rgba(18,18,22,0.95)", border: `1px solid var(--card-border)`, color: "var(--fg)" }}
           onFocusCapture={(e) => (e.target.style.borderColor = color)}
-          onBlur={(e) => setTimeout(() => (e.target.style.borderColor = "rgba(255,255,255,0.08)"), 200)}
+          onBlur={(e) => setTimeout(() => (e.target.style.borderColor = "var(--card-border)"), 200)}
         />
         {showSuggestions && suggestions.length > 0 && (
-          <div style={{ position: "absolute", top: "100%", left: 0, right: 0, marginTop: 4, borderRadius: 12, overflow: "hidden", zIndex: 1000,
-            background: "rgba(18,18,22,0.98)", border: "1px solid rgba(255,255,255,0.08)", boxShadow: "0 8px 30px rgba(0,0,0,0.5)",
+          <div className="absolute top-full left-0 right-0 mt-1 rounded-lg overflow-hidden" style={{ zIndex: 1000,
+            background: "rgba(18,18,22,0.98)", border: "1px solid var(--card-border)", boxShadow: "0 8px 30px rgba(0,0,0,0.5)",
           }}>
             {suggestions.map((s) => (
               <button key={s.id} onClick={() => { onSelect(s.name); onChange(s.name); setShowSuggestions(false); }}
-                style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", textAlign: "left", background: "transparent", border: "none", borderBottom: "1px solid rgba(255,255,255,0.04)", color: "inherit", cursor: "pointer" }}>
-                {s.image ? <img src={s.image} alt="" style={{ width: 28, height: 28, borderRadius: "50%", objectFit: "cover" }} loading="lazy" /> : (
-                  <div style={{ width: 28, height: 28, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(255,255,255,0.05)" }}>
+                className="w-full flex items-center gap-2.5 px-3 py-2 text-left transition-all duration-150 hover:bg-white/[0.05]">
+                {s.image ? <img src={s.image} alt="" className="w-7 h-7 rounded-full object-cover" loading="lazy" /> : (
+                  <div className="w-7 h-7 rounded-full flex items-center justify-center" style={{ background: "rgba(255,255,255,0.05)" }}>
                     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="12" r="10"/></svg>
                   </div>
                 )}
-                <div style={{ minWidth: 0 }}>
-                  <p style={{ fontSize: 13, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.name}</p>
-                  {s.sub && <p style={{ fontSize: 10, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text-dim)" }}>{s.sub}</p>}
+                <div className="min-w-0">
+                  <p className="text-xs font-medium truncate">{s.name}</p>
+                  {s.sub && <p className="text-[10px] truncate" style={{ color: "var(--text-dim)" }}>{s.sub}</p>}
                 </div>
               </button>
             ))}
@@ -516,50 +515,47 @@ function ComparePageInner() {
   const answerFallbackLines = summarizeInsight(result?.answer || "");
 
   return (
-    <div style={{ background: "var(--bg)", minHeight: "100dvh" }} onKeyDown={handleKeyDown}>
+    <div className="flex flex-col" style={{ background: "var(--bg)", minHeight: "100dvh" }} onKeyDown={handleKeyDown}>
       <Nav />
-      <div style={{ maxWidth: 880, margin: "0 auto", padding: "24px 16px 120px" }}>
+      <div className="flex-1 flex items-center justify-center" style={{ paddingBottom: 120 }}>
+      <div className={`w-full px-4 sm:px-6 ${showResults || loading ? "py-8" : ""}`} style={{ maxWidth: 880, margin: "0 auto" }}>
 
         {/* ── PAGE HEADER ── */}
-        <div style={{ marginBottom: showResults || loading ? 24 : 40, textAlign: "center" }}>
-          <h1 style={{ fontSize: 28, fontWeight: 800, letterSpacing: "-0.03em", marginBottom: 4 }}>Compare</h1>
-          <p style={{ fontSize: 13, color: "var(--text-dim)" }}>Side-by-side AI-powered analysis</p>
+        <div className="text-center mb-10 animate-fade-up">
+          <h1 className="text-2xl sm:text-4xl font-bold tracking-tight mb-2">Compare</h1>
+          <p className="text-xs sm:text-sm" style={{ color: "var(--text-dim)" }}>Side-by-side AI-powered analysis</p>
         </div>
 
         {/* ── MODE SELECTOR ── */}
         {!showResults && (
-          <div style={{ display: "flex", justifyContent: "center", gap: 4, marginBottom: 32 }}>
-            <div style={{ display: "inline-flex", borderRadius: 10, background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.06)", padding: 3 }}>
-              {MODES.map((m) => (
-                <button key={m.id} onClick={() => { setMode(m.id); resetAll(); }}
-                  style={{
-                    display: "flex", alignItems: "center", gap: 6, padding: "8px 16px", borderRadius: 8, fontSize: 13, fontWeight: 600,
-                    background: mode === m.id ? "rgba(255,255,255,0.08)" : "transparent",
-                    color: mode === m.id ? "white" : "var(--text-dim)",
-                    border: "none", cursor: "pointer", transition: "all 0.15s",
-                  }}>
-                  <span style={{ display: "flex", opacity: mode === m.id ? 1 : 0.5 }}>{m.icon}</span>
-                  {m.label}
-                </button>
-              ))}
-            </div>
+          <div className="flex justify-center gap-1.5 sm:gap-2 mb-6 sm:mb-10 animate-fade-up">
+            {MODES.map((m) => (
+              <button key={m.id} onClick={() => { setMode(m.id); resetAll(); }}
+                className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200"
+                style={{
+                  background: mode === m.id ? "rgba(168,85,247,0.15)" : "rgba(255,255,255,0.03)",
+                  border: mode === m.id ? "1px solid rgba(168,85,247,0.4)" : "1px solid var(--card-border)",
+                  color: mode === m.id ? "white" : "var(--text-dim)",
+                }}>
+                <span style={{ display: "flex", color: mode === m.id ? "var(--accent)" : "inherit" }}>{m.icon}</span>
+                {m.label}
+              </button>
+            ))}
           </div>
         )}
 
         {/* ── INPUT SECTION ── */}
         {!showResults && !loading && (
-          <div>
+          <div className="animate-fade-up space-y-5">
             {/* Input row */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
               {inputs.map((val, idx) => (
-                <div key={idx}>
+                <div key={idx} className="contents">
                   {idx > 0 && (
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "6px 0" }}>
-                      <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.06)" }} />
-                      <button onClick={() => swapInputs(idx - 1, idx)} style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 28, height: 28, borderRadius: "50%", background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)", color: "var(--text-dim)", cursor: "pointer", fontSize: 10, fontWeight: 800 }} title="Swap">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
-                      </button>
-                      <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.06)" }} />
+                    <div className="flex sm:flex-col items-center justify-center gap-1 py-1 sm:pb-3">
+                      <button onClick={() => swapInputs(idx - 1, idx)} className="text-[10px] transition hover:text-white" style={{ color: "var(--text-dim)" }} title="Swap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg></button>
+                      <div className="w-9 h-9 rounded-full flex items-center justify-center text-[10px] font-black shrink-0"
+                        style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.25)", color: "var(--accent)" }}>VS</div>
                     </div>
                   )}
                   <AutoInput
@@ -573,39 +569,42 @@ function ComparePageInner() {
               ))}
             </div>
 
-            {/* Actions */}
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, marginTop: 20 }}>
+            {/* Add slot + Compare */}
+            <div className="flex items-center justify-center gap-3">
               {inputs.length < 4 && (
                 <button onClick={addSlot}
-                  style={{ padding: "9px 16px", borderRadius: 10, fontSize: 12, fontWeight: 600, background: "transparent", border: "1px solid rgba(255,255,255,0.08)", color: "var(--text-dim)", cursor: "pointer", transition: "all 0.15s" }}
-                  onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.2)"; e.currentTarget.style.color = "white"; }}
-                  onMouseLeave={e => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.08)"; e.currentTarget.style.color = "var(--text-dim)"; }}>
-                  + Add {currentMode.label.slice(0, -1)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold transition-all duration-200"
+                  style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--card-border)", color: "var(--text-dim)" }}
+                  onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(168,85,247,0.4)"; e.currentTarget.style.color = "white"; }}
+                  onMouseLeave={e => { e.currentTarget.style.borderColor = "var(--card-border)"; e.currentTarget.style.color = "var(--text-dim)"; }}>
+                  + Add {currentMode.label.slice(0, -1)} {SLOT_LABELS[inputs.length]}
                 </button>
               )}
               <button onClick={runCompare} disabled={!canCompare}
+                className="px-8 py-2.5 rounded-xl text-sm font-bold transition-all duration-300"
                 style={{
-                  padding: "9px 28px", borderRadius: 10, fontSize: 13, fontWeight: 700, border: "none", cursor: canCompare ? "pointer" : "not-allowed",
-                  background: canCompare ? "var(--accent)" : "rgba(255,255,255,0.05)",
+                  background: canCompare ? "linear-gradient(135deg, #a855f7, #7c3aed)" : "rgba(255,255,255,0.05)",
                   color: canCompare ? "white" : "var(--text-dim)",
-                  opacity: canCompare ? 1 : 0.5, transition: "all 0.2s",
+                  boxShadow: canCompare ? "0 0 20px rgba(168,85,247,0.25)" : "none",
+                  opacity: canCompare ? 1 : 0.5,
                 }}>
-                Compare →
+                Compare {currentMode.label} →
               </button>
             </div>
 
-            {error && <p style={{ textAlign: "center", fontSize: 12, color: "#ef4444", marginTop: 12 }}>{error}</p>}
+            {error && <p className="text-center text-xs" style={{ color: "#ef4444" }}>{error}</p>}
 
             {/* Suggestions */}
-            <div style={{ marginTop: 48, textAlign: "center" }}>
-              <p style={{ fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--text-dim)", marginBottom: 16 }}>Try these</p>
-              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 8 }}>
+            <div className="text-center pt-4">
+              <p className="text-sm sm:text-lg uppercase tracking-wider font-bold mb-4 sm:mb-6" style={{ color: "var(--text-dim)" }}>Popular Comparisons</p>
+              <div className="flex flex-wrap justify-center gap-2 sm:gap-4 transition-all duration-300">
                 {currentSuggestions.map(([a, b], i) => (
                   <button key={i} onClick={() => fillSuggestion([a, b])}
-                    style={{ padding: "8px 16px", borderRadius: 8, fontSize: 13, fontWeight: 500, background: "transparent", border: "1px solid rgba(255,255,255,0.06)", color: "rgba(255,255,255,0.5)", cursor: "pointer", transition: "all 0.15s" }}
-                    onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.15)"; e.currentTarget.style.color = "white"; }}
-                    onMouseLeave={e => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.06)"; e.currentTarget.style.color = "rgba(255,255,255,0.5)"; }}>
-                    {a} <span style={{ color: "rgba(255,255,255,0.25)", margin: "0 6px", fontSize: 11 }}>vs</span> {b}
+                    className="px-4 py-3 sm:px-8 sm:py-5 rounded-xl sm:rounded-2xl text-xs sm:text-lg font-semibold transition-all duration-300"
+                    style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--card-border)", color: "var(--text-dim)", boxShadow: "none" }}
+                    onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(168,85,247,0.5)"; e.currentTarget.style.color = "white"; e.currentTarget.style.background = "rgba(168,85,247,0.1)"; e.currentTarget.style.boxShadow = "0 0 20px rgba(168,85,247,0.25), 0 0 40px rgba(168,85,247,0.1)"; e.currentTarget.style.transform = "translateY(-2px)"; }}
+                    onMouseLeave={e => { e.currentTarget.style.borderColor = "var(--card-border)"; e.currentTarget.style.color = "var(--text-dim)"; e.currentTarget.style.background = "rgba(255,255,255,0.03)"; e.currentTarget.style.boxShadow = "none"; e.currentTarget.style.transform = "translateY(0)"; }}>
+                    {a} <span style={{ color: "var(--accent)", margin: "0 8px" }}>vs</span> {b}
                   </button>
                 ))}
               </div>
@@ -615,9 +614,9 @@ function ComparePageInner() {
 
         {/* ── LOADING SKELETON ── */}
         {loading && (
-          <div>
-            <p style={{ textAlign: "center", fontSize: 13, marginBottom: 20, color: "var(--text-dim)" }}>
-              Analyzing {filledInputs.map((n, i) => <span key={i} style={{ fontWeight: 600, color: "white" }}>{i > 0 && " vs "}{n}</span>)}...
+          <div className="animate-fade-up">
+            <p className="text-center text-xs mb-6" style={{ color: "var(--text-dim)" }}>
+              Analyzing {filledInputs.map((n, i) => <span key={i} className="font-medium text-white">{i > 0 && " vs "}{n}</span>)}...
             </p>
             <ComparisonSkeleton cols={filledInputs.length} />
           </div>
@@ -625,31 +624,31 @@ function ComparePageInner() {
 
         {/* ── RESULTS ── */}
         {showResults && (
-          <div ref={resultsRef} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <div ref={resultsRef} className="space-y-5 animate-fade-up">
 
             {/* Result header */}
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <button onClick={goBack} style={{ fontSize: 12, padding: "6px 12px", borderRadius: 8, background: "transparent", border: "1px solid rgba(255,255,255,0.08)", color: "var(--text-dim)", cursor: "pointer" }}>← Back</button>
-                <h2 style={{ fontSize: 18, fontWeight: 700 }}>
+            <div className="flex items-center justify-between flex-wrap gap-3">
+              <div className="flex items-center gap-3">
+                <button onClick={goBack} className="text-xs px-3 py-1.5 rounded-lg transition hover:bg-white/10" style={{ color: "var(--text-dim)", border: "1px solid var(--card-border)" }}>← Edit</button>
+                <h2 className="text-xl font-bold">
                   {filledInputs.map((n, i) => (
                     <span key={i}>
-                      {i > 0 && <span style={{ fontWeight: 400, margin: "0 8px", color: "var(--text-dim)", fontSize: 14 }}>vs</span>}
+                      {i > 0 && <span className="font-normal mx-2" style={{ color: "var(--text-dim)" }}>vs</span>}
                       <span style={{ color: SLOT_COLORS[i] }}>{n}</span>
                     </span>
                   ))}
                 </h2>
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <button onClick={() => swapInputs(0, 1)} style={{ fontSize: 11, padding: "5px 10px", borderRadius: 6, fontWeight: 500, background: "transparent", border: "1px solid rgba(255,255,255,0.08)", color: "var(--text-dim)", cursor: "pointer" }}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ verticalAlign: "middle", marginRight: 3 }}><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
-                  Swap
-                </button>
-                <button onClick={copyResults} style={{ fontSize: 11, padding: "5px 10px", borderRadius: 6, fontWeight: 500, background: "transparent", border: "1px solid rgba(255,255,255,0.08)", color: copied ? "#22c55e" : "var(--text-dim)", cursor: "pointer" }}>
-                  {copied ? "Copied" : "Copy"}
+              <div className="flex items-center gap-2">
+                <button onClick={() => swapInputs(0, 1)} className="text-[10px] px-3 py-1.5 rounded-lg font-medium transition hover:bg-white/10" style={{ color: "var(--text-dim)", border: "1px solid var(--card-border)" }}><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: "inline", verticalAlign: "middle", marginRight: 3 }}><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>Swap</button>
+                <button onClick={copyResults} className="text-[10px] px-3 py-1.5 rounded-lg font-medium transition hover:bg-white/10" style={{ color: copied ? "#22c55e" : "var(--text-dim)", border: "1px solid var(--card-border)" }}>
+                  {copied ? "✓ Copied" : "📋 Copy"}
                 </button>
                 {result.confidence && (
-                  <span style={{ fontSize: 10, padding: "4px 10px", borderRadius: 20, fontWeight: 600, background: `${confidenceColor(result.confidence)}15`, color: confidenceColor(result.confidence), border: `1px solid ${confidenceColor(result.confidence)}30` }}>{result.confidence}%</span>
+                  <span className="text-[10px] px-3 py-1.5 rounded-full font-semibold" style={{
+                    background: `${confidenceColor(result.confidence)}15`, color: confidenceColor(result.confidence),
+                    border: `1px solid ${confidenceColor(result.confidence)}30`,
+                  }}>{result.confidence}% confidence</span>
                 )}
               </div>
             </div>
@@ -658,7 +657,7 @@ function ComparePageInner() {
             {isGenre && (
               <>
                 {/* Genre identity stat cards */}
-                <div className="gap-4 animate-fade-up" style={{ display: "grid", gridTemplateColumns: allProfiles.length <= 2 ? "repeat(auto-fit, minmax(240px, 1fr))" : `repeat(${allProfiles.length}, 1fr)`, gap: 16, animationDelay: "0.05s" }}>
+                <div className="gap-4 animate-fade-up" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)`, animationDelay: "0.05s" }}>
                   {allProfiles.map((p, i) => (
                     <div key={i} className="glass p-5 rounded-xl" style={{ borderTop: `3px solid ${SLOT_COLORS[i]}` }}>
                       <h3 className="text-base font-bold mb-3" style={{ color: SLOT_COLORS[i] }}>{titleCase(p.name || "")}</h3>
@@ -744,7 +743,7 @@ function ComparePageInner() {
 
                   {!intel?.sections && answerFallbackLines.length > 0 && (
                     <div className="glass p-5 rounded-xl animate-fade-up">
-                      <h3 className="text-sm font-bold mb-4">Genre Comparison Summary</h3>
+                      <h3 className="text-sm font-bold mb-4">🧠 Genre Comparison Summary</h3>
                       <div className="space-y-2">
                         {answerFallbackLines.map((line, i) => (
                           <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(168,85,247,0.04)", border: "1px solid rgba(168,85,247,0.08)" }}>
@@ -759,7 +758,7 @@ function ComparePageInner() {
                   {/* Confidence strip */}
                   {intel?.confidence && (
                     <div className="flex items-center gap-3 px-4 py-2.5 rounded-lg" style={{ background: `${confidenceColor(intel.confidence)}08`, border: `1px solid ${confidenceColor(intel.confidence)}20` }}>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+                      <span className="text-xs">✅</span>
                       <span className="text-[10px] font-bold" style={{ color: confidenceColor(intel.confidence) }}>{intel.confidence}%</span>
                       <p className="text-[10px]" style={{ color: "var(--text-dim)" }}>{(intel.evidence || []).join(" · ")}</p>
                     </div>
@@ -772,7 +771,7 @@ function ComparePageInner() {
             {!isGenre && !isTrack && (
               <>
                 {/* Profile cards */}
-                <div className="gap-4 animate-fade-up" style={{ display: "grid", gridTemplateColumns: allProfiles.length <= 2 ? "repeat(auto-fit, minmax(240px, 1fr))" : `repeat(${allProfiles.length}, 1fr)`, gap: 16, animationDelay: "0.05s" }}>
+                <div className="gap-4 animate-fade-up" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)`, animationDelay: "0.05s" }}>
                   {allProfiles.map((p, i) => (
                     <div key={i} className="glass p-5 rounded-xl" style={{ borderTop: `3px solid ${SLOT_COLORS[i]}` }}>
                       <div className="flex items-center gap-3 mb-4">
@@ -782,20 +781,16 @@ function ComparePageInner() {
                           <p className="text-[10px] truncate" style={{ color: "var(--text-dim)" }}>{p.genres?.slice(0, 3).join(", ") || ""}</p>
                         </div>
                       </div>
-                      {p.followers != null && (() => {
-                        const popVal = p.popularity || 0;
-                        const cardGrad = `linear-gradient(90deg, rgb(88,28,235) 0%, rgb(139,92,246) 25%, rgb(236,72,153) 50%, rgb(245,158,11) 75%, rgb(239,68,68) 100%)`;
-                        return (
-                          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}><span style={{ color: "var(--text-dim)" }}>Followers</span><span style={{ fontFamily: "monospace", fontWeight: 700 }}>{formatFollowers(p.followers)}</span></div>
-                            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}><span style={{ color: "var(--text-dim)" }}>Popularity</span><span style={{ fontFamily: "monospace", fontWeight: 700 }}>{popVal}/100</span></div>
-                            <div style={{ position: "relative", height: 6, borderRadius: 3, background: "rgba(255,255,255,0.04)" }}>
-                              <div style={{ height: "100%", borderRadius: 3, width: `${popVal}%`, background: cardGrad, backgroundSize: `${100 / Math.max(popVal / 100, 0.01)}% 100%`, transition: "width 1s ease" }} />
-                            </div>
-                            {p.spotify_url && <a href={p.spotify_url} target="_blank" rel="noopener noreferrer" style={{ fontSize: 10, marginTop: 2, display: "inline-block", color: "var(--text-dim)" }}>Open on Spotify →</a>}
+                      {p.followers != null && (
+                        <div className="space-y-2">
+                          <div className="flex justify-between text-xs"><span style={{ color: "var(--text-dim)" }}>Followers</span><span className="font-mono font-bold">{formatFollowers(p.followers)}</span></div>
+                          <div className="flex justify-between text-xs"><span style={{ color: "var(--text-dim)" }}>Popularity</span><span className="font-mono font-bold">{p.popularity}/100</span></div>
+                          <div className="h-2 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.04)" }}>
+                            <div className="h-full rounded-full transition-all duration-1000" style={{ width: `${p.popularity || 0}%`, background: SLOT_COLORS[i] }} />
                           </div>
-                        );
-                      })()}
+                          {p.spotify_url && <a href={p.spotify_url} target="_blank" rel="noopener noreferrer" className="text-[10px] mt-1 inline-block transition hover:text-white" style={{ color: "var(--text-dim)" }}>Open on Spotify →</a>}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -803,78 +798,45 @@ function ComparePageInner() {
                 {/* Follower comparison bar */}
                 {allProfiles.length >= 2 && allProfiles.every(p => p.followers != null) && (() => {
                   const maxF = Math.max(...allProfiles.map(p => p.followers || 0));
-                  const GRADIENT_STOPS = [
-                    { at: 0, r: 88, g: 28, b: 235 },
-                    { at: 0.25, r: 139, g: 92, b: 246 },
-                    { at: 0.5, r: 236, g: 72, b: 153 },
-                    { at: 0.75, r: 245, g: 158, b: 11 },
-                    { at: 1, r: 239, g: 68, b: 68 },
+                  const BAR_GRADIENT = "linear-gradient(90deg, rgb(88,28,235) 0%, rgb(139,92,246) 25%, rgb(236,72,153) 50%, rgb(245,158,11) 75%, rgb(239,68,68) 100%)";
+                  const GSTOPS = [
+                    { at: 0, r: 88, g: 28, b: 235 }, { at: 0.25, r: 139, g: 92, b: 246 },
+                    { at: 0.5, r: 236, g: 72, b: 153 }, { at: 0.75, r: 245, g: 158, b: 11 }, { at: 1, r: 239, g: 68, b: 68 },
                   ];
-                  const lerp = (a: number, b: number, t: number) => Math.round(a + (b - a) * t);
-                  const colorAt = (pct: number) => {
-                    let r = GRADIENT_STOPS[0].r, g = GRADIENT_STOPS[0].g, b = GRADIENT_STOPS[0].b;
-                    for (let i = 0; i < GRADIENT_STOPS.length - 1; i++) {
-                      if (pct >= GRADIENT_STOPS[i].at && pct <= GRADIENT_STOPS[i + 1].at) {
-                        const t = (pct - GRADIENT_STOPS[i].at) / (GRADIENT_STOPS[i + 1].at - GRADIENT_STOPS[i].at);
-                        r = lerp(GRADIENT_STOPS[i].r, GRADIENT_STOPS[i + 1].r, t);
-                        g = lerp(GRADIENT_STOPS[i].g, GRADIENT_STOPS[i + 1].g, t);
-                        b = lerp(GRADIENT_STOPS[i].b, GRADIENT_STOPS[i + 1].b, t);
-                        break;
+                  const lerpC = (a: number, b: number, t: number) => Math.round(a + (b - a) * t);
+                  const colorAt = (p: number) => {
+                    for (let i = 0; i < GSTOPS.length - 1; i++) {
+                      if (p >= GSTOPS[i].at && p <= GSTOPS[i + 1].at) {
+                        const t = (p - GSTOPS[i].at) / (GSTOPS[i + 1].at - GSTOPS[i].at);
+                        return `rgb(${lerpC(GSTOPS[i].r, GSTOPS[i + 1].r, t)},${lerpC(GSTOPS[i].g, GSTOPS[i + 1].g, t)},${lerpC(GSTOPS[i].b, GSTOPS[i + 1].b, t)})`;
                       }
                     }
-                    if (pct >= 1) { r = GRADIENT_STOPS[4].r; g = GRADIENT_STOPS[4].g; b = GRADIENT_STOPS[4].b; }
-                    return { r, g, b };
+                    return `rgb(${GSTOPS[4].r},${GSTOPS[4].g},${GSTOPS[4].b})`;
                   };
-                  const trackGradient = `linear-gradient(90deg, rgb(88,28,235) 0%, rgb(139,92,246) 25%, rgb(236,72,153) 50%, rgb(245,158,11) 75%, rgb(239,68,68) 100%)`;
-
                   return (
-                    <div className="glass rounded-xl animate-fade-up" style={{ padding: 20, animationDelay: "0.15s" }}>
-                      <h3 style={{ fontSize: 14, fontWeight: 700, marginBottom: 20, display: "flex", alignItems: "center", gap: 8 }}>
+                    <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.15s" }}>
+                      <h3 className="text-sm font-bold mb-4 flex items-center gap-2">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--accent)" }}><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 17V13M12 17V7M17 17V11"/></svg>
                         Follower Comparison
                       </h3>
-                      <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                      <div className="space-y-4">
                         {allProfiles.map((p, i) => {
-                          const pct = maxF > 0 ? p.followers / maxF : 0;
-                          const { r, g, b } = colorAt(pct);
-                          const accent = `rgb(${r},${g},${b})`;
-                          const glow = `rgba(${r},${g},${b},.35)`;
+                          const ratio = maxF > 0 ? p.followers / maxF : 0;
+                          const accent = colorAt(ratio);
+                          const glow = accent.replace("rgb", "rgba").replace(")", ",.35)");
                           return (
                             <div key={i}>
-                              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 6 }}>
-                                <span style={{ fontWeight: 600 }}>{p.name}</span>
-                                <span style={{ fontFamily: "monospace", fontWeight: 800, fontSize: 14, color: accent, textShadow: `0 0 12px ${glow}`, transition: "color 0.3s, text-shadow 0.3s" }}>{formatFollowers(p.followers)}</span>
+                              <div className="flex justify-between text-xs mb-1.5">
+                                <span className="font-medium">{p.name}</span>
+                                <span className="font-mono font-bold" style={{ color: accent, textShadow: `0 0 12px ${glow}`, transition: "color 0.3s" }}>{formatFollowers(p.followers)}</span>
                               </div>
-                              <div style={{ position: "relative", height: 8, borderRadius: 4, background: "rgba(255,255,255,0.04)", overflow: "visible" }}>
-                                <div style={{
-                                  position: "absolute", left: 0, top: 0, height: "100%",
-                                  width: `${pct * 100}%`, borderRadius: 4,
-                                  background: trackGradient,
-                                  backgroundSize: `${100 / Math.max(pct, 0.01)}% 100%`,
-                                  boxShadow: `0 0 14px ${glow}, 0 0 4px ${glow}`,
-                                  transition: "width 1s ease",
-                                }} />
-                                <div style={{
-                                  position: "absolute", left: `${pct * 100}%`, top: "50%",
-                                  transform: "translate(-50%, -50%)",
-                                  width: 14, height: 14, borderRadius: "50%",
-                                  background: accent, border: "2.5px solid white",
-                                  boxShadow: `0 0 12px ${glow}, 0 2px 4px rgba(0,0,0,.3)`,
-                                  transition: "left 1s ease, background 0.3s",
-                                  zIndex: 2,
-                                }} />
+                              <div className="h-2 rounded-full" style={{ background: "rgba(255,255,255,0.04)", position: "relative", overflow: "visible" }}>
+                                <div className="h-full rounded-full transition-all duration-1000" style={{ width: `${ratio * 100}%`, background: BAR_GRADIENT, backgroundSize: `${100 / Math.max(ratio, 0.01)}% 100%`, boxShadow: `0 0 12px ${glow}` }} />
+                                <div style={{ position: "absolute", left: `${ratio * 100}%`, top: "50%", transform: "translate(-50%, -50%)", width: 12, height: 12, borderRadius: "50%", background: accent, border: "2px solid white", boxShadow: `0 0 10px ${glow}`, transition: "left 1s, background 0.3s", zIndex: 2 }} />
                               </div>
                             </div>
                           );
                         })}
-                      </div>
-                      {/* Scale */}
-                      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 10, fontSize: 9, fontFamily: "monospace", color: "var(--text-dim)" }}>
-                        <span>0</span>
-                        <span>{formatFollowers(Math.round(maxF * 0.25))}</span>
-                        <span>{formatFollowers(Math.round(maxF * 0.5))}</span>
-                        <span>{formatFollowers(Math.round(maxF * 0.75))}</span>
-                        <span>{formatFollowers(maxF)}</span>
                       </div>
                     </div>
                   );
@@ -882,52 +844,23 @@ function ComparePageInner() {
 
                 {/* Popularity comparison */}
                 {allProfiles.length >= 2 && allProfiles.every(p => p.popularity != null) && (() => {
-                  const popGradient = `linear-gradient(90deg, rgb(88,28,235) 0%, rgb(139,92,246) 25%, rgb(236,72,153) 50%, rgb(245,158,11) 75%, rgb(239,68,68) 100%)`;
-                  const GSTOPS = [
-                    { at: 0, r: 88, g: 28, b: 235 }, { at: 25, r: 139, g: 92, b: 246 },
-                    { at: 50, r: 236, g: 72, b: 153 }, { at: 75, r: 245, g: 158, b: 11 }, { at: 100, r: 239, g: 68, b: 68 },
-                  ];
-                  const lp = (a: number, b: number, t: number) => Math.round(a + (b - a) * t);
-                  const popColor = (val: number) => {
-                    let r = GSTOPS[0].r, g = GSTOPS[0].g, b = GSTOPS[0].b;
-                    for (let i = 0; i < GSTOPS.length - 1; i++) {
-                      if (val >= GSTOPS[i].at && val <= GSTOPS[i + 1].at) {
-                        const t = (val - GSTOPS[i].at) / (GSTOPS[i + 1].at - GSTOPS[i].at);
-                        r = lp(GSTOPS[i].r, GSTOPS[i + 1].r, t); g = lp(GSTOPS[i].g, GSTOPS[i + 1].g, t); b = lp(GSTOPS[i].b, GSTOPS[i + 1].b, t);
-                        break;
-                      }
-                    }
-                    if (val >= 100) { r = GSTOPS[4].r; g = GSTOPS[4].g; b = GSTOPS[4].b; }
-                    return `rgb(${r},${g},${b})`;
-                  };
+                  const POP_GRADIENT = "linear-gradient(90deg, rgb(88,28,235) 0%, rgb(139,92,246) 25%, rgb(236,72,153) 50%, rgb(245,158,11) 75%, rgb(239,68,68) 100%)";
                   return (
-                    <div className="glass rounded-xl animate-fade-up" style={{ padding: 20, animationDelay: "0.2s" }}>
-                      <h3 style={{ fontSize: 14, fontWeight: 700, marginBottom: 20, display: "flex", alignItems: "center", gap: 8 }}>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "#f59e0b" }}><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2z"/><path d="M12 6v6l4 2"/></svg>
+                    <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.2s" }}>
+                      <h3 className="text-sm font-bold mb-4 flex items-center gap-2">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2z"/><path d="M12 6v6l4 2"/></svg>
                         Popularity
                       </h3>
-                      <div style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)`, gap: 20 }}>
-                        {allProfiles.map((p, i) => {
-                          const val = p.popularity || 0;
-                          const accent = popColor(val);
-                          const glow = accent.replace("rgb", "rgba").replace(")", ",.3)");
-                          return (
-                            <div key={i} style={{ textAlign: "center" }}>
-                              <div style={{ fontSize: 32, fontWeight: 900, color: accent, textShadow: `0 0 20px ${glow}`, transition: "color 0.3s, text-shadow 0.3s", marginBottom: 4 }}>{val}</div>
-                              <div style={{ fontSize: 10, color: "var(--text-dim)" }}>{p.name}</div>
-                              <div style={{ position: "relative", height: 6, borderRadius: 3, marginTop: 10, background: "rgba(255,255,255,0.04)", overflow: "visible" }}>
-                                <div style={{
-                                  position: "absolute", left: 0, top: 0, height: "100%",
-                                  width: `${val}%`, borderRadius: 3,
-                                  background: popGradient,
-                                  backgroundSize: `${100 / Math.max(val / 100, 0.01)}% 100%`,
-                                  boxShadow: `0 0 10px ${glow}`,
-                                  transition: "width 1s ease",
-                                }} />
-                              </div>
+                      <div className="gap-6" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
+                        {allProfiles.map((p, i) => (
+                          <div key={i} className="text-center">
+                            <div className="text-3xl font-black mb-1" style={{ color: SLOT_COLORS[i] }}>{p.popularity}</div>
+                            <div className="text-[10px]" style={{ color: "var(--text-dim)" }}>{p.name}</div>
+                            <div className="h-2 rounded-full mt-2" style={{ background: "rgba(255,255,255,0.04)" }}>
+                              <div className="h-full rounded-full transition-all duration-1000" style={{ width: `${p.popularity}%`, background: POP_GRADIENT, backgroundSize: `${100 / Math.max(p.popularity / 100, 0.01)}% 100%` }} />
                             </div>
-                          );
-                        })}
+                          </div>
+                        ))}
                       </div>
                     </div>
                   );
@@ -955,7 +888,7 @@ function ComparePageInner() {
 
                       {sections["differences"] && (
                         <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.3s" }}>
-                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Key Differences</h3>
+                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span style={{ color: "#f59e0b" }}>⚡</span> Key Differences</h3>
                           <div className="space-y-2">
                             {sections["differences"].split("\n").filter(l => l.trim()).map((line, i) => (
                               <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(245,158,11,0.04)", border: "1px solid rgba(245,158,11,0.08)" }}>
@@ -969,7 +902,7 @@ function ComparePageInner() {
 
                       {sections["similarities"] && (
                         <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.35s" }}>
-                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.42 4.58a5.4 5.4 0 00-7.65 0l-.77.78-.77-.78a5.4 5.4 0 00-7.65 7.65l8.42 8.42 8.42-8.42a5.4 5.4 0 000-7.65z"/></svg> Similarities</h3>
+                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span style={{ color: "#22c55e" }}>🤝</span> Similarities</h3>
                           <div className="space-y-2">
                             {sections["similarities"].split("\n").filter(l => l.trim()).map((line, i) => (
                               <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(34,197,94,0.04)", border: "1px solid rgba(34,197,94,0.08)" }}>
@@ -983,7 +916,7 @@ function ComparePageInner() {
 
                       {sections["impact"] && (
                         <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.4s" }}>
-                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--accent)" }}><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg> Impact &amp; Legacy</h3>
+                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span>🌍</span> Impact & Legacy</h3>
                           <div className="space-y-2">
                             {sections["impact"].split("\n").filter(l => l.trim()).map((line, i) => (
                               <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(168,85,247,0.04)", border: "1px solid rgba(168,85,247,0.08)" }}>
@@ -997,7 +930,7 @@ function ComparePageInner() {
 
                       {!sections["differences"] && !sections["similarities"] && !sections["impact"] && answerFallbackLines.length > 0 && (
                         <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.42s" }}>
-                          <h3 className="text-sm font-bold mb-4">Comparison Summary</h3>
+                          <h3 className="text-sm font-bold mb-4">🧠 Comparison Summary</h3>
                           <div className="space-y-2">
                             {answerFallbackLines.map((line, i) => (
                               <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(168,85,247,0.04)", border: "1px solid rgba(168,85,247,0.08)" }}>
@@ -1012,7 +945,7 @@ function ComparePageInner() {
                       {/* Genre DNA tags */}
                       {allProfiles.some(p => p.genres?.length > 0) && (
                         <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.45s" }}>
-                          <h3 className="text-sm font-bold mb-4">Genre DNA</h3>
+                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--accent)" }}><path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg> Genre DNA</h3>
                           <div className="gap-6" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
                             {allProfiles.map((p, i) => (
                               <div key={i}>
@@ -1036,7 +969,7 @@ function ComparePageInner() {
                         if (shared.length === 0) return null;
                         return (
                           <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.48s" }}>
-                            <h3 className="text-sm font-bold mb-3 flex items-center gap-2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg> Genre Overlap</h3>
+                            <h3 className="text-sm font-bold mb-3 flex items-center gap-2"><span style={{ color: "#22c55e" }}>🔗</span> Genre Overlap</h3>
                             <div className="flex flex-wrap gap-1.5">
                               {shared.map(g => (
                                 <span key={g} className="px-3 py-1.5 rounded-full text-[11px] font-semibold" style={{ background: "rgba(34,197,94,0.1)", border: "1px solid rgba(34,197,94,0.25)", color: "#22c55e" }}>{titleCase(g)}</span>
@@ -1050,7 +983,7 @@ function ComparePageInner() {
                       {/* Top tracks per artist */}
                       {Object.keys(topTracksMap).length > 0 && (
                         <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.5s" }}>
-                          <h3 className="text-sm font-bold mb-4">Top Tracks</h3>
+                          <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--accent)" }}><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg> Top Tracks</h3>
                           <div className="gap-6" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
                             {allProfiles.map((p, i) => {
                               const tracks = topTracksMap[inputs[i]?.trim()] || topTracksMap[p.name] || [];
@@ -1118,8 +1051,8 @@ function ComparePageInner() {
                         <div className="space-y-1.5 text-xs">
                           <div className="flex justify-between"><span style={{ color: "var(--text-dim)" }}>Duration</span><span className="font-mono">{t.duration_ms ? formatDuration(t.duration_ms) : "?"}</span></div>
                           <div className="flex justify-between"><span style={{ color: "var(--text-dim)" }}>Popularity</span><span className="font-mono font-bold">{(t.popularity ?? "?")}/100</span></div>
-                          <div style={{ position: "relative", height: 5, borderRadius: 3, background: "rgba(255,255,255,0.04)" }}>
-                            <div style={{ height: "100%", borderRadius: 3, width: `${t.popularity || 0}%`, background: "linear-gradient(90deg, rgb(88,28,235) 0%, rgb(139,92,246) 25%, rgb(236,72,153) 50%, rgb(245,158,11) 75%, rgb(239,68,68) 100%)", backgroundSize: `${100 / Math.max((t.popularity || 1) / 100, 0.01)}% 100%`, transition: "width 1s ease" }} />
+                          <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.04)" }}>
+                            <div className="h-full rounded-full" style={{ width: `${t.popularity || 0}%`, background: SLOT_COLORS[i] }} />
                           </div>
                         </div>
                       </div>
@@ -1130,7 +1063,7 @@ function ComparePageInner() {
                   {/* Audio DNA bars */}
                   {trackProfiles.length >= 2 && trackProfiles.every(t => t.features) && (
                     <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.15s" }}>
-                      <h3 className="text-sm font-bold mb-5">Audio DNA</h3>
+                      <h3 className="text-sm font-bold mb-5">🎛️ Audio DNA</h3>
                       {["energy", "danceability", "valence", "acousticness", "speechiness", "instrumentalness"].map((metric) => {
                         const labels: Record<string, string> = { energy: "Energy", danceability: "Danceability", valence: "Mood", acousticness: "Acousticness", speechiness: "Speechiness", instrumentalness: "Instrumentalness" };
                         return (
@@ -1167,7 +1100,7 @@ function ComparePageInner() {
                       <>
                         {sections["differences"] && (
                           <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.25s" }}>
-                            <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Key Differences</h3>
+                            <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span style={{ color: "#f59e0b" }}>⚡</span> Key Differences</h3>
                             <div className="space-y-2">
                               {sections["differences"].split("\n").filter(l => l.trim()).map((line, i) => (
                                 <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(245,158,11,0.04)" }}>
@@ -1180,7 +1113,7 @@ function ComparePageInner() {
                         )}
                         {sections["similarities"] && (
                           <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.3s" }}>
-                            <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.42 4.58a5.4 5.4 0 00-7.65 0l-.77.78-.77-.78a5.4 5.4 0 00-7.65 7.65l8.42 8.42 8.42-8.42a5.4 5.4 0 000-7.65z"/></svg> Similarities</h3>
+                            <h3 className="text-sm font-bold mb-4 flex items-center gap-2"><span style={{ color: "#22c55e" }}>🤝</span> Similarities</h3>
                             <div className="space-y-2">
                               {sections["similarities"].split("\n").filter(l => l.trim()).map((line, i) => (
                                 <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(34,197,94,0.04)" }}>
@@ -1194,7 +1127,7 @@ function ComparePageInner() {
 
                         {!sections["differences"] && !sections["similarities"] && answerFallbackLines.length > 0 && (
                           <div className="glass p-5 rounded-xl animate-fade-up" style={{ animationDelay: "0.33s" }}>
-                            <h3 className="text-sm font-bold mb-4">Track Comparison Summary</h3>
+                            <h3 className="text-sm font-bold mb-4">🧠 Track Comparison Summary</h3>
                             <div className="space-y-2">
                               {answerFallbackLines.map((line, i) => (
                                 <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(168,85,247,0.04)", border: "1px solid rgba(168,85,247,0.08)" }}>
@@ -1221,17 +1154,19 @@ function ComparePageInner() {
             })()}
 
             {/* ── NEW COMPARISON ── */}
-            <div style={{ textAlign: "center", paddingTop: 24 }}>
+            <div className="text-center pt-6 animate-fade-up" style={{ animationDelay: "0.5s" }}>
               <button onClick={resetAll}
-                style={{ padding: "9px 20px", borderRadius: 10, fontSize: 13, fontWeight: 600, background: "transparent", border: "1px solid rgba(255,255,255,0.08)", color: "var(--text-dim)", cursor: "pointer", transition: "all 0.15s" }}
-                onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.2)"; e.currentTarget.style.color = "white"; }}
-                onMouseLeave={e => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.08)"; e.currentTarget.style.color = "var(--text-dim)"; }}>
+                className="px-6 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200"
+                style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--card-border)", color: "var(--text-dim)" }}
+                onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(168,85,247,0.4)"; e.currentTarget.style.color = "white"; }}
+                onMouseLeave={e => { e.currentTarget.style.borderColor = "var(--card-border)"; e.currentTarget.style.color = "var(--text-dim)"; }}>
                 ← New Comparison
               </button>
             </div>
 
           </div>
         )}
+      </div>
       </div>
     </div>
   );
