@@ -11,13 +11,34 @@ import DemoLeadModal from "@/components/DemoLeadModal";
 import DemoWalkthrough from "@/components/DemoWalkthrough";
 
 export const metadata: Metadata = {
-  title: "Music Platform",
-  description: "Discover, analyze, and explore music like never before.",
+  title: "Music Platform — AI-Powered Music Intelligence",
+  description: "Discover, compare, and analyze music with AI. Upload tracks, explore sound lineage, and find your next favorite artist.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
     title: "MusicApp",
+  },
+  openGraph: {
+    title: "Music Platform — AI-Powered Music Intelligence",
+    description: "Discover, compare, and analyze music with AI.",
+    url: "https://testmusicapp.org",
+    siteName: "Music Platform",
+    type: "website",
+    images: [{ url: "/og-image.png", width: 1200, height: 630 }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Music Platform — AI-Powered Music Intelligence",
+    description: "Discover, compare, and analyze music with AI.",
+    images: ["/og-image.png"],
+  },
+  icons: {
+    icon: [
+      { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
+      { url: "/favicon-16x16.png", sizes: "16x16", type: "image/png" },
+    ],
+    apple: "/apple-touch-icon.png",
   },
 };
 
@@ -25,6 +46,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
+  viewportFit: "cover",
   themeColor: "#7c3aed",
 };
 

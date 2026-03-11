@@ -189,6 +189,7 @@ export default function Nav() {
                   padding: "8px 10px",
                   overflow: "hidden",
                   maxWidth: 40,
+                  minHeight: 44,
                   transition: "max-width 0.3s cubic-bezier(0.4,0,0.2,1), background 0.2s, border-color 0.2s, color 0.2s, padding 0.3s cubic-bezier(0.4,0,0.2,1)",
                 }}
                 onMouseEnter={(e) => {
@@ -264,7 +265,7 @@ export default function Nav() {
                       key={item.href}
                       onClick={() => { setMenuOpen(false); router.push(item.href); }}
                       className="block w-full text-left px-4 py-2 text-[12px] font-medium transition-colors duration-150"
-                      style={{ color: "rgba(255,255,255,0.7)", background: "none", border: "none", cursor: "pointer" }}
+                      style={{ color: "rgba(255,255,255,0.7)", background: "none", border: "none", cursor: "pointer", minHeight: 44 }}
                       onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.04)"; e.currentTarget.style.color = "rgba(255,255,255,0.95)"; }}
                       onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "rgba(255,255,255,0.7)"; }}
                     >
@@ -278,7 +279,7 @@ export default function Nav() {
                   <button
                     onClick={handleLogout}
                     className="w-full text-left px-4 py-2 text-[12px] font-medium transition-colors duration-150"
-                    style={{ color: "rgba(255,255,255,0.5)" }}
+                    style={{ color: "rgba(255,255,255,0.5)", minHeight: 44 }}
                     onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.04)"; e.currentTarget.style.color = "rgba(255,255,255,0.8)"; }}
                     onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "rgba(255,255,255,0.5)"; }}
                   >
@@ -339,13 +340,13 @@ export default function Nav() {
                       { label: "Profile & Settings", href: "/profile" },
                     ].map((item) => (
                       <button key={item.href} onClick={() => { setMenuOpen(false); router.push(item.href); }}
-                        className="block w-full text-left px-4 py-2.5 text-[13px] font-medium" style={{ color: "rgba(255,255,255,0.7)", background: "none", border: "none", cursor: "pointer" }}>
+                        className="block w-full text-left px-4 py-2.5 text-[13px] font-medium" style={{ color: "rgba(255,255,255,0.7)", background: "none", border: "none", cursor: "pointer", minHeight: 44 }}>
                         {item.label}
                       </button>
                     ))}
                   </div>
                   <div style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
-                    <button onClick={handleLogout} className="w-full text-left px-4 py-2.5 text-[13px] font-medium" style={{ color: "rgba(255,255,255,0.5)" }}>
+                    <button onClick={handleLogout} className="w-full text-left px-4 py-2.5 text-[13px] font-medium" style={{ color: "rgba(255,255,255,0.5)", minHeight: 44 }}>
                       Log out
                     </button>
                   </div>

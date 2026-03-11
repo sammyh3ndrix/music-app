@@ -785,6 +785,12 @@ function ComparePageInner() {
         @keyframes marquee-scroll { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
         .compare-marquee { animation: marquee-scroll 30s linear infinite; }
         .compare-marquee:hover { animation-play-state: paused; }
+        @media (max-width: 639px) {
+          .compare-results-grid { grid-template-columns: 1fr !important; }
+          .compare-mode-tabs { flex-wrap: wrap; border-radius: 16px !important; }
+          .compare-mode-tabs button { font-size: 12px !important; padding: 6px 12px !important; }
+          .compare-inputs-row { flex-direction: column !important; }
+        }
       `}</style>
       <div className="flex-1 flex items-center justify-center" style={{ paddingBottom: 120 }}>
       <div className={`w-full px-4 sm:px-6 compare-page-container ${showResults || loading ? "py-8" : ""}`} style={{ maxWidth: 880, margin: "0 auto" }}>
@@ -957,7 +963,7 @@ function ComparePageInner() {
 
         {/* ── RESULTS ── */}
         {showResults && (
-          <div ref={resultsRef} className="space-y-5 animate-fade-up">
+          <div ref={resultsRef} className="space-y-5 animate-fade-up" style={{ maxWidth: "100%", overflowX: "hidden" }}>
 
             {/* Result header */}
             <div className="flex items-center justify-between flex-wrap gap-3">

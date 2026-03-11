@@ -18,6 +18,7 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirect = searchParams.get("redirect") || "/dashboard";
+  const expired = searchParams.get("expired") === "true";
 
 
   useEffect(() => {
@@ -69,6 +70,12 @@ function LoginForm() {
           <p className="text-sm mb-10" style={{ color: "var(--text-dim)" }}>
             Sign in to continue exploring
           </p>
+
+          {expired && !error && (
+            <div className="mb-6 p-4 rounded-xl text-sm" style={{ background: "rgba(251,191,36,0.08)", border: "1px solid rgba(251,191,36,0.2)", color: "#fbbf24" }}>
+              Session expired — please log in again
+            </div>
+          )}
 
           {error && (
             <div className="mb-6 p-4 rounded-xl text-sm" style={{ background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.15)", color: "#f87171" }}>

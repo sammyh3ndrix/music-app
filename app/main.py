@@ -24,12 +24,20 @@ from app.routes import (
 # Create all tables (dev only — use Alembic migrations in prod)
 Base.metadata.create_all(bind=engine)
 
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.util import get_remote_address
+from slowapi.errors import RateLimitExceeded
+
 app = FastAPI(
     title="Music Platform API",
     description="Phase 5 — Advanced Analysis, Voice Search, Ask Music AI Search Bar.",
     version="0.5.0",
     redirect_slashes=False,
 )
+
+limiter = Limiter(key_func=get_remote_address)
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 # CORS: read allowed origins from ALLOWED_ORIGINS env var (comma-separated)
 # Falls back to localhost for dev if not set

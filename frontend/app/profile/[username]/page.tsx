@@ -5,6 +5,7 @@ import { playTrackGlobal } from "@/components/PlayableTrack";
 import { api } from "@/lib/api";
 import Nav from "@/components/Nav";
 import { useRouter, useParams } from "next/navigation";
+import { ProfileSkeleton, SkeletonStyles } from "@/components/Skeleton";
 
 export default function PublicProfilePage() {
   const [profile, setProfile] = useState<any>(null);
@@ -81,8 +82,9 @@ export default function PublicProfilePage() {
     return (
       <div className="min-h-screen noise" style={{ background: "var(--bg)" }}>
         <Nav />
-        <div className="flex items-center justify-center h-[60vh]">
-          <div className="w-8 h-8 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" />
+        <SkeletonStyles />
+        <div className="max-w-3xl mx-auto px-8 py-10">
+          <ProfileSkeleton />
         </div>
       </div>
     );

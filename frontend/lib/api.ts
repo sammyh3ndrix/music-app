@@ -283,7 +283,21 @@ class ApiClient {
     if (typeof window !== "undefined") {
       const raw = (localStorage.getItem("token") || "").trim();
       if (raw && raw !== "undefined" && raw !== "null" && raw.split(".").length === 3) {
-        this.token = raw;
+        // Validate the token payload is decodable to catch malformed JWTs
+        try {
+          const payload = raw.split(".")[1];
+          const decoded = atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
+          JSON.parse(decoded);
+          this.token = raw;
+        } catch {
+          // Malformed token (e.g. "Not enough segments" or bad base64)
+          this.token = null;
+          localStorage.removeItem("token");
+          localStorage.removeItem("refresh_token");
+          if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+            window.location.href = "/login?expired=true";
+          }
+        }
       } else {
         this.token = null;
         localStorage.removeItem("token");
@@ -454,10 +468,20 @@ class ApiClient {
           this.clearToken();
           if (typeof window !== "undefined") {
             window.dispatchEvent(new CustomEvent("app:error", { detail: { message: "Session expired. Please log in again." } }));
-            window.location.href = "/login";
+            window.location.href = "/login?expired=true";
           }
         }
         throw new Error("Unauthorized");
+      }
+
+      // Handle 403 Forbidden — clear token and redirect
+      if (res.status === 403 && !path.startsWith("/auth/")) {
+        this.clearToken();
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("app:error", { detail: { message: "Session expired. Please log in again." } }));
+          window.location.href = "/login?expired=true";
+        }
+        throw new Error("Forbidden");
       }
 
       if (!res.ok) {

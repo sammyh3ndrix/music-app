@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import Nav from "@/components/Nav";
 import { useRouter } from "next/navigation";
 import { playDirectAudio } from "@/components/MiniPlayer";
+import { CardSkeleton, SkeletonStyles } from "@/components/Skeleton";
 
 /* ── Constants ── */
 
@@ -295,26 +296,14 @@ export default function ListenPage() {
 
         {/* ─── Loading skeleton ─── */}
         {loading && (
-          <div className="animate-pulse">
-            <div style={{ display: "flex", gap: 12, marginBottom: 32, overflow: "hidden" }}>
-              {[0,1,2,3,4].map((i) => (
-                <div key={i} style={{ flexShrink: 0, width: 110 }}>
-                  <div style={{ width: "100%", aspectRatio: "1", borderRadius: 12, background: "var(--bg-surface)", marginBottom: 8 }} />
-                  <div style={{ height: 10, width: 72, borderRadius: 5, background: "var(--bg-surface)" }} />
-                </div>
-              ))}
-            </div>
-            <div style={{ height: 10, width: 80, borderRadius: 5, background: "var(--bg-surface)", marginBottom: 16 }} />
+          <>
+            <SkeletonStyles />
             <div className="listen-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 16 }}>
-              {[0,1,2,3,4,5].map((i) => (
-                <div key={i}>
-                  <div style={{ width: "100%", aspectRatio: "1", borderRadius: 12, background: "var(--bg-surface)", marginBottom: 8 }} />
-                  <div style={{ height: 10, width: "70%", borderRadius: 5, background: "var(--bg-surface)", marginBottom: 6 }} />
-                  <div style={{ height: 8, width: "50%", borderRadius: 4, background: "var(--bg-surface)" }} />
-                </div>
+              {[0,1,2,3,4,5,6,7].map((i) => (
+                <CardSkeleton key={i} />
               ))}
             </div>
-          </div>
+          </>
         )}
 
         {/* ═══════════════════════ DISCOVER ═══════════════════════ */}

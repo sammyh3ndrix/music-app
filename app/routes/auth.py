@@ -7,6 +7,10 @@ from app.schemas import RegisterRequest, LoginRequest, TokenResponse
 from pydantic import BaseModel
 import os
 import threading
+from slowapi import Limiter
+from slowapi.util import get_remote_address
+
+limiter = Limiter(key_func=get_remote_address)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -68,6 +72,7 @@ def _get_client_ip(request: Request) -> str:
 
 
 @router.post("/register", response_model=TokenResponse)
+@limiter.limit("5/minute")
 def register(req: RegisterRequest, request: Request, db: Session = Depends(get_db)):
     existing = db.query(User).filter(
         (User.email == req.email) | (User.username == req.username)
@@ -97,7 +102,8 @@ def register(req: RegisterRequest, request: Request, db: Session = Depends(get_d
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(req: LoginRequest, db: Session = Depends(get_db)):
+@limiter.limit("10/minute")
+def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == req.email).first()
     if not user or not verify_password(req.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid email or password")
@@ -112,6 +118,7 @@ class GoogleAuthRequest(BaseModel):
 
 
 @router.post("/google", response_model=TokenResponse)
+@limiter.limit("10/minute")
 def google_auth(req: GoogleAuthRequest, request: Request, db: Session = Depends(get_db)):
     """Authenticate or register a user via Google access token."""
     import httpx

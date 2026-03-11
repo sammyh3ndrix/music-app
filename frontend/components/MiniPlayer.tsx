@@ -1703,8 +1703,8 @@ export default function MiniPlayer() {
         {artistPickerEl}
         {showQueue && <QueuePanelComponent queue={queue} state={{ title: state.title, artist: state.artist, artwork: state.artwork }} playing={ps.playing} autoStationEnabled={autoStationEnabled} onClose={() => setShowQueue(false)} onQueueChange={handleQueueChange} onAutoStationChange={handleAutoStationChange} onPlayTrack={handlePlayQueueTrack} />}
         {stashOpen && <StashPanelComponent track={{ title: state.title, artist: state.artist, artwork: state.artwork, videoId: state.videoId, spotify_id: (state as any).spotify_id }} onClose={() => setStashOpen(false)} />}
-        <div className="fixed bottom-0 left-0 right-0 z-[9999]">
-          <div style={{ background: "rgba(10,8,20,0.99)", borderTop: "1px solid rgba(168,85,247,0.1)" }}>
+        <div className="fixed left-0 right-0 z-[9999]" style={{ bottom: "env(safe-area-inset-bottom, 0px)" }}>
+          <div style={{ background: "rgba(10,8,20,0.99)", borderTop: "1px solid rgba(168,85,247,0.1)", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
             <div className="h-[3px] w-full" style={{ background: "rgba(255,255,255,0.04)" }}>
               <div style={{ width: `${progress}%`, height: "100%", background: "#a855f7", transition: "width 0.3s linear" }} />
             </div>
@@ -2326,11 +2326,12 @@ export default function MiniPlayer() {
           </div>
         </div>
       )}
-      <div className="fixed bottom-0 left-0 right-0 z-[9999]">
+      <div className="fixed left-0 right-0 z-[9999]" style={{ bottom: "env(safe-area-inset-bottom, 0px)" }}>
         <div style={{
           background: "linear-gradient(180deg, rgba(18,14,30,0.99) 0%, rgba(10,8,20,1) 100%)",
           borderTop: "1px solid rgba(168,85,247,0.12)",
           boxShadow: "0 -4px 40px rgba(0,0,0,0.6)",
+          paddingBottom: "env(safe-area-inset-bottom, 0px)",
         }}>
           {isVideo && <div className="w-full" style={{ aspectRatio: "16/9", maxHeight: "42vh", minHeight: "220px", background: "#000" }} />}
           {isDynamicEq && (
