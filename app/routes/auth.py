@@ -1,19 +1,74 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
-from app.database import get_db
+from app.database import get_db, SessionLocal
 from app.models import User
 from app.auth import hash_password, verify_password, create_access_token, create_refresh_token, verify_refresh_token, get_current_user
 from app.schemas import RegisterRequest, LoginRequest, TokenResponse
 from pydantic import BaseModel
 import os
+import threading
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 
+# US state → region mapping for leaderboard region filter
+US_STATE_REGIONS = {
+    "CT": "Northeast", "ME": "Northeast", "MA": "Northeast", "NH": "Northeast",
+    "RI": "Northeast", "VT": "Northeast", "NJ": "Northeast", "NY": "Northeast",
+    "PA": "Northeast", "DE": "Northeast", "MD": "Northeast", "DC": "Northeast",
+    "AL": "Southeast", "AR": "Southeast", "FL": "Southeast", "GA": "Southeast",
+    "KY": "Southeast", "LA": "Southeast", "MS": "Southeast", "NC": "Southeast",
+    "SC": "Southeast", "TN": "Southeast", "VA": "Southeast", "WV": "Southeast",
+    "IL": "Midwest", "IN": "Midwest", "IA": "Midwest", "KS": "Midwest",
+    "MI": "Midwest", "MN": "Midwest", "MO": "Midwest", "NE": "Midwest",
+    "ND": "Midwest", "OH": "Midwest", "SD": "Midwest", "WI": "Midwest",
+    "AZ": "Southwest", "NM": "Southwest", "OK": "Southwest", "TX": "Southwest",
+    "AK": "West", "CA": "West", "CO": "West", "HI": "West", "ID": "West",
+    "MT": "West", "NV": "West", "OR": "West", "UT": "West", "WA": "West", "WY": "West",
+}
+
+
+def _geolocate_user(user_id: int, ip: str):
+    """Background task: look up IP location and update user's city/state/country."""
+    import httpx
+    try:
+        # ip-api.com is free for non-commercial use, no key needed
+        resp = httpx.get(f"http://ip-api.com/json/{ip}?fields=status,country,countryCode,regionName,region,city", timeout=5)
+        if resp.status_code != 200:
+            return
+        data = resp.json()
+        if data.get("status") != "success":
+            return
+        db = SessionLocal()
+        try:
+            user = db.query(User).filter(User.id == user_id).first()
+            if not user:
+                return
+            # Only set if not already set (don't overwrite manual edits)
+            if not user.city:
+                user.city = data.get("city")
+            if not user.state:
+                user.state = data.get("region")  # 2-letter state code for US
+            if not user.country:
+                user.country = data.get("countryCode")  # "US", "GB", etc.
+            db.commit()
+        finally:
+            db.close()
+    except Exception as e:
+        print(f"[AUTH] Geolocation failed for user {user_id}: {e}")
+
+
+def _get_client_ip(request: Request) -> str:
+    """Extract real client IP, respecting X-Forwarded-For behind proxies."""
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else ""
+
 
 @router.post("/register", response_model=TokenResponse)
-def register(req: RegisterRequest, db: Session = Depends(get_db)):
+def register(req: RegisterRequest, request: Request, db: Session = Depends(get_db)):
     existing = db.query(User).filter(
         (User.email == req.email) | (User.username == req.username)
     ).first()
@@ -30,6 +85,11 @@ def register(req: RegisterRequest, db: Session = Depends(get_db)):
     db.add(user)
     db.commit()
     db.refresh(user)
+
+    # Auto-detect location from IP in background (doesn't slow down registration)
+    client_ip = _get_client_ip(request)
+    if client_ip and client_ip not in ("127.0.0.1", "::1", "localhost"):
+        threading.Thread(target=_geolocate_user, args=(user.id, client_ip), daemon=True).start()
 
     access = create_access_token({"sub": user.id})
     refresh = create_refresh_token({"sub": user.id})
@@ -52,7 +112,7 @@ class GoogleAuthRequest(BaseModel):
 
 
 @router.post("/google", response_model=TokenResponse)
-def google_auth(req: GoogleAuthRequest, db: Session = Depends(get_db)):
+def google_auth(req: GoogleAuthRequest, request: Request, db: Session = Depends(get_db)):
     """Authenticate or register a user via Google access token."""
     import httpx
 
@@ -99,6 +159,11 @@ def google_auth(req: GoogleAuthRequest, db: Session = Depends(get_db)):
         db.add(user)
         db.commit()
         db.refresh(user)
+
+        # Auto-detect location for new Google users
+        client_ip = _get_client_ip(request)
+        if client_ip and client_ip not in ("127.0.0.1", "::1", "localhost"):
+            threading.Thread(target=_geolocate_user, args=(user.id, client_ip), daemon=True).start()
 
     access = create_access_token({"sub": user.id})
     refresh = create_refresh_token({"sub": user.id})

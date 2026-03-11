@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Body
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models import Upload
+from app.models import Upload, User
 from app.schemas import UploadResponse, AnalysisResponse
+from app.auth import get_current_user
 from dotenv import load_dotenv
 import os
 import uuid
@@ -297,7 +298,7 @@ def _run_analysis(upload: Upload, db: Session):
         upload.mood = mood
         upload.has_808 = has_808
         upload.sentiment = sentiment
-        upload.status = "done"
+        upload.status = "published"
         db.commit()
 
         return features
@@ -316,7 +317,8 @@ def _run_analysis(upload: Upload, db: Session):
         raise e
 
 
-@router.post("/", response_model=UploadResponse)
+@router.post("", response_model=UploadResponse)
+@router.post("/", response_model=UploadResponse, include_in_schema=False)
 async def upload_file(
     file: UploadFile = File(...),
     user_id: int = Form(...),
@@ -428,14 +430,59 @@ def analyze_upload(upload_id: int, db: Session = Depends(get_db)):
     if not upload:
         raise HTTPException(status_code=404, detail="Upload not found")
 
-    if upload.status == "done" and upload.features:
-        return AnalysisResponse(upload_id=upload.id, status="done", features=upload.features)
+    if upload.status == "published" and upload.features:
+        return AnalysisResponse(upload_id=upload.id, status="published", features=upload.features)
 
     try:
         features = _run_analysis(upload, db)
-        return AnalysisResponse(upload_id=upload.id, status="done", features=features)
+        return AnalysisResponse(upload_id=upload.id, status="published", features=features)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Analysis failed: {str(e)}")
+
+
+@router.post("/{upload_id}/play")
+def record_play(
+    upload_id: int,
+    payload: dict = Body(default={}),
+    db: Session = Depends(get_db),
+):
+    """Count a stream only after meaningful listening.
+
+    Rule:
+    - >=30 seconds listened, OR
+    - for short tracks (<60s): >=50% listened
+    """
+    upload = db.query(Upload).filter(Upload.id == upload_id).first()
+    if not upload:
+        raise HTTPException(status_code=404, detail="Upload not found")
+
+    listened_seconds = float(payload.get("listened_seconds") or 0)
+    duration_sec = payload.get("duration_sec")
+    try:
+        duration_sec = float(duration_sec) if duration_sec is not None else None
+    except Exception:
+        duration_sec = None
+
+    # Prefer DB duration; fallback to payload
+    duration = float(upload.duration_sec) if upload.duration_sec else (duration_sec or 0)
+
+    qualifies = False
+    if listened_seconds >= 30:
+        qualifies = True
+    elif duration > 0 and duration < 60 and listened_seconds >= (duration * 0.5):
+        qualifies = True
+
+    if qualifies:
+        upload.play_count = (upload.play_count or 0) + 1
+        db.commit()
+
+    return {
+        "id": upload.id,
+        "play_count": upload.play_count or 0,
+        "counted": qualifies,
+        "listened_seconds": listened_seconds,
+        "duration_sec": duration,
+    }
 
 
 @router.get("/{upload_id}/status")
@@ -452,4 +499,25 @@ def upload_status(upload_id: int, db: Session = Depends(get_db)):
     }
 
 
-
+@router.delete("/{upload_id}", status_code=204)
+def delete_upload(
+    upload_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Delete an upload. Only the owner can delete."""
+    upload = db.query(Upload).filter(Upload.id == upload_id).first()
+    if not upload:
+        raise HTTPException(status_code=404, detail="Upload not found")
+    if upload.user_id != user.id:
+        raise HTTPException(status_code=403, detail="Not your upload")
+    # Delete file from disk
+    if upload.file_path and os.path.exists(upload.file_path):
+        try:
+            os.remove(upload.file_path)
+        except OSError:
+            pass
+    db.delete(upload)
+    db.commit()
+    from fastapi.responses import Response
+    return Response(status_code=204)

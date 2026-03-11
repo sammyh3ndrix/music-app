@@ -1,0 +1,28 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# Install system deps for soundfile/numpy
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libsndfile1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Python deps
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy application code
+COPY app/ ./app/
+
+# Create data volume mount point
+RUN mkdir -p /data/uploads
+
+# Environment
+ENV DATABASE_URL=/data/musicdb.sqlite3
+ENV UPLOAD_DIR=/data/uploads
+
+EXPOSE 8000
+
+VOLUME ["/data"]
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -10,10 +10,13 @@
   "dependencies": {
     "@react-oauth/google": "^0.13.4",
     "@tailwindcss/postcss": "^4.0.0",
+    "@types/d3-force": "^3.0.10",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-window": "^1.8.8",
     "@types/three": "^0.172.0",
+    "@xyflow/react": "^12.10.1",
+    "d3-force": "^3.0.0",
     "next": "^15.0.0",
     "postcss": "^8.0.0",
     "react": "^19.0.0",

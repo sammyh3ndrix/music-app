@@ -1,6 +1,6 @@
 "use client";
 
-import { useGoogleLogin } from "@react-oauth/google";
+import { GoogleOAuthProvider, useGoogleLogin } from "@react-oauth/google";
 import { useState } from "react";
 
 interface Props {
@@ -9,7 +9,7 @@ interface Props {
   label?: string;
 }
 
-function GoogleSignInButtonInner({ onSuccess, onError, label = "Continue with Google" }: Props) {
+function GoogleSignInButtonInner({ onSuccess, onError, label }: Required<Props>) {
   const [loading, setLoading] = useState(false);
 
   const login = useGoogleLogin({
@@ -18,7 +18,7 @@ function GoogleSignInButtonInner({ onSuccess, onError, label = "Continue with Go
       onSuccess(tokenResponse.access_token);
     },
     onError: () => {
-      onError?.("Google sign-in was cancelled");
+      onError("Google sign-in was cancelled");
     },
   });
 
@@ -48,7 +48,17 @@ function GoogleSignInButtonInner({ onSuccess, onError, label = "Continue with Go
   );
 }
 
-export default function GoogleSignInButton(props: Props) {
-  if (!process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID) return null;
-  return <GoogleSignInButtonInner {...props} />;
+export default function GoogleSignInButton({ onSuccess, onError, label = "Continue with Google" }: Props) {
+  const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+  if (!clientId) return null;
+
+  return (
+    <GoogleOAuthProvider clientId={clientId}>
+      <GoogleSignInButtonInner
+        onSuccess={onSuccess}
+        onError={onError || (() => {})}
+        label={label}
+      />
+    </GoogleOAuthProvider>
+  );
 }

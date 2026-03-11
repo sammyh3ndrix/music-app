@@ -1,7 +1,7 @@
-﻿from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from fastapi.responses import RedirectResponse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from requests_oauthlib import OAuth1Session
 import os
 import secrets
@@ -36,6 +36,10 @@ if "ngrok-free.dev" in SOUNDCLOUD_REDIRECT_URI:
 SOUNDCLOUD_AUTH_URL = "https://secure.soundcloud.com/authorize"
 SOUNDCLOUD_TOKEN_URL = "https://secure.soundcloud.com/oauth/token"
 SOUNDCLOUD_ME_URL = "https://api.soundcloud.com/me"
+
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
+YOUTUBE_REDIRECT_URI = os.getenv("YOUTUBE_REDIRECT_URI", "http://localhost:8000/integrations/youtube/callback")
 
 FRONTEND_SYNC_URL = os.getenv("FRONTEND_SYNC_URL", "http://localhost:3000/sync")
 
@@ -132,7 +136,48 @@ def integrations_status(user: User = Depends(get_current_user)):
             "connected": bool(dz.get("connected", False)),
             "last_sync_at": dz.get("last_sync_at"),
         },
+        "youtube": {
+            "connected": bool(user.youtube_access_token),
+            "last_sync_at": _app("youtube").get("last_sync_at"),
+        },
     }
+
+
+@router.get("/apple-music/library/playlists")
+async def apple_music_library_playlists(user: User = Depends(get_current_user)):
+    """Fetch the user's Apple Music library playlists."""
+    apps = _connected_apps(user)
+    am = apps.get("apple_music") if isinstance(apps.get("apple_music"), dict) else {}
+    user_token = am.get("user_token", "")
+    if not user_token:
+        raise HTTPException(status_code=400, detail="Apple Music not connected or missing user token")
+
+    dev_token = _apple_dev_token()
+    headers = {"Authorization": f"Bearer {dev_token}", "Music-User-Token": user_token}
+
+    async with httpx.AsyncClient(timeout=15) as client:
+        r = await client.get("https://api.music.apple.com/v1/me/library/playlists", headers=headers)
+
+    if r.status_code != 200:
+        raise HTTPException(status_code=r.status_code, detail=f"Apple Music API error ({r.status_code})")
+
+    items = r.json().get("data", [])
+    playlists = []
+    for item in items:
+        attrs = item.get("attributes", {})
+        artwork = attrs.get("artwork", {})
+        artwork_url = ""
+        if artwork and artwork.get("url"):
+            artwork_url = artwork["url"].replace("{w}", "300").replace("{h}", "300")
+        playlists.append({
+            "id": item.get("id", ""),
+            "name": attrs.get("name", ""),
+            "track_count": attrs.get("trackCount", 0),
+            "artwork_url": artwork_url,
+            "description": (attrs.get("description", {}) or {}).get("standard", ""),
+        })
+
+    return {"playlists": playlists}
 
 
 @router.get("/apple-music/dev-token")
@@ -236,6 +281,17 @@ def integration_connect(provider: str, user: User = Depends(get_current_user), d
             f"&code_challenge={code_challenge}"
             f"&code_challenge_method=S256"
             f"&state={state}"
+        )
+        return {"provider": provider, "auth_url": auth_url}
+
+    if provider == "youtube":
+        if not GOOGLE_CLIENT_ID:
+            raise HTTPException(status_code=500, detail="Google OAuth not configured")
+        scopes = "https://www.googleapis.com/auth/youtube"
+        auth_url = (
+            f"https://accounts.google.com/o/oauth2/v2/auth?"
+            f"client_id={GOOGLE_CLIENT_ID}&response_type=code&redirect_uri={YOUTUBE_REDIRECT_URI}"
+            f"&scope={scopes}&access_type=offline&prompt=consent&state={user.id}"
         )
         return {"provider": provider, "auth_url": auth_url}
 
@@ -432,4 +488,51 @@ def soundcloud_callback(code: str | None = None, state: str | None = None, db: S
         return RedirectResponse(url=f"{FRONTEND_SYNC_URL}?provider=soundcloud&status=callback_error")
 
 
+@router.get("/youtube/callback")
+def youtube_callback(code: str | None = None, state: str | None = None, db: Session = Depends(get_db)):
+    if not code or not state:
+        return RedirectResponse(url=f"{FRONTEND_SYNC_URL}?provider=youtube&status=missing_code_or_state")
+
+    user = db.query(User).filter(User.id == int(state)).first()
+    if not user:
+        return RedirectResponse(url=f"{FRONTEND_SYNC_URL}?provider=youtube&status=user_not_found")
+
+    try:
+        resp = httpx.post(
+            "https://oauth2.googleapis.com/token",
+            data={
+                "grant_type": "authorization_code",
+                "client_id": GOOGLE_CLIENT_ID,
+                "client_secret": GOOGLE_CLIENT_SECRET,
+                "redirect_uri": YOUTUBE_REDIRECT_URI,
+                "code": code,
+            },
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            timeout=20,
+        )
+        if resp.status_code != 200:
+            return RedirectResponse(url=f"{FRONTEND_SYNC_URL}?provider=youtube&status=token_exchange_failed_{resp.status_code}")
+
+        token_data = resp.json()
+        access_token = token_data.get("access_token")
+        if not access_token:
+            return RedirectResponse(url=f"{FRONTEND_SYNC_URL}?provider=youtube&status=access_token_missing")
+
+        expires_in = int(token_data.get("expires_in", 3600))
+        user.youtube_access_token = access_token
+        user.youtube_refresh_token = token_data.get("refresh_token")
+        user.youtube_expires_at = datetime.now(timezone.utc) + timedelta(seconds=expires_in)
+
+        apps = _connected_apps(user)
+        apps["youtube"] = {
+            "connected": True,
+            "connected_at": datetime.now(timezone.utc).isoformat(),
+            "last_sync_at": datetime.now(timezone.utc).isoformat(),
+        }
+        user.connected_apps = apps
+        db.commit()
+
+        return RedirectResponse(url=f"{FRONTEND_SYNC_URL}?provider=youtube&status=connected")
+    except Exception:
+        return RedirectResponse(url=f"{FRONTEND_SYNC_URL}?provider=youtube&status=callback_error")
 

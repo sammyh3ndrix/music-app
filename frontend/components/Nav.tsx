@@ -91,12 +91,35 @@ const NAV_ITEMS = [
   )},
 ];
 
+/* 5 key tabs for mobile bottom bar */
+const MOBILE_TAB_ITEMS = [
+  { href: "/", label: "Home", icon: <HomeIcon /> },
+  { href: "/search", label: "Search", icon: <SearchIcon /> },
+  { href: "/library", label: "Library", icon: <PlaylistIcon /> },
+  { href: "/stats", label: "Stats", icon: <StatsIcon /> },
+];
+
+const MoreIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="3" y1="6" x2="21" y2="6"/>
+    <line x1="3" y1="12" x2="21" y2="12"/>
+    <line x1="3" y1="18" x2="21" y2="18"/>
+  </svg>
+);
+
+const MORE_MENU_ITEMS = NAV_ITEMS.filter(
+  (item) => !MOBILE_TAB_ITEMS.some((tab) => tab.href === item.href)
+);
+
 export default function Nav() {
   const pathname = usePathname();
   const router = useRouter();
   const [user, setUser] = useState<any>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuRefMobile = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     api.getMe?.().then(setUser).catch(() => {});
@@ -104,7 +127,10 @@ export default function Nav() {
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+      const inDesktopMenu = menuRef.current?.contains(e.target as Node);
+      const inMobileMenu = menuRefMobile.current?.contains(e.target as Node);
+      if (!inDesktopMenu && !inMobileMenu) setMenuOpen(false);
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
@@ -117,146 +143,297 @@ export default function Nav() {
     router.push("/");
   };
 
+  const handleNavClick = (e: React.MouseEvent, href: string) => {
+    if (pathname === href) {
+      e.preventDefault();
+      window.dispatchEvent(new CustomEvent("nav-reset", { detail: { href } }));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else {
+      setTimeout(() => window.scrollTo({ top: 0 }), 50);
+    }
+  };
+
   const displayName = user?.display_name || user?.username?.split("@")[0] || "";
   const initial = displayName ? displayName[0].toUpperCase() : "?";
 
+  const isMoreActive = MORE_MENU_ITEMS.some((item) => pathname === item.href);
+
   return (
-    <nav className="py-3" style={{
-      borderBottom: "1px solid rgba(255,255,255,0.06)",
-      background: "rgba(5,5,5,0.6)",
-      backdropFilter: "blur(20px)",
-    }}>
-      <div className="flex items-center gap-6" style={{ padding: "0 40px" }}>
-      <Link href="/" className="text-sm font-bold tracking-wide transition hover:text-white shrink-0" style={{ color: "var(--text-mid)" }}>
-        <span style={{ color: "var(--accent)" }}>●</span>&nbsp;&nbsp;MUSIC PLATFORM
-      </Link>
+    <>
+      {/* ── Desktop top nav (hidden on mobile) ── */}
+      <nav className="nav-desktop py-3" style={{
+        borderBottom: "1px solid rgba(255,255,255,0.06)",
+        background: "rgba(5,5,5,0.6)",
+        backdropFilter: "blur(20px)",
+        position: "relative",
+        zIndex: 200,
+      }}>
+        <div className="flex items-center gap-6 nav-desktop-inner" style={{ padding: "0 40px" }}>
+        <Link href="/" className="text-sm font-bold tracking-wide transition hover:text-white shrink-0" style={{ color: "var(--text-mid)" }}>
+          <span style={{ color: "var(--accent)" }}>●</span>&nbsp;&nbsp;MUSIC PLATFORM
+        </Link>
 
-      <div className="flex items-center gap-1.5 flex-1 justify-center">
-        {NAV_ITEMS.map((item) => {
-          const active = pathname === item.href;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={(e) => {
-                if (pathname === item.href) {
-                  e.preventDefault();
-                  window.dispatchEvent(new CustomEvent("nav-reset", { detail: { href: item.href } }));
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                } else {
-                  setTimeout(() => window.scrollTo({ top: 0 }), 50);
-                }
-              }}
-              className="group/nav relative flex items-center justify-center rounded-lg transition-all duration-200"
-              style={{
-                color: active ? "var(--accent)" : "var(--text-dim)",
-                background: active ? "rgba(139,92,246,0.1)" : "transparent",
-                border: active ? "1px solid rgba(139,92,246,0.3)" : "1px solid transparent",
-                padding: "8px 10px",
-                overflow: "hidden",
-                maxWidth: 40,
-                transition: "max-width 0.3s cubic-bezier(0.4,0,0.2,1), background 0.2s, border-color 0.2s, color 0.2s, padding 0.3s cubic-bezier(0.4,0,0.2,1)",
-              }}
-              onMouseEnter={(e) => {
-                const el = e.currentTarget;
-                el.style.maxWidth = "200px";
-                el.style.padding = "8px 12px";
-                if (!active) {
-                  el.style.background = "rgba(139,92,246,0.08)";
-                  el.style.color = "var(--accent)";
-                }
-              }}
-              onMouseLeave={(e) => {
-                const el = e.currentTarget;
-                el.style.maxWidth = "40px";
-                el.style.padding = "8px 10px";
-                if (!active) {
-                  el.style.background = "transparent";
-                  el.style.color = "var(--text-dim)";
-                }
-              }}
-            >
-              <span className="flex shrink-0">{item.icon}</span>
-              <span
-                className="text-[12px] font-medium whitespace-nowrap overflow-hidden ml-0 opacity-0 group-hover/nav:ml-3 group-hover/nav:opacity-100"
-                style={{ transition: "opacity 0.2s ease 0.1s, margin 0.3s cubic-bezier(0.4,0,0.2,1)" }}
+        <div className="flex items-center gap-1.5 flex-1 justify-center">
+          {NAV_ITEMS.map((item) => {
+            const active = pathname === item.href;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={(e) => handleNavClick(e, item.href)}
+                className="group/nav relative flex items-center justify-center rounded-lg transition-all duration-200"
+                style={{
+                  color: active ? "var(--accent)" : "var(--text-dim)",
+                  background: active ? "rgba(139,92,246,0.1)" : "transparent",
+                  border: active ? "1px solid rgba(139,92,246,0.3)" : "1px solid transparent",
+                  padding: "8px 10px",
+                  overflow: "hidden",
+                  maxWidth: 40,
+                  transition: "max-width 0.3s cubic-bezier(0.4,0,0.2,1), background 0.2s, border-color 0.2s, color 0.2s, padding 0.3s cubic-bezier(0.4,0,0.2,1)",
+                }}
+                onMouseEnter={(e) => {
+                  const el = e.currentTarget;
+                  el.style.maxWidth = "200px";
+                  el.style.padding = "8px 12px";
+                  if (!active) {
+                    el.style.background = "rgba(139,92,246,0.08)";
+                    el.style.color = "var(--accent)";
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  const el = e.currentTarget;
+                  el.style.maxWidth = "40px";
+                  el.style.padding = "8px 10px";
+                  if (!active) {
+                    el.style.background = "transparent";
+                    el.style.color = "var(--text-dim)";
+                  }
+                }}
               >
-                {item.label}
-              </span>
-            </Link>
-          );
-        })}
-      </div>
+                <span className="flex shrink-0">{item.icon}</span>
+                <span
+                  className="text-[12px] font-medium whitespace-nowrap overflow-hidden ml-0 opacity-0 group-hover/nav:ml-3 group-hover/nav:opacity-100"
+                  style={{ transition: "opacity 0.2s ease 0.1s, margin 0.3s cubic-bezier(0.4,0,0.2,1)" }}
+                >
+                  {item.label}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
 
-      <div className="flex items-center gap-3 shrink-0">
-        <NotificationBell />
-        <div className="relative" ref={menuRef}>
-          <button
-            onClick={() => setMenuOpen(!menuOpen)}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold transition-all duration-200"
-            style={{
-              background: menuOpen ? "rgba(139,92,246,0.3)" : "rgba(139,92,246,0.2)",
-              color: "var(--accent, #8b5cf6)",
-              border: menuOpen ? "1px solid rgba(139,92,246,0.5)" : "1px solid transparent",
-            }}
-          >
-            {initial}
-          </button>
-
-          {menuOpen && (
-            <div
-              className="absolute right-0 top-full mt-2 w-56 rounded-xl overflow-hidden z-[100]"
+        <div className="flex items-center gap-3 shrink-0">
+          <NotificationBell />
+          <div className="relative" ref={menuRef}>
+            <button
+              onClick={() => setMenuOpen(!menuOpen)}
+              className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold transition-all duration-200"
               style={{
-                background: "rgba(12,12,16,0.98)",
-                border: "1px solid rgba(139,92,246,0.2)",
-                boxShadow: "0 12px 40px rgba(0,0,0,0.5)",
+                background: menuOpen ? "rgba(139,92,246,0.3)" : "rgba(139,92,246,0.2)",
+                color: "var(--accent, #8b5cf6)",
+                border: menuOpen ? "1px solid rgba(139,92,246,0.5)" : "1px solid transparent",
               }}
             >
-              {/* User info */}
-              <div className="px-4 py-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
-                <p className="text-sm font-semibold">{displayName || "User"}</p>
-                {user?.email && (
-                  <p className="text-[11px] mt-0.5" style={{ color: "var(--text-dim)" }}>{user.email}</p>
-                )}
-              </div>
+              {initial}
+            </button>
 
-              {/* Menu items */}
-              <div className="py-1">
-                {[
-                  { label: "Dashboard", href: "/dashboard" },
-                  { label: "Profile & Settings", href: "/profile" },
-                ].map((item) => (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMenuOpen(false)}
-                    className="block px-4 py-2 text-[12px] font-medium transition-colors duration-150"
-                    style={{ color: "rgba(255,255,255,0.7)" }}
-                    onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.04)"; e.currentTarget.style.color = "rgba(255,255,255,0.95)"; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "rgba(255,255,255,0.7)"; }}
+            {menuOpen && (
+              <div
+                className="absolute right-0 top-full mt-2 w-56 rounded-xl overflow-hidden z-[100]"
+                style={{
+                  background: "rgba(12,12,16,0.98)",
+                  border: "1px solid rgba(139,92,246,0.2)",
+                  boxShadow: "0 12px 40px rgba(0,0,0,0.5)",
+                }}
+              >
+                {/* User info */}
+                <div className="px-4 py-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+                  <p className="text-sm font-semibold">{displayName || "User"}</p>
+                  {user?.email && (
+                    <p className="text-[11px] mt-0.5" style={{ color: "var(--text-dim)" }}>{user.email}</p>
+                  )}
+                </div>
+
+                {/* Menu items */}
+                <div className="py-1">
+                  {[
+                    { label: "Dashboard", href: "/dashboard" },
+                    { label: "Profile & Settings", href: "/profile" },
+                  ].map((item) => (
+                    <button
+                      key={item.href}
+                      onClick={() => { setMenuOpen(false); router.push(item.href); }}
+                      className="block w-full text-left px-4 py-2 text-[12px] font-medium transition-colors duration-150"
+                      style={{ color: "rgba(255,255,255,0.7)", background: "none", border: "none", cursor: "pointer" }}
+                      onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.04)"; e.currentTarget.style.color = "rgba(255,255,255,0.95)"; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "rgba(255,255,255,0.7)"; }}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Logout */}
+                <div style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+                  <button
+                    onClick={handleLogout}
+                    className="w-full text-left px-4 py-2 text-[12px] font-medium transition-colors duration-150"
+                    style={{ color: "rgba(255,255,255,0.5)" }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.04)"; e.currentTarget.style.color = "rgba(255,255,255,0.8)"; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "rgba(255,255,255,0.5)"; }}
                   >
-                    {item.label}
-                  </Link>
-                ))}
+                    Log out
+                  </button>
+                </div>
               </div>
+            )}
+          </div>
+        </div>
+        </div>
+      </nav>
 
-              {/* Logout */}
-              <div style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
-                <button
-                  onClick={handleLogout}
-                  className="w-full text-left px-4 py-2 text-[12px] font-medium transition-colors duration-150"
-                  style={{ color: "rgba(255,255,255,0.5)" }}
-                  onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.04)"; e.currentTarget.style.color = "rgba(255,255,255,0.8)"; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "rgba(255,255,255,0.5)"; }}
+      {/* ── Mobile top bar (logo + avatar, visible < 768px) ── */}
+      <div className="nav-mobile-top" style={{
+        borderBottom: "1px solid rgba(255,255,255,0.06)",
+        background: "rgba(5,5,5,0.6)",
+        backdropFilter: "blur(20px)",
+        position: "relative",
+        zIndex: 200,
+      }}>
+        <div className="flex items-center justify-between" style={{ padding: "10px 16px" }}>
+          <Link href="/" className="text-sm font-bold tracking-wide transition hover:text-white" style={{ color: "var(--text-mid)" }}>
+            <span style={{ color: "var(--accent)" }}>●</span>&nbsp;&nbsp;MUSIC PLATFORM
+          </Link>
+          <div className="flex items-center gap-3">
+            <NotificationBell />
+            <div className="relative" ref={menuRefMobile}>
+              <button
+                onClick={() => setMenuOpen(!menuOpen)}
+                className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold transition-all duration-200"
+                style={{
+                  background: menuOpen ? "rgba(139,92,246,0.3)" : "rgba(139,92,246,0.2)",
+                  color: "var(--accent, #8b5cf6)",
+                  border: menuOpen ? "1px solid rgba(139,92,246,0.5)" : "1px solid transparent",
+                }}
+              >
+                {initial}
+              </button>
+              {menuOpen && (
+                <div
+                  className="absolute right-0 top-full mt-2 w-56 rounded-xl overflow-hidden z-[100]"
+                  style={{
+                    background: "rgba(12,12,16,0.98)",
+                    border: "1px solid rgba(139,92,246,0.2)",
+                    boxShadow: "0 12px 40px rgba(0,0,0,0.5)",
+                  }}
                 >
-                  Log out
-                </button>
-              </div>
+                  <div className="px-4 py-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+                    <p className="text-sm font-semibold">{displayName || "User"}</p>
+                    {user?.email && (
+                      <p className="text-[11px] mt-0.5" style={{ color: "var(--text-dim)" }}>{user.email}</p>
+                    )}
+                  </div>
+                  <div className="py-1">
+                    {[
+                      { label: "Dashboard", href: "/dashboard" },
+                      { label: "Profile & Settings", href: "/profile" },
+                    ].map((item) => (
+                      <button key={item.href} onClick={() => { setMenuOpen(false); router.push(item.href); }}
+                        className="block w-full text-left px-4 py-2.5 text-[13px] font-medium" style={{ color: "rgba(255,255,255,0.7)", background: "none", border: "none", cursor: "pointer" }}>
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+                    <button onClick={handleLogout} className="w-full text-left px-4 py-2.5 text-[13px] font-medium" style={{ color: "rgba(255,255,255,0.5)" }}>
+                      Log out
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
-          )}
+          </div>
         </div>
       </div>
+
+      {/* ── Mobile bottom tab bar (visible < 768px) ── */}
+      <div className="nav-mobile-bottom" ref={moreRef}>
+        <div className="flex items-center justify-around" style={{ height: "100%" }}>
+          {MOBILE_TAB_ITEMS.map((item) => {
+            const active = pathname === item.href;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={(e) => handleNavClick(e, item.href)}
+                className="flex flex-col items-center justify-center gap-0.5"
+                style={{
+                  color: active ? "var(--accent)" : "var(--text-dim)",
+                  minWidth: 56,
+                  minHeight: 44,
+                  transition: "color 0.2s",
+                }}
+              >
+                <span className="flex">{item.icon}</span>
+                <span className="text-[10px] font-medium">{item.label}</span>
+              </Link>
+            );
+          })}
+          {/* More button */}
+          <button
+            onClick={() => setMoreOpen(!moreOpen)}
+            className="flex flex-col items-center justify-center gap-0.5"
+            style={{
+              color: isMoreActive || moreOpen ? "var(--accent)" : "var(--text-dim)",
+              minWidth: 56,
+              minHeight: 44,
+              transition: "color 0.2s",
+              background: "none",
+              border: "none",
+            }}
+          >
+            <span className="flex"><MoreIcon /></span>
+            <span className="text-[10px] font-medium">More</span>
+          </button>
+        </div>
+
+        {/* More menu overlay */}
+        {moreOpen && (
+          <div
+            className="absolute bottom-full left-0 right-0 rounded-t-2xl overflow-hidden z-[100]"
+            style={{
+              background: "rgba(12,12,16,0.98)",
+              border: "1px solid rgba(139,92,246,0.15)",
+              borderBottom: "none",
+              boxShadow: "0 -8px 30px rgba(0,0,0,0.5)",
+              backdropFilter: "blur(20px)",
+            }}
+          >
+            <div className="py-2 px-2">
+              <div className="grid grid-cols-3 gap-1">
+                {MORE_MENU_ITEMS.map((item) => {
+                  const active = pathname === item.href;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMoreOpen(false)}
+                      className="flex flex-col items-center gap-1.5 py-3 px-2 rounded-xl transition-colors"
+                      style={{
+                        color: active ? "var(--accent)" : "rgba(255,255,255,0.65)",
+                        background: active ? "rgba(139,92,246,0.1)" : "transparent",
+                      }}
+                    >
+                      <span className="flex">{item.icon}</span>
+                      <span className="text-[11px] font-medium">{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
-    </nav>
+    </>
   );
 }

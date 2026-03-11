@@ -17,7 +17,8 @@ from app.routes import (
     auth, users, tracks, uploads, likes, onboarding, spotify,
     catalogs, recommendations, similarity, stats,
     advanced_analysis, voice_search, ask_music, leaderboard,
-    artist_studio, deezer, profiles, audiomack, integrations, playlists, chat, integration_health, search_index, ask_v2,
+    artist_studio, deezer, profiles, audiomack, integrations, playlists, chat, integration_health, search_index, ask_v2, leads,
+    billboard_charts,
 )
 
 # Create all tables (dev only — use Alembic migrations in prod)
@@ -27,11 +28,20 @@ app = FastAPI(
     title="Music Platform API",
     description="Phase 5 — Advanced Analysis, Voice Search, Ask Music AI Search Bar.",
     version="0.5.0",
+    redirect_slashes=False,
 )
+
+# CORS: read allowed origins from ALLOWED_ORIGINS env var (comma-separated)
+# Falls back to localhost for dev if not set
+_allowed_origins = [
+    o.strip()
+    for o in os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
+    if o.strip()
+]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=_allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -154,11 +164,14 @@ app.include_router(audiomack.router)
 app.include_router(integrations.router)
 
 # Playlists + Chat
+from app.routes import public_playlists
+app.include_router(public_playlists.router)
 app.include_router(playlists.router)
 app.include_router(chat.router)
 app.include_router(integration_health.router)
 app.include_router(search_index.router)
 app.include_router(ask_v2.router)
+app.include_router(leads.router)
 
 # RAG — Retrieval-Augmented Generation
 from app.routes import rag as rag_router
@@ -368,3 +381,4 @@ app.include_router(personalized_discover.router)  # GET /discover/for-you, /disc
 
 from app.routes import visualizations as viz_router
 app.include_router(viz_router.router)  # GET /viz/upload/{id}/{type}, /viz/types
+app.include_router(billboard_charts.router)  # GET /billboard/chart, /billboard/available

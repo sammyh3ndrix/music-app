@@ -119,9 +119,18 @@ def get_spotify_headers(user: User, db: Session) -> dict:
     if not user.spotify_access_token:
         raise HTTPException(status_code=400, detail="Spotify not linked")
 
-    # Test if current token works
-    test = httpx.get("https://api.spotify.com/v1/me", headers={"Authorization": f"Bearer {user.spotify_access_token}"}, timeout=5)
+    # For demo/client-credentials users (no refresh token), validate with a public endpoint
+    is_client_creds = not user.spotify_refresh_token
+    test_url = "https://api.spotify.com/v1/browse/categories?limit=1" if is_client_creds else "https://api.spotify.com/v1/me"
+    test = httpx.get(test_url, headers={"Authorization": f"Bearer {user.spotify_access_token}"}, timeout=5)
     if test.status_code == 401:
+        if is_client_creds:
+            # Re-fetch client credentials token
+            from app.auth import _get_or_create_demo_user
+            demo = _get_or_create_demo_user(db)
+            if demo.spotify_access_token:
+                return {"Authorization": f"Bearer {demo.spotify_access_token}"}
+            raise HTTPException(status_code=401, detail="Spotify demo token expired")
         if not refresh_spotify_token(user, db):
             raise HTTPException(status_code=401, detail="Spotify token expired. Re-link your account.")
 

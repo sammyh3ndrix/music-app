@@ -40,7 +40,7 @@ export default function PlaylistGeneratorPage() {
     setResult(null);
     setError("");
     try {
-      const data = await api.generatePlaylist({
+      const data = await api.generateDynamicPlaylist({
         mood: mood || undefined,
         genre: genre || undefined,
         era: era || undefined,

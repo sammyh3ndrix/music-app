@@ -473,7 +473,19 @@ def discover_underground(
 
     print(f"[UNDERGROUND] Collected {len(candidates)} candidate tracks")
 
-    # Pull cached audio features from local DB for candidate spotify tracks (if available)
+    # ── Enforce max 2 tracks per artist ──
+    artist_track_count: dict[str, int] = {}
+    deduped_candidates = []
+    for cand in candidates:
+        aid = cand["source_artist"]["id"]
+        artist_track_count[aid] = artist_track_count.get(aid, 0) + 1
+        if artist_track_count[aid] <= 2:
+            deduped_candidates.append(cand)
+    candidates = deduped_candidates
+    print(f"[UNDERGROUND] After 2-per-artist cap: {len(candidates)} candidates")
+
+    # ── Pull audio features ──
+    # 1) Check local DB cache
     candidate_provider_ids = [c["track_data"].get("id") for c in candidates if c["track_data"].get("id")]
     feature_rows = db.query(Track).filter(
         Track.provider == "spotify",
@@ -493,67 +505,257 @@ def discover_underground(
         if isinstance(feats, dict):
             features_by_provider_id[fr.provider_id] = feats
 
-    # Step 5: Score candidates
-    seed_genre_set = set(style_queries)  # Use style queries as our "genre" reference
-    seed_genre_words = set()
-    for g in style_queries:
-        seed_genre_words.update(g.lower().split())
-    seed_genre_words -= {"music", "new", "contemporary", "modern"}
+    # 2) Fetch missing features from Spotify API in batches of 100
+    missing_ids = [pid for pid in candidate_provider_ids if pid and pid not in features_by_provider_id]
+    for batch_start in range(0, len(missing_ids), 100):
+        batch = missing_ids[batch_start:batch_start + 100]
+        try:
+            af_resp = httpx.get("https://api.spotify.com/v1/audio-features", headers=headers,
+                                params={"ids": ",".join(batch)}, timeout=15)
+            if af_resp.status_code == 200:
+                for af in (af_resp.json().get("audio_features") or []):
+                    if af and af.get("id"):
+                        features_by_provider_id[af["id"]] = {
+                            "tempo": af.get("tempo"),
+                            "bpm": af.get("tempo"),
+                            "key": af.get("key"),
+                            "mode": af.get("mode"),  # 1 = major, 0 = minor
+                            "energy": af.get("energy"),
+                            "valence": af.get("valence"),
+                            "danceability": af.get("danceability"),
+                            "acousticness": af.get("acousticness"),
+                            "instrumentalness": af.get("instrumentalness"),
+                            "loudness": af.get("loudness"),
+                        }
+        except Exception as e:
+            print(f"[UNDERGROUND] Audio features batch fetch error: {e}")
+
+    # 3) Get seed track features
+    seed_features = {}
+    if seed.features:
+        sf = seed.features
+        if isinstance(sf, str):
+            try:
+                import json as _json
+                sf = _json.loads(sf)
+            except Exception:
+                sf = {}
+        if isinstance(sf, dict):
+            seed_features = sf
+    # Fallback: fetch from Spotify if missing
+    if not seed_features and seed.provider == "spotify" and seed.provider_id:
+        try:
+            sf_resp = httpx.get(f"https://api.spotify.com/v1/audio-features/{seed.provider_id}",
+                                headers=headers, timeout=10)
+            if sf_resp.status_code == 200:
+                af = sf_resp.json()
+                seed_features = {
+                    "tempo": af.get("tempo"), "bpm": af.get("tempo"),
+                    "key": af.get("key"), "mode": af.get("mode"),
+                    "energy": af.get("energy"), "valence": af.get("valence"),
+                    "danceability": af.get("danceability"), "acousticness": af.get("acousticness"),
+                    "instrumentalness": af.get("instrumentalness"), "loudness": af.get("loudness"),
+                }
+        except Exception:
+            pass
+
+    seed_bpm = seed_features.get("bpm") or seed_features.get("tempo")
+    seed_key = seed_features.get("key")
+    seed_mode = seed_features.get("mode")
+    seed_energy = seed_features.get("energy")
+    seed_valence = seed_features.get("valence")
+    seed_danceability = seed_features.get("danceability")
+
+    # ── Helpers ──
+
+    # Circle of fifths key distance (0-6, wraps around 12 pitch classes)
+    def key_distance(k1, k2):
+        if k1 is None or k2 is None:
+            return None
+        # Map pitch class to position on circle of fifths
+        # C=0,G=1,D=2,A=3,E=4,B=5,F#=6,Db=7,Ab=8,Eb=9,Bb=10,F=11
+        COF = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5]
+        pos1, pos2 = COF[k1 % 12], COF[k2 % 12]
+        dist = abs(pos1 - pos2)
+        return min(dist, 12 - dist)
+
+    def key_compatibility_score(k1, m1, k2, m2):
+        """Score key compatibility (0-10). Same key=10, relative major/minor=7, adjacent CoF=4-6."""
+        if k1 is None or k2 is None:
+            return 0  # No data, no points
+        same_key = (k1 % 12) == (k2 % 12)
+        same_mode = m1 == m2
+        # Relative major/minor: same key class but different mode
+        relative = same_key and not same_mode
+        # Parallel: same root, different mode (e.g., C major vs C minor)
+        if same_key and same_mode:
+            return 10
+        if relative:
+            return 7
+        dist = key_distance(k1, k2)
+        if dist is None:
+            return 0
+        if dist <= 1:
+            return 6
+        if dist <= 2:
+            return 4
+        if dist <= 3:
+            return 2
+        return 0
+
+    def genre_jaccard(set_a, set_b):
+        """Jaccard similarity on genre words, not just exact genre strings."""
+        words_a = set()
+        for g in set_a:
+            words_a.update(g.lower().split())
+        words_b = set()
+        for g in set_b:
+            words_b.update(g.lower().split())
+        # Remove noise words
+        noise = {"music", "new", "contemporary", "modern"}
+        words_a -= noise
+        words_b -= noise
+        if not words_a or not words_b:
+            return 0.0
+        intersection = words_a & words_b
+        union = words_a | words_b
+        return len(intersection) / len(union)
+
+    # ── Step 5: Score candidates (new formula) ──
+    seed_genre_set = set(style_queries)
+
+    # Count how many style queries each artist matched
+    artist_style_hits: dict[str, int] = {}
+    for style in style_queries[:6]:
+        resp2 = None  # We already searched above, track via found_artists
+    # Re-derive from found_artists: each artist has matched_style
+    for aid, ainfo in found_artists.items():
+        artist_style_hits[aid] = artist_style_hits.get(aid, 0) + 1
 
     results = []
+    from datetime import datetime, timezone, timedelta
+    now = datetime.now(timezone.utc)
+    six_months_ago = now - timedelta(days=180)
+    one_year_ago = now - timedelta(days=365)
+
     for cand in candidates:
         t = cand["track_data"]
         pop = t.get("popularity", 50)
         source_artist = cand["source_artist"]
         matched_style = cand["matched_style"]
         artist_genres = cand["artist_genres"]
+        cand_feat = features_by_provider_id.get(t.get("id"), {})
 
         score = 0.0
         reasons = []
 
-        # Style match bonus (up to 35 points)
-        # Track was found via an artist who matched a style query
-        score += 30
-        reasons.append(f"Style: {matched_style}")
+        # ── 1. Audio feature similarity (up to 30pts) ──
+        audio_pts = 0.0
+        cand_bpm = cand_feat.get("bpm") or cand_feat.get("tempo")
+        cand_energy = cand_feat.get("energy")
+        cand_valence = cand_feat.get("valence")
+        cand_danceability = cand_feat.get("danceability")
 
-        # Genre overlap with seed styles (up to 25 points)
-        genre_overlap = seed_genre_set & artist_genres
-        if genre_overlap:
-            score += min(25, len(genre_overlap) * 10)
-        else:
-            # Fuzzy: check word overlap
-            track_genre_words = set()
+        has_audio = False
+        if seed_bpm and cand_bpm:
+            has_audio = True
+            # BPM similarity: within 10 BPM = full points, scales down to 40 BPM diff = 0
+            bpm_diff = abs(seed_bpm - cand_bpm)
+            # Handle double/half time (e.g., 75 BPM vs 150 BPM)
+            half_diff = abs(seed_bpm - cand_bpm * 2)
+            double_diff = abs(seed_bpm * 2 - cand_bpm)
+            bpm_diff = min(bpm_diff, half_diff, double_diff)
+            bpm_score = max(0, 12 - bpm_diff * 0.4)  # up to 12pts
+            audio_pts += bpm_score
+            if bpm_diff <= 5:
+                reasons.append(f"BPM match ({int(cand_bpm)})")
+
+        # Vibe vector: energy + valence + danceability (up to 18pts)
+        vibe_components = 0
+        vibe_distance = 0.0
+        for seed_v, cand_v, weight in [
+            (seed_energy, cand_energy, 1.0),
+            (seed_valence, cand_valence, 0.8),
+            (seed_danceability, cand_danceability, 0.7),
+        ]:
+            if seed_v is not None and cand_v is not None:
+                has_audio = True
+                vibe_components += 1
+                vibe_distance += weight * ((seed_v - cand_v) ** 2)
+
+        if vibe_components > 0:
+            # Normalize: max possible distance ≈ 2.5 (all components at max diff)
+            vibe_distance = (vibe_distance / vibe_components) ** 0.5
+            vibe_pts = max(0, 18 * (1 - vibe_distance / 0.6))  # 0.6 diff = 0 pts
+            audio_pts += vibe_pts
+            if vibe_distance < 0.15:
+                reasons.append("Vibe match")
+
+        score += min(30, audio_pts)
+        if has_audio and audio_pts >= 20:
+            reasons.append("Audio similarity")
+
+        # ── 2. Key compatibility (up to 10pts) ──
+        cand_key = cand_feat.get("key")
+        cand_mode = cand_feat.get("mode")
+        key_pts = key_compatibility_score(seed_key, seed_mode, cand_key, cand_mode)
+        score += key_pts
+        if key_pts >= 7:
+            reasons.append("Key compatible")
+
+        # ── 3. Genre similarity — Jaccard (up to 25pts) ──
+        jaccard = genre_jaccard(seed_genre_set, artist_genres)
+        genre_pts = round(jaccard * 25, 1)
+        score += genre_pts
+        if jaccard > 0:
+            # Find best matching genre for display
+            best_genre = matched_style
             for g in artist_genres:
-                track_genre_words.update(g.lower().split())
-            word_overlap = seed_genre_words & track_genre_words
-            if word_overlap:
-                score += min(15, len(word_overlap) * 6)
-                reasons.append(f"Related: {', '.join(list(word_overlap)[:2])}")
+                if g.lower() in [s.lower() for s in seed_genre_set]:
+                    best_genre = g
+                    break
+            reasons.append(f"Style: {best_genre}")
 
-        # Artist popularity proximity to seed artist (up to 15 points)
-        # Underground artists closer to the seed's level are more relevant
-        art_pop_diff = abs(source_artist["popularity"] - seed_artist_pop)
-        if art_pop_diff < 40:
-            score += max(0, 15 - art_pop_diff * 0.375)
+        # ── 4. Graduated style match (up to 15pts) ──
+        # Based on how many style queries matched this artist
+        hits = artist_style_hits.get(source_artist["id"], 1)
+        total_styles = len(style_queries[:6])
+        style_ratio = hits / max(1, total_styles)
+        style_pts = round(style_ratio * 15, 1)
+        score += style_pts
 
-        # Duration similarity (up to 5 points)
-        if t.get("duration_ms") and seed.duration_ms:
-            dur_diff = abs(t["duration_ms"] - seed.duration_ms) / 1000
-            if dur_diff < 45:
-                score += max(0, 5 - dur_diff * 0.11)
-
-        # Underground bonus (up to 10 points)
+        # ── 5. Underground bonus (up to 10pts) ──
         if pop < 5:
             score += 10
+            reasons.append("Deep underground")
         elif pop < 15:
             score += 7
+            reasons.append("Hidden gem")
         elif pop < 25:
             score += 4
 
-        # Collaboration check: if track features seed artist
+        # ── 6. Recency boost (up to 5pts) ──
+        release_date_str = t.get("album", {}).get("release_date", "")
+        try:
+            if len(release_date_str) >= 10:
+                rd = datetime.strptime(release_date_str[:10], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+            elif len(release_date_str) == 4:
+                rd = datetime(int(release_date_str), 1, 1, tzinfo=timezone.utc)
+            else:
+                rd = None
+            if rd:
+                if rd >= six_months_ago:
+                    score += 5
+                    reasons.append("New release")
+                elif rd >= one_year_ago:
+                    score += 3
+        except Exception:
+            pass
+
+        # ── 7. Collaboration bonus (5pts, down from 15) ──
         track_artist_names = set(a.get("name", "").lower() for a in t.get("artists", []))
         if seed_artist_name.lower() in track_artist_names:
-            score += 15
+            score += 5
             reasons.append("Features seed artist")
 
         score = round(min(100, score), 1)
@@ -562,10 +764,16 @@ def discover_underground(
         if t.get("album", {}).get("images"):
             artwork = t["album"]["images"][0]["url"]
 
-        feat = features_by_provider_id.get(t.get("id"), {})
-        bpm = feat.get("bpm") or feat.get("tempo")
-        key_val = feat.get("key")
-        energy_val = feat.get("energy")
+        bpm_display = cand_bpm
+        key_display = cand_key
+        energy_display = cand_energy
+
+        # Convert key number to note name for display
+        KEY_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+        key_label = None
+        if cand_key is not None and isinstance(cand_key, int) and 0 <= cand_key <= 11:
+            mode_label = "maj" if cand_mode == 1 else "min"
+            key_label = f"{KEY_NAMES[cand_key]} {mode_label}"
 
         results.append({
             "track": {
@@ -578,9 +786,11 @@ def discover_underground(
                 "provider_id": t["id"],
                 "preview_url": t.get("preview_url"),
                 "artwork_url": artwork,
-                "bpm": bpm,
-                "key": key_val,
-                "energy": energy_val,
+                "bpm": round(bpm_display) if bpm_display else None,
+                "key": key_label or key_display,
+                "energy": round(energy_display, 3) if energy_display is not None else None,
+                "valence": round(cand_valence, 3) if cand_valence is not None else None,
+                "danceability": round(cand_danceability, 3) if cand_danceability is not None else None,
             },
             "similarity_score": score,
             "reasons": reasons,

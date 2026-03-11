@@ -1,12 +1,42 @@
 ﻿"use client";
 
 import { Suspense, useEffect, useState, useRef, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { playTrackGlobal } from "@/components/PlayableTrack";
 import { api } from "@/lib/api";
 import Nav from "@/components/Nav";
 import { useRouter, useSearchParams } from "next/navigation";
 
-type CompareMode = "artists" | "genres" | "tracks";
+const SoundLineageGraph = dynamic(() => import("@/components/compare/SoundLineageGraph"), { ssr: false });
+const AlbumCompareView = dynamic(() => import("@/components/compare/AlbumCompareView"), { ssr: false });
+
+type CompareMode = "artists" | "genres" | "tracks" | "sound_lineage" | "albums";
+
+type CompareDraftV1 = {
+  version: 1;
+  updatedAt: string;
+  state: {
+    mode: CompareMode;
+    inputs: string[];
+    expandedSections: Record<string, boolean>;
+    result?: any;
+    allProfiles?: any[];
+    topTracksMap?: Record<string, any[]>;
+    error?: string;
+    modeSessions?: Partial<Record<CompareMode, {
+      inputs: string[];
+      expandedSections: Record<string, boolean>;
+      result: any;
+      allProfiles: any[];
+      topTracksMap: Record<string, any[]>;
+      error: string;
+    }>>;
+  };
+};
+
+const COMPARE_DRAFT_VERSION = 1;
+const COMPARE_DRAFT_PREFIX = "compare:draft:";
+const COMPARE_DRAFT_FALLBACK_KEY = `${COMPARE_DRAFT_PREFIX}guest`;
 
 const MODES: { id: CompareMode; label: string; icon: ReactNode }[] = [
   {
@@ -20,6 +50,14 @@ const MODES: { id: CompareMode; label: string; icon: ReactNode }[] = [
   {
     id: "tracks", label: "Tracks",
     icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>,
+  },
+  {
+    id: "sound_lineage", label: "Sound Lineage",
+    icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 18v-2a4 4 0 0 1 4-4h4"/><path d="M20 6v2a4 4 0 0 1-4 4h-4"/><circle cx="8" cy="6" r="3"/><circle cx="16" cy="18" r="3"/></svg>,
+  },
+  {
+    id: "albums", label: "Albums",
+    icon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="12" r="4"/></svg>,
   },
 ];
 
@@ -63,6 +101,14 @@ const SUGGESTIONS: Record<CompareMode, [string, string][][]> = {
     [["Knife Talk", "Fair Trade"], ["Wait For U", "Love You Better"], ["First Class", "Churchill Downs"], ["Big Energy", "Super Freaky Girl"], ["Creepin'", "Die For You"], ["Snooze", "Kill Bill"]],
     [["Not Like Us", "Euphoria"], ["Like That", "Family Matters"], ["luther", "tv off"], ["Timeless", "All The Stars"], ["Money Trees", "Backseat Freestyle"], ["Poetic Justice", "Bitch Don't Kill My Vibe"]],
   ],
+  sound_lineage: [
+    [["The Weeknd", "Michael Jackson"], ["Drake", "Lil Wayne"], ["Kendrick Lamar", "2Pac"], ["Travis Scott", "Kanye West"], ["Frank Ocean", "Stevie Wonder"], ["Future", "T-Pain"]],
+    [["Playboi Carti", "Chief Keef"], ["Yeat", "Playboi Carti"], ["SZA", "Aaliyah"], ["Brent Faiyaz", "The Weeknd"], ["Central Cee", "Skepta"], ["Burna Boy", "Fela Kuti"]],
+  ],
+  albums: [
+    [["Astroworld", "DAMN."], ["After Hours", "Blonde"], ["Take Care", "Channel Orange"], ["Die Lit", "Whole Lotta Red"], ["DS2", "Rodeo"], ["Graduation", "Tha Carter III"]],
+    [["Heroes & Villains", "Utopia"], ["SOS", "Ctrl"], ["Good Kid, M.A.A.D City", "2014 Forest Hills Drive"], ["My Beautiful Dark Twisted Fantasy", "To Pimp a Butterfly"], ["I Never Liked You", "Her Loss"], ["Views", "Starboy"]],
+  ],
 };
 
 const ALL_GENRES = [
@@ -98,14 +144,16 @@ function AutoInput({ value, onChange, placeholder, color, label, onSelect, mode,
           setSuggestions(filtered.map(g => ({ id: g, name: g, sub: "Genre" })));
           setShowSuggestions(true);
         } else {
-          const type = mode === "artists" ? "artist" : "track";
+          const type = mode === "artists" || mode === "sound_lineage" ? "artist" : mode === "albums" ? "album" : "track";
           const data = await api.spotifySearch(value, type, 6);
-          const items = type === "artist" ? data?.artists?.items : data?.tracks?.items;
+          const items = type === "artist" ? data?.artists?.items : type === "album" ? data?.albums?.items : data?.tracks?.items;
           setSuggestions((items || []).map((item: any) => ({
             id: item.id, name: item.name,
             image: item.images?.[2]?.url || item.album?.images?.[2]?.url,
             sub: type === "artist"
               ? (item.genres?.slice(0, 2).join(", ") || `${((item.followers?.total || 0) / 1000).toFixed(0)}K followers`)
+              : type === "album"
+              ? item.artists?.[0]?.name
               : item.artists?.[0]?.name,
           })));
           setShowSuggestions(true);
@@ -184,6 +232,7 @@ function ComparisonSkeleton({ cols }: { cols: number }) {
   );
 }
 
+
 /* ── Helpers ─────────────────────────────────────── */
 
 const confidenceColor = (c: number) => c >= 80 ? "#22c55e" : c >= 60 ? "#f59e0b" : "#ef4444";
@@ -194,6 +243,75 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 const moodLabel = (v: number) => v > 0.6 ? "Euphoric" : v > 0.4 ? "Neutral" : v > 0.2 ? "Melancholic" : "Dark";
 const energyLabel = (v: number) => v > 0.7 ? "Explosive" : v > 0.4 ? "Moderate" : "Chill";
 
+const decodeBase64Url = (value: string) => {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const pad = normalized.length % 4;
+  const padded = normalized + (pad ? "=".repeat(4 - pad) : "");
+  try {
+    return atob(padded);
+  } catch {
+    return "";
+  }
+};
+
+const getCompareDraftStorageKey = () => {
+  if (typeof window === "undefined") return COMPARE_DRAFT_FALLBACK_KEY;
+
+  try {
+    const token = api.getToken();
+    if (!token) return COMPARE_DRAFT_FALLBACK_KEY;
+    const payload = token.split(".")[1];
+    if (!payload) return COMPARE_DRAFT_FALLBACK_KEY;
+
+    const parsed = JSON.parse(decodeBase64Url(payload) || "{}") as Record<string, any>;
+    const rawUser =
+      parsed.username ||
+      parsed.preferred_username ||
+      parsed.email ||
+      parsed.sub ||
+      parsed.user_id ||
+      parsed.id;
+
+    const user = String(rawUser || "").trim().toLowerCase();
+    if (!user) return COMPARE_DRAFT_FALLBACK_KEY;
+
+    const safeUser = user.replace(/[^a-z0-9._-]/g, "_").slice(0, 80);
+    return `${COMPARE_DRAFT_PREFIX}${safeUser || "guest"}`;
+  } catch {
+    return COMPARE_DRAFT_FALLBACK_KEY;
+  }
+};
+
+const isCompareMode = (value: unknown): value is CompareMode => {
+  return value === "artists" || value === "genres" || value === "tracks" || value === "sound_lineage" || value === "albums";
+};
+
+const parseCompareDraft = (raw: string | null): CompareDraftV1 | null => {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as CompareDraftV1;
+    if (parsed?.version !== COMPARE_DRAFT_VERSION) return null;
+    if (!parsed.state || !isCompareMode(parsed.state.mode) || !Array.isArray(parsed.state.inputs)) return null;
+    return {
+      version: 1,
+      updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : new Date().toISOString(),
+      state: {
+        mode: parsed.state.mode,
+        inputs: parsed.state.inputs.map((v) => String(v ?? "")).slice(0, 4),
+        expandedSections: parsed.state.expandedSections && typeof parsed.state.expandedSections === "object"
+          ? parsed.state.expandedSections
+          : {},
+        result: parsed.state.result ?? null,
+        allProfiles: Array.isArray(parsed.state.allProfiles) ? parsed.state.allProfiles : [],
+        topTracksMap: parsed.state.topTracksMap && typeof parsed.state.topTracksMap === "object" ? parsed.state.topTracksMap : {},
+        error: typeof parsed.state.error === "string" ? parsed.state.error : "",
+        modeSessions: parsed.state.modeSessions && typeof parsed.state.modeSessions === "object" ? parsed.state.modeSessions : {},
+      },
+    };
+  } catch {
+    return null;
+  }
+};
 
 const summarizeInsight = (answer: string) => {
   if (!answer) return [] as string[];
@@ -306,9 +424,41 @@ function ComparePageInner() {
   const [topTracksMap, setTopTracksMap] = useState<Record<string, any[]>>({});
   const [suggestionWindowStart, setSuggestionWindowStart] = useState(0);
   const [currentSuggestions, setCurrentSuggestions] = useState<[string, string][]>([]);
+  const [draftStorageKey, setDraftStorageKey] = useState(COMPARE_DRAFT_FALLBACK_KEY);
+  const [savedDraft, setSavedDraft] = useState<CompareDraftV1 | null>(null);
+  const [draftHydrated, setDraftHydrated] = useState(false);
+  const [modeSessions, setModeSessions] = useState<Partial<Record<CompareMode, {
+    inputs: string[];
+    expandedSections: Record<string, boolean>;
+    result: any;
+    allProfiles: any[];
+    topTracksMap: Record<string, any[]>;
+    error: string;
+  }>>>({});
   const resultsRef = useRef<HTMLDivElement>(null);
+  const draftWriteTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
+
+  const applyDraft = (draft: CompareDraftV1) => {
+    setMode(draft.state.mode);
+    setInputs(draft.state.inputs.length >= 2 ? draft.state.inputs : ["", ""]);
+    setExpandedSections(draft.state.expandedSections || {});
+    setResult(draft.state.result ?? null);
+    setAllProfiles(Array.isArray(draft.state.allProfiles) ? draft.state.allProfiles : []);
+    setTopTracksMap(draft.state.topTracksMap || {});
+    setError(typeof draft.state.error === "string" ? draft.state.error : "");
+    setModeSessions(draft.state.modeSessions || {});
+  };
+
+  const clearDraft = () => {
+    if (typeof window === "undefined") return;
+    localStorage.removeItem(draftStorageKey);
+    if (draftStorageKey !== COMPARE_DRAFT_FALLBACK_KEY) {
+      localStorage.removeItem(COMPARE_DRAFT_FALLBACK_KEY);
+    }
+    setSavedDraft(null);
+  };
 
   const showResults = !!result && !loading;
   const filledInputs = inputs.filter(i => i.trim());
@@ -319,6 +469,39 @@ function ComparePageInner() {
 
   useEffect(() => { if (!api.getToken()) router.push("/login?redirect=/compare"); }, []);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const key = getCompareDraftStorageKey();
+    setDraftStorageKey(key);
+
+    const rawCurrent = localStorage.getItem(key);
+    const parsedCurrent = parseCompareDraft(rawCurrent);
+
+    if (parsedCurrent) {
+      setSavedDraft(parsedCurrent);
+      applyDraft(parsedCurrent);
+      setDraftHydrated(true);
+      return;
+    }
+
+    const rawFallback = key !== COMPARE_DRAFT_FALLBACK_KEY
+      ? localStorage.getItem(COMPARE_DRAFT_FALLBACK_KEY)
+      : null;
+    const parsedFallback = parseCompareDraft(rawFallback);
+
+    if (parsedFallback) {
+      setSavedDraft(parsedFallback);
+      applyDraft(parsedFallback);
+      localStorage.setItem(key, JSON.stringify(parsedFallback));
+      localStorage.removeItem(COMPARE_DRAFT_FALLBACK_KEY);
+    } else if (rawCurrent) {
+      // Corrupted JSON or unsupported payload; remove so future restores don't keep failing.
+      localStorage.removeItem(key);
+    }
+
+    setDraftHydrated(true);
+  }, []);
+
   // Prefill from query params: /compare?mode=tracks&a=Song&b=Artist
   const autoTriggeredRef = useRef(false);
   useEffect(() => {
@@ -326,7 +509,7 @@ function ComparePageInner() {
     const b = searchParams.get("b") || "";
     const m = (searchParams.get("mode") || "").toLowerCase();
 
-    if (m === "artists" || m === "genres" || m === "tracks") {
+    if (m === "artists" || m === "genres" || m === "tracks" || m === "sound_lineage" || m === "albums") {
       setMode(m as CompareMode);
     }
 
@@ -392,11 +575,76 @@ function ComparePageInner() {
     if (showResults && resultsRef.current) resultsRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [showResults]);
 
+  useEffect(() => {
+    if (!draftHydrated || typeof window === "undefined") return;
+
+    const nextDraft: CompareDraftV1 = {
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      state: {
+        mode,
+        inputs,
+        expandedSections,
+        result: result ?? null,
+        allProfiles,
+        topTracksMap,
+        error,
+        modeSessions,
+      },
+    };
+
+    if (draftWriteTimeoutRef.current) clearTimeout(draftWriteTimeoutRef.current);
+    draftWriteTimeoutRef.current = setTimeout(() => {
+      try {
+        localStorage.setItem(draftStorageKey, JSON.stringify(nextDraft));
+        setSavedDraft(nextDraft);
+      } catch {
+        // Ignore quota/security errors gracefully.
+      }
+    }, 400);
+
+    return () => {
+      if (draftWriteTimeoutRef.current) clearTimeout(draftWriteTimeoutRef.current);
+    };
+  }, [draftHydrated, draftStorageKey, mode, inputs, expandedSections, result, allProfiles, topTracksMap, error, modeSessions]);
+
   const toggleSection = (key: string) => setExpandedSections(p => ({ ...p, [key]: !p[key] }));
   const updateInput = (idx: number, val: string) => setInputs(p => { const n = [...p]; n[idx] = val; return n; });
   const addSlot = () => { if (inputs.length < 4) setInputs(p => [...p, ""]); };
   const removeSlot = (idx: number) => { if (inputs.length > 2) setInputs(p => p.filter((_, i) => i !== idx)); };
   const swapInputs = (i: number, j: number) => setInputs(p => { const n = [...p]; [n[i], n[j]] = [n[j], n[i]]; return n; });
+
+  const switchMode = (nextMode: CompareMode) => {
+    if (nextMode === mode) return;
+    const snapshot = {
+      inputs,
+      expandedSections,
+      result,
+      allProfiles,
+      topTracksMap,
+      error,
+    };
+    const updatedSessions = { ...modeSessions, [mode]: snapshot };
+    setModeSessions(updatedSessions);
+
+    const target = updatedSessions[nextMode];
+    setMode(nextMode);
+    if (target) {
+      setInputs(target.inputs?.length >= 2 ? target.inputs : ["", ""]);
+      setExpandedSections(target.expandedSections || {});
+      setResult(target.result ?? null);
+      setAllProfiles(Array.isArray(target.allProfiles) ? target.allProfiles : []);
+      setTopTracksMap(target.topTracksMap || {});
+      setError(target.error || "");
+    } else {
+      setResult(null);
+      setAllProfiles([]);
+      setTopTracksMap({});
+      setInputs(["", ""]);
+      setExpandedSections({});
+      setError("");
+    }
+  };
 
   const goBack = () => { setResult(null); setAllProfiles([]); setTopTracksMap({}); };
   const resetAll = () => { setResult(null); setAllProfiles([]); setTopTracksMap({}); setInputs(["", ""]); setError(""); };
@@ -431,6 +679,8 @@ function ComparePageInner() {
       let prompt = "";
       if (mode === "artists") prompt = `compare artists ${filled[0]} vs ${filled[1]}`;
       else if (mode === "genres") prompt = `compare genres ${filled[0]} vs ${filled[1]}`;
+      else if (mode === "sound_lineage") prompt = `sound lineage ${filled[0]} vs ${filled[1]}`;
+      else if (mode === "albums") prompt = `compare albums ${filled[0]} vs ${filled[1]}`;
       else prompt = `compare tracks ${filled[0]} vs ${filled[1]}`;
 
       const data = await api.askMusicCompare(prompt);
@@ -458,6 +708,10 @@ function ComparePageInner() {
             ? `compare genres ${filled[0]} vs ${item}`
             : mode === "artists"
             ? `compare artists ${filled[0]} vs ${item}`
+            : mode === "sound_lineage"
+            ? `sound lineage ${filled[0]} vs ${item}`
+            : mode === "albums"
+            ? `compare albums ${filled[0]} vs ${item}`
             : `compare tracks ${filled[0]} vs ${item}`;
           return api.askMusicCompare(ep)
             .then((resp) => {
@@ -508,10 +762,21 @@ function ComparePageInner() {
 
   const colCount = allProfiles.length || filledInputs.length || 2;
   const compareIntent = String(result?.intent || "").toLowerCase();
-  const isGenre = compareIntent.includes("compare_genre");
-  const isTrack = compareIntent.includes("compare_track");
+  const lastIntentRef = useRef("");
+  useEffect(() => {
+    if (!compareIntent) return;
+    if (lastIntentRef.current && lastIntentRef.current !== compareIntent) {
+      setExpandedSections({});
+    }
+    lastIntentRef.current = compareIntent;
+  }, [compareIntent]);
+  const isSoundLineage = mode === "sound_lineage";
+  const isAlbums = mode === "albums";
+  const isGenre = mode === "genres" || compareIntent.includes("compare_genre");
+  const isTrack = mode === "tracks" || compareIntent.includes("compare_track");
   const intel = result?.genre_intel;
   const answerFallbackLines = summarizeInsight(result?.answer || "");
+  const singularLabel = mode === "sound_lineage" ? "Artist" : mode === "albums" ? "Album" : currentMode.label.slice(0, -1);
 
   return (
     <div className="flex flex-col" style={{ background: "var(--bg-primary)", minHeight: "100dvh" }} onKeyDown={handleKeyDown}>
@@ -522,7 +787,7 @@ function ComparePageInner() {
         .compare-marquee:hover { animation-play-state: paused; }
       `}</style>
       <div className="flex-1 flex items-center justify-center" style={{ paddingBottom: 120 }}>
-      <div className={`w-full px-4 sm:px-6 ${showResults || loading ? "py-8" : ""}`} style={{ maxWidth: 880, margin: "0 auto" }}>
+      <div className={`w-full px-4 sm:px-6 compare-page-container ${showResults || loading ? "py-8" : ""}`} style={{ maxWidth: 880, margin: "0 auto" }}>
 
         {/* ── PAGE HEADER ── */}
         <div className="text-center mb-10 animate-fade-up">
@@ -530,12 +795,32 @@ function ComparePageInner() {
           <p className="text-sm" style={{ color: "var(--text-secondary)" }}>Side-by-side AI-powered analysis</p>
         </div>
 
+
+
+        {/* ── Draft control (no-results only) ── */}
+        {draftHydrated && !showResults && (
+          <div className="flex justify-center mb-4 animate-fade-up">
+            <button
+              onClick={() => { clearDraft(); resetAll(); }}
+              className="rounded-full text-[12px] font-medium transition-all duration-200"
+              style={{
+                padding: "7px 14px",
+                background: "rgba(255,255,255,0.04)",
+                border: "1px solid var(--border-subtle)",
+                color: "var(--text-secondary)",
+                cursor: "pointer",
+              }}
+            >
+              Clear draft
+            </button>
+          </div>
+        )}
+
         {/* ── MODE SELECTOR ── */}
-        {!showResults && (
           <div className="flex justify-center mb-8 sm:mb-10 animate-fade-up">
-            <div className="inline-flex gap-1 rounded-full p-[5px]" style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)" }}>
+            <div className="inline-flex gap-1 rounded-full p-[5px] compare-mode-tabs" style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)" }}>
               {MODES.map((m) => (
-                <button key={m.id} onClick={() => { setMode(m.id); resetAll(); }}
+                <button key={m.id} onClick={() => switchMode(m.id)}
                   className="flex items-center gap-[6px] rounded-full text-[13px] font-medium transition-all duration-200"
                   style={{
                     padding: "8px 18px",
@@ -551,13 +836,12 @@ function ComparePageInner() {
               ))}
             </div>
           </div>
-        )}
 
         {/* ── INPUT SECTION ── */}
         {!showResults && !loading && (
           <div className="animate-fade-up space-y-10">
             {/* Input row */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3 compare-inputs-row">
               {inputs.map((val, idx) => (
                 <div key={idx} className="contents">
                   {idx > 0 && (
@@ -565,14 +849,14 @@ function ComparePageInner() {
                       <button onClick={() => swapInputs(idx - 1, idx)} className="w-7 h-7 rounded-lg flex items-center justify-center transition-all duration-200 hover:bg-white/10" style={{ color: "var(--text-secondary)" }} title="Swap">
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
                       </button>
-                      <div className="w-9 h-9 rounded-full flex items-center justify-center text-[10px] font-bold tracking-wider shrink-0"
+                      <div className="w-9 h-9 rounded-full flex items-center justify-center text-[10px] font-bold tracking-wider shrink-0 compare-vs-badge"
                         style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", color: "var(--text-secondary)" }}>VS</div>
                     </div>
                   )}
                   <AutoInput
                     value={val} onChange={(v) => updateInput(idx, v)}
                     placeholder={`Search ${currentMode.label.toLowerCase()}...`}
-                    color={SLOT_COLORS[idx]} label={`${currentMode.label.slice(0, -1)} ${SLOT_LABELS[idx]}`}
+                    color={SLOT_COLORS[idx]} label={`${singularLabel} ${SLOT_LABELS[idx]}`}
                     onSelect={(n) => updateInput(idx, n)} mode={mode}
                     canRemove={inputs.length > 2} onRemove={() => removeSlot(idx)}
                   />
@@ -588,7 +872,7 @@ function ComparePageInner() {
                   style={{ padding: "8px 20px", background: "rgba(255,255,255,0.05)", border: "1px solid var(--border-subtle)", color: "var(--text-secondary)", cursor: "pointer" }}
                   onMouseEnter={e => { e.currentTarget.style.background = "rgba(255,255,255,0.08)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.18)"; e.currentTarget.style.color = "#fff"; }}
                   onMouseLeave={e => { e.currentTarget.style.background = "rgba(255,255,255,0.05)"; e.currentTarget.style.borderColor = "var(--border-subtle)"; e.currentTarget.style.color = "var(--text-secondary)"; }}>
-                  + Add {currentMode.label.slice(0, -1)}
+                  + Add {singularLabel}
                 </button>
               )}
               <button onClick={runCompare} disabled={!canCompare}
@@ -635,7 +919,7 @@ function ComparePageInner() {
               const marqueeItems = [...allSuggestions, ...allSuggestions];
 
               return (
-                <div style={{ marginTop: 40, textAlign: "center" }}>
+                <div className="compare-popular-grid" style={{ marginTop: 40, textAlign: "center" }}>
                   <p className="text-[11px] font-semibold uppercase" style={{ letterSpacing: "0.08em", color: "var(--text-dim)", marginBottom: 16 }}>Popular Comparisons</p>
                   <div style={{ overflow: "hidden", margin: "0 -16px", padding: "8px 0", maskImage: "linear-gradient(90deg, transparent 0%, black 8%, black 92%, transparent 100%)", WebkitMaskImage: "linear-gradient(90deg, transparent 0%, black 8%, black 92%, transparent 100%)" }}>
                     <div className="compare-marquee" style={{ display: "flex", gap: 10, width: "max-content" }}>
@@ -696,6 +980,16 @@ function ComparePageInner() {
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: "inline", verticalAlign: "middle", marginRight: 3 }}><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
                   Swap
                 </button>
+                <button
+                  onClick={() => {
+                    clearDraft();
+                    resetAll();
+                  }}
+                  className="text-xs px-3 py-1.5 rounded-lg font-medium transition-all duration-200 hover:bg-white/10"
+                  style={{ color: "#fca5a5", border: "1px solid rgba(239,68,68,.25)" }}
+                >
+                  Start fresh
+                </button>
                 <button onClick={copyResults} className="text-xs px-3 py-1.5 rounded-lg font-medium transition-all duration-200 hover:bg-white/10" style={{ color: copied ? "#22c55e" : "var(--text-secondary)", border: "1px solid var(--border-subtle)" }}>
                   {copied ? "Copied" : "Copy"}
                 </button>
@@ -708,11 +1002,107 @@ function ComparePageInner() {
               </div>
             </div>
 
+            {/* ── SOUND LINEAGE RESULTS ── */}
+            {isSoundLineage && (
+              <>
+                <div className="glass p-5 rounded-2xl">
+                  <h3 className="text-[13px] font-semibold mb-2" style={{ color: "var(--text-primary)" }}>Sound Lineage Map</h3>
+                  <p className="text-[12px] mb-4" style={{ color: "var(--text-secondary)" }}>
+                    Interactive neural graph showing how each artist&apos;s sound evolved and where influence chains overlap.
+                    <br />
+                    <span style={{ color: "var(--text-dim)" }}>Purple = {filledInputs[0] || "Artist A"}, Blue = {filledInputs[1] || "Artist B"}, Cyan = shared DNA. Click nodes for details. Drag to rearrange.</span>
+                  </p>
+                  <SoundLineageGraph artists={filledInputs.slice(0, 2)} apiData={result} />
+                </div>
+
+                {/* Lineage chains */}
+                {(result?.lineage_a?.length > 0 || result?.lineage_b?.length > 0) && (
+                  <div className="gap-4 animate-fade-up compare-results-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", animationDelay: "0.05s" }}>
+                    {[result?.lineage_a, result?.lineage_b].map((chain: string[] | undefined, idx: number) => (
+                      <div key={idx} className="glass p-4 rounded-2xl">
+                        <div className="flex items-center gap-2 mb-3">
+                          <div className="w-1 h-4 rounded-full" style={{ background: SLOT_COLORS[idx] }} />
+                          <h4 className="text-[12px] font-semibold" style={{ color: SLOT_COLORS[idx] }}>
+                            {filledInputs[idx] || `Artist ${idx === 0 ? "A" : "B"}`} — Influence Chain
+                          </h4>
+                        </div>
+                        {chain && chain.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {chain.map((name: string, i: number) => (
+                              <span key={i} className="text-[10px] px-2.5 py-1 rounded-full font-medium" style={{
+                                background: `${SLOT_COLORS[idx]}15`,
+                                color: SLOT_COLORS[idx],
+                                border: `1px solid ${SLOT_COLORS[idx]}25`,
+                              }}>{name}</span>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-[11px]" style={{ color: "var(--text-dim)" }}>No unique influences mapped</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Shared influences */}
+                {result?.shared_influences?.length > 0 && (
+                  <div className="glass p-4 rounded-2xl animate-fade-up" style={{ animationDelay: "0.1s" }}>
+                    <div className="flex items-center gap-2 mb-3">
+                      <div className="w-1 h-4 rounded-full" style={{ background: "#22d3ee" }} />
+                      <h4 className="text-[12px] font-semibold" style={{ color: "#22d3ee" }}>Shared Musical DNA</h4>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {result.shared_influences.map((name: string, i: number) => (
+                        <span key={i} className="text-[10px] px-2.5 py-1 rounded-full font-medium" style={{
+                          background: "rgba(34,211,238,0.1)",
+                          color: "#22d3ee",
+                          border: "1px solid rgba(34,211,238,0.25)",
+                        }}>{name}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Genre lineage */}
+                {result?.genre_lineage && (
+                  <div className="glass p-4 rounded-2xl animate-fade-up" style={{ animationDelay: "0.15s" }}>
+                    <p className="text-[12px] leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                      <span className="font-semibold" style={{ color: "var(--text-primary)" }}>Genre Lineage: </span>
+                      {result.genre_lineage}
+                    </p>
+                  </div>
+                )}
+
+                {/* Answer text sections for lineage */}
+                {answerFallbackLines.length > 0 && (
+                  <div className="glass p-5 rounded-2xl animate-fade-up" style={{ animationDelay: "0.2s" }}>
+                    <h3 className="text-[13px] font-semibold mb-4 flex items-center gap-2" style={{ color: "var(--text-primary)" }}>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--accent-primary)" }}><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"/><path d="M12 16v-4M12 8h.01"/></svg>
+                      Lineage Analysis
+                    </h3>
+                    <div className="space-y-2">
+                      {answerFallbackLines.map((line, i) => (
+                        <div key={i} className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "var(--bg-surface)" }}>
+                          <span className="text-[10px] mt-0.5 shrink-0" style={{ color: "var(--accent-primary)" }}>▸</span>
+                          <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>{line}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* ── ALBUM RESULTS ── */}
+            {isAlbums && (
+              <AlbumCompareView albums={filledInputs} apiData={result} slotColors={SLOT_COLORS} />
+            )}
+
             {/* ── GENRE RESULTS ── */}
             {isGenre && (
               <>
                 {/* Genre identity stat cards */}
-                <div className="gap-4 animate-fade-up" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)`, animationDelay: "0.05s" }}>
+                <div className="gap-4 animate-fade-up compare-results-grid" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)`, animationDelay: "0.05s" }}>
                   {allProfiles.map((p, i) => (
                     <div key={i} className="glass p-5 rounded-2xl">
                       <div className="flex items-center gap-2 mb-4">
@@ -770,7 +1160,7 @@ function ComparePageInner() {
                         )}
 
                         {isOpen && sec.layout === "side_by_side" && (
-                          <div style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
+                          <div className="compare-results-grid" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
                             {allProfiles.map((profile, colIdx) => {
                               const items = colIdx === 0 ? (sec.a?.items || [])
                                 : colIdx === 1 ? (sec.b?.items || [])
@@ -829,10 +1219,10 @@ function ComparePageInner() {
             )}
 
             {/* ── ARTIST RESULTS ── */}
-            {!isGenre && !isTrack && (
+            {!isGenre && !isTrack && !isSoundLineage && !isAlbums && (
               <>
                 {/* Profile cards */}
-                <div className="gap-4 animate-fade-up" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)`, animationDelay: "0.05s" }}>
+                <div className="gap-4 animate-fade-up compare-results-grid" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)`, animationDelay: "0.05s" }}>
                   {allProfiles.map((p, i) => (
                     <div key={i} className="glass p-5 rounded-2xl">
                       <div className="flex items-center gap-3 mb-4">
@@ -912,7 +1302,7 @@ function ComparePageInner() {
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.5 }}><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2z"/><path d="M12 6v6l4 2"/></svg>
                         Popularity
                       </h3>
-                      <div className="gap-6" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
+                      <div className="gap-6 compare-results-grid" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
                         {allProfiles.map((p, i) => (
                           <div key={i} className="text-center">
                             <div className="text-2xl font-bold mb-0.5" style={{ color: SLOT_COLORS[i], letterSpacing: "-0.03em" }}>{p.popularity}</div>
@@ -937,7 +1327,7 @@ function ComparePageInner() {
                     <>
                       {/* Entity overviews side by side */}
                       {entityKeys.length >= 2 && (
-                        <div className="gap-4 animate-fade-up" style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(entityKeys.length, allProfiles.length)}, 1fr)`, animationDelay: "0.25s" }}>
+                        <div className="gap-4 animate-fade-up compare-results-grid" style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(entityKeys.length, allProfiles.length)}, 1fr)`, animationDelay: "0.25s" }}>
                           {entityKeys.slice(0, allProfiles.length).map((key, i) => (
                             <div key={key} className="glass p-5 rounded-2xl">
                               <h3 className="text-[14px] font-semibold mb-3" style={{ color: SLOT_COLORS[i] }}>{allProfiles[i]?.name || inputs[i]}</h3>
@@ -1010,7 +1400,7 @@ function ComparePageInner() {
                       {allProfiles.some(p => p.genres?.length > 0) && (
                         <div className="glass p-5 rounded-2xl animate-fade-up" style={{ animationDelay: "0.45s" }}>
                           <h3 className="text-[13px] font-semibold mb-4 flex items-center gap-2" style={{ color: "var(--text-primary)" }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--accent-primary)" }}><path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg> Genre DNA</h3>
-                          <div className="gap-6" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
+                          <div className="gap-6 compare-results-grid" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
                             {allProfiles.map((p, i) => (
                               <div key={i}>
                                 <p className="text-[10px] font-bold mb-2" style={{ color: SLOT_COLORS[i] }}>{p.name}</p>
@@ -1048,7 +1438,7 @@ function ComparePageInner() {
                       {Object.keys(topTracksMap).length > 0 && (
                         <div className="glass p-5 rounded-2xl animate-fade-up" style={{ animationDelay: "0.5s" }}>
                           <h3 className="text-[13px] font-semibold mb-4 flex items-center gap-2" style={{ color: "var(--text-primary)" }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--accent-primary)" }}><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg> Top Tracks</h3>
-                          <div className="gap-6" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
+                          <div className="gap-6 compare-results-grid" style={{ display: "grid", gridTemplateColumns: `repeat(${allProfiles.length}, 1fr)` }}>
                             {allProfiles.map((p, i) => {
                               const tracks = topTracksMap[inputs[i]?.trim()] || topTracksMap[p.name] || [];
                               return (
@@ -1057,7 +1447,7 @@ function ComparePageInner() {
                                   <div className="space-y-1.5">
                                     {tracks.slice(0, 5).map((t: any, j: number) => (
                                       <div key={j} className="flex items-center gap-2 py-1.5 px-2 rounded-lg transition hover:bg-white/[0.04] cursor-pointer group"
-                                        onClick={() => t.preview_url && playTrackGlobal?.(t.title, t.artist, t.artwork)}>
+                                        onClick={() => playTrackGlobal?.(t.title, t.artist, t.artwork)}>
                                         <span className="text-[10px] font-bold w-4 text-center" style={{ color: "var(--text-dim)" }}>{j + 1}</span>
                                         {t.artwork && <img src={t.artwork} alt="" className="w-8 h-8 rounded object-cover" loading="lazy" />}
                                         <div className="flex-1 min-w-0">
@@ -1091,7 +1481,7 @@ function ComparePageInner() {
                 <>
                   {/* Track cards */}
                   {trackProfiles.length > 0 && (
-                    <div className="gap-4 animate-fade-up" style={{ display: "grid", gridTemplateColumns: `repeat(${trackProfiles.length}, 1fr)`, animationDelay: "0.05s" }}>
+                    <div className="gap-4 animate-fade-up compare-results-grid" style={{ display: "grid", gridTemplateColumns: `repeat(${trackProfiles.length}, 1fr)`, animationDelay: "0.05s" }}>
                       {trackProfiles.map((t, i) => (
                         <div key={i} className="glass p-5 rounded-2xl">
                         <div className="flex items-center gap-3 mb-4">

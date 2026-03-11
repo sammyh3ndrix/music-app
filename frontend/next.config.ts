@@ -7,8 +7,13 @@ const nextConfig: NextConfig = {
         source: "/api/:path*",
         destination: "http://127.0.0.1:8000/:path*",
       },
+      {
+        source: "/uploaded-files/:path*",
+        destination: "http://127.0.0.1:8000/uploaded-files/:path*",
+      },
     ];
   },
+  skipTrailingSlashRedirect: true,
   reactStrictMode: false,
   images: {
     remotePatterns: [

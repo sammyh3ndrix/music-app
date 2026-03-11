@@ -162,3 +162,31 @@ def deezer_track(
     """Get track details."""
     data = _deezer_get(f"/track/{track_id}")
     return _format_track(data)
+
+
+# --- Library playlists ---
+@router.get("/library/playlists")
+def deezer_library_playlists(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Fetch the user's Deezer library playlists."""
+    apps = dict(user.connected_apps) if isinstance(user.connected_apps, dict) else {}
+    dz = apps.get("deezer") if isinstance(apps.get("deezer"), dict) else {}
+    access_token = dz.get("access_token", "")
+    if not access_token:
+        raise HTTPException(status_code=400, detail="Deezer not connected or missing access token")
+
+    data = _deezer_get("/user/me/playlists", params={"access_token": access_token})
+    items = data.get("data", [])
+    playlists = []
+    for p in items:
+        playlists.append({
+            "id": p.get("id"),
+            "name": p.get("title", ""),
+            "track_count": p.get("nb_tracks", 0),
+            "artwork_url": p.get("picture_big", p.get("picture_medium", p.get("picture", ""))),
+            "description": p.get("description", ""),
+        })
+
+    return {"playlists": playlists}

@@ -39,14 +39,14 @@ function FeatureResultsView({ results, onPlay, onSearch }: { results: any; onPla
     const ld = results.lyrics_data;
   
   return (
-      <div className="animate-fade-up p-3 sm:p-6">
+      <div className="animate-fade-up p-6">
         {ld ? (
           <div>
-            <div className="flex items-center gap-3 sm:gap-4 mb-4 sm:mb-6">
-              {ld.thumbnail && <img src={ld.thumbnail} alt="" className="w-14 h-14 sm:w-20 sm:h-20 rounded-xl object-cover shrink-0" loading="lazy" />}
-              <div className="min-w-0">
-                <h2 className="text-xl sm:text-2xl font-bold" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{ld.title}</h2>
-                <p className="text-sm sm:text-base" style={{ color: "rgba(255,255,255,0.6)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{ld.artist}</p>
+            <div className="flex items-center gap-4 mb-6">
+              {ld.thumbnail && <img src={ld.thumbnail} alt="" className="w-20 h-20 rounded-xl object-cover" loading="lazy" />}
+              <div>
+                <h2 className="text-3xl font-bold">{ld.title}</h2>
+                <p className="text-lg" style={{ color: "rgba(255,255,255,0.6)" }}>{ld.artist}</p>
                 {ld.album && <p className="text-sm" style={{ color: "rgba(255,255,255,0.4)" }}>{ld.album} {ld.release_date ? `\u00b7 ${ld.release_date}` : ""}</p>}
               </div>
             </div>
@@ -81,9 +81,9 @@ function FeatureResultsView({ results, onPlay, onSearch }: { results: any; onPla
     const tracks = results.mood_tracks || [];
     const isLoadingMood = !!results.loading;
     return (
-      <div className="animate-fade-up p-3 sm:p-6">
+      <div className="animate-fade-up p-6">
         <div className="flex items-center justify-between gap-3 mb-1">
-          <h2 className="text-xl sm:text-2xl font-bold" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{(results.mood_label || "Chill").charAt(0).toUpperCase() + (results.mood_label || "chill").slice(1)} Playlist</h2>
+          <h2 className="text-3xl font-bold">{(results.mood_label || "Chill").charAt(0).toUpperCase() + (results.mood_label || "chill").slice(1)} Playlist</h2>
           {!!results.source && <span className="text-[10px] px-2 py-1 rounded-full" style={{ background: "rgba(168,85,247,0.12)", border: "1px solid rgba(168,85,247,0.25)", color: "rgba(168,85,247,0.9)" }}>{results.source}</span>}
         </div>
         <p className="text-sm mb-6" style={{ color: "rgba(255,255,255,0.5)" }}>{isLoadingMood ? "Mixing tracks..." : `${tracks.length} tracks generated for your mood`}</p>
@@ -527,14 +527,14 @@ function AnalysisView({ results, onPlay, onToggleLike, isLiked }: { results: any
 
   // Metric card component
   const MetricCard = ({ label, value, sub, color }: { label: string; value: string | number; sub?: string; color?: string }) => (
-    <div className="text-center p-3 sm:p-5 metric-card-pop relative overflow-hidden group" style={{
+    <div className="text-center p-5 metric-card-pop relative overflow-hidden group" style={{
       background: "linear-gradient(135deg, rgba(18,18,22,0.95), rgba(168,85,247,0.03))",
       border: "1px solid rgba(255,255,255,0.08)",
       borderRadius: "16px",
     }}>
       <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity" style={{ background: "radial-gradient(circle at center, rgba(168,85,247,0.08), transparent 70%)" }} />
-      <p className="text-2xl sm:text-4xl font-bold relative z-10 metric-value-count" style={{ color: color || "white" }}>{value}</p>
-      <p className="text-xs sm:text-sm font-bold mt-1.5 sm:mt-2 relative z-10" style={{ color: "rgba(255,255,255,0.55)" }}>{label}</p>
+      <p className="text-4xl font-bold relative z-10 metric-value-count" style={{ color: color || "white" }}>{value}</p>
+      <p className="text-sm font-bold mt-2 relative z-10" style={{ color: "rgba(255,255,255,0.55)" }}>{label}</p>
       {sub && <p className="text-xs font-semibold mt-1 relative z-10" style={{ color: "var(--accent)" }}>{sub}</p>}
     </div>
   );
@@ -560,17 +560,17 @@ function AnalysisView({ results, onPlay, onToggleLike, isLiked }: { results: any
   return (
     <div className="animate-fade-up w-full">
       {/* Track Header — full width hero */}
-      <div className="flex items-center gap-3 sm:gap-6 mb-4 sm:mb-6 p-3 sm:p-6 relative overflow-hidden" style={{
+      <div className="flex items-center gap-6 mb-6 p-6 relative overflow-hidden" style={{
         background: `linear-gradient(135deg, rgba(18,18,22,0.97), ${artTint})`,
         border: "1px solid rgba(168,85,247,0.15)",
-        borderRadius: "16px",
+        borderRadius: "20px",
       }}>
         {/* Ambient glow from artwork */}
         {track.artwork_url && <div className="absolute inset-0 opacity-20" style={{ background: `url(${track.artwork_url}) center/cover`, filter: "blur(60px) saturate(1.5)" }} />}
-        <div className="relative z-10 flex items-center gap-3 sm:gap-6 w-full">
+        <div className="relative z-10 flex items-center gap-6 w-full">
         <div className="relative group shrink-0">
           {track.artwork_url && (
-            <img src={track.artwork_url} alt="" className="w-20 h-20 sm:w-36 sm:h-36 rounded-xl sm:rounded-2xl object-cover" style={{ border: "2px solid var(--card-border)" }} loading="lazy" />
+            <img src={track.artwork_url} alt="" className="w-36 h-36 rounded-2xl object-cover" style={{ border: "2px solid var(--card-border)" }} loading="lazy" />
           )}
           {onPlay && (
             <button onClick={() => onPlay({ id: track.spotify_id || track.id, title: track.title, artist: track.artist, artwork: track.artwork_url, preview_url: track.preview_url })}
@@ -584,7 +584,7 @@ function AnalysisView({ results, onPlay, onToggleLike, isLiked }: { results: any
           )}
         </div>
         <div className="flex-1">
-          <h2 className="text-xl sm:text-3xl lg:text-4xl font-bold tracking-tight" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}><button onClick={async () => {
+          <h2 className="text-5xl font-bold tracking-tight"><button onClick={async () => {
               const openAlbum = (window as any).__openAlbumTracks;
               if (typeof openAlbum !== "function") return;
               const artist = track.artist?.split(",")[0]?.trim() || "";
@@ -599,7 +599,7 @@ function AnalysisView({ results, onPlay, onToggleLike, isLiked }: { results: any
                 openAlbum(track.album, artist);
               }
             }} className="hover:underline underline-offset-4 hover:text-purple-300 transition-all cursor-pointer" title={track.album ? `View album: ${track.album}` : "View album"}>{track.title}</button></h2>
-          <p className="text-sm sm:text-lg lg:text-xl font-semibold mt-1" style={{ color: "rgba(255,255,255,0.55)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          <p className="text-2xl font-semibold mt-1" style={{ color: "rgba(255,255,255,0.55)" }}>
             {String(track.artist || "").split(",").map((name: string, idx: number, arr: string[]) => (
               <span key={name + idx}>
                 <button
@@ -612,7 +612,7 @@ function AnalysisView({ results, onPlay, onToggleLike, isLiked }: { results: any
               </span>
             ))}
           </p>
-          <div className="flex items-center gap-2 sm:gap-4 mt-2 flex-wrap">
+          <div className="flex items-center gap-4 mt-2">
             {track.album && <button onClick={async () => {
               const openAlbum = (window as any).__openAlbumTracks;
               if (typeof openAlbum !== "function") return;
@@ -630,10 +630,10 @@ function AnalysisView({ results, onPlay, onToggleLike, isLiked }: { results: any
             {track.duration_ms && <span className="text-xs font-bold" style={{ color: "rgba(255,255,255,0.55)" }}>{formatDuration(track.duration_ms)}</span>}
             {track.popularity && <span className="text-xs font-bold px-3 py-1 rounded-full" style={{ background: "rgba(168,85,247,0.1)", color: "var(--accent)" }}>Popularity: {track.popularity}</span>}
           </div>
-          <div className="mt-3 sm:mt-4 flex items-center gap-2">
+          <div className="mt-4 flex items-center gap-2">
             {onPlay && (
               <button onClick={() => onPlay({ id: track.spotify_id || track.id, title: track.title, artist: track.artist, artwork: track.artwork_url, preview_url: track.preview_url })}
-                className="flex items-center gap-2 sm:gap-3 px-4 sm:px-6 py-2 sm:py-3 rounded-xl font-bold text-sm sm:text-base transition-all hover:scale-[1.03]"
+                className="flex items-center gap-3 px-6 py-3 rounded-xl font-bold text-base transition-all hover:scale-[1.03]"
                 style={{ background: "linear-gradient(135deg, #a855f7, #7c3aed)", color: "white", boxShadow: "0 4px 20px rgba(168,85,247,0.35)" }}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="white"><polygon points="8,5 19,12 8,19"/></svg>
                 Play
@@ -653,12 +653,12 @@ function AnalysisView({ results, onPlay, onToggleLike, isLiked }: { results: any
       </div>
 
       {/* Tab Navigation */}
-      <div className="flex gap-1.5 sm:gap-2 mb-4 sm:mb-6 overflow-x-auto" style={{ scrollbarWidth: "none", WebkitOverflowScrolling: "touch" }}>
+      <div className="flex gap-2 mb-6 overflow-x-auto">
         {TABS.map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
-            className="px-3 sm:px-5 py-2 sm:py-3 text-xs sm:text-sm font-bold rounded-lg sm:rounded-xl transition-all duration-200 whitespace-nowrap shrink-0"
+            className="px-7 py-3.5 text-base font-bold rounded-xl transition-all duration-200 whitespace-nowrap"
             style={{
               background: tab === t.id ? `${t.color}20` : "rgba(255,255,255,0.03)",
               border: tab === t.id ? `1px solid ${t.color}40` : "1px solid var(--card-border)",
@@ -1001,8 +1001,8 @@ const TypingHero = () => {
   }, []);
 
   return (
-    <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight transition-all duration-500"
-      style={{ minHeight: "2.5rem", opacity: fading ? 0 : 1, transform: fading ? "translateY(8px)" : "translateY(0)", filter: "drop-shadow(0 2px 20px rgba(168,85,247,0.3))", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", textAlign: "left" }}>
+    <h1 className="text-4xl lg:text-5xl font-extrabold tracking-tight transition-all duration-500"
+      style={{ minHeight: "3.5rem", opacity: fading ? 0 : 1, transform: fading ? "translateY(8px)" : "translateY(0)", filter: "drop-shadow(0 2px 20px rgba(168,85,247,0.3))" }}>
       <span className="hero-shimmer-text">{phrases[phraseIdx]}</span>
     </h1>
   );
@@ -3894,15 +3894,15 @@ const runSearch = async (q: string) => {
   }
 
 return (
-    <div className="min-h-screen nebula-bg" style={{ minHeight: "100dvh" }}>
+    <div className="min-h-screen nebula-bg">
       <div className="relative" style={{ zIndex: 1 }}>
         <Nav />
 
-        <div className="w-full" style={{ margin: "0 auto", minHeight: "calc(100dvh - 80px)", display: "flex", flexDirection: "column", justifyContent: hasResults || loading ? "flex-start" : "center", paddingTop: hasResults || loading ? "24px" : "0", paddingLeft: "16px", paddingRight: "16px", paddingBottom: "120px" }}>
+        <div className="px-6 lg:px-10 pb-12 w-full" style={{ minHeight: "calc(100vh - 80px)", display: "flex", flexDirection: "column", justifyContent: hasResults || loading ? "flex-start" : "center",  paddingTop: hasResults || loading ? "24px" : "0" }}>
 
 
           {/* Two-panel shell — ALWAYS visible */}
-          <div className="grid gap-4 search-grid-layout" style={{ gridTemplateColumns: `${libraryOpen ? "280px" : "44px"} 1fr ${analyticsOpen ? "280px" : "44px"}`, transition: "grid-template-columns 0.3s ease", height: "calc(100dvh - 100px)", maxWidth: "100%" }}>
+          <div className="grid gap-4 search-grid-layout" style={{ gridTemplateColumns: `${libraryOpen ? "280px" : "44px"} 1fr ${analyticsOpen ? "280px" : "44px"}`, transition: "grid-template-columns 0.3s ease", height: "calc(100vh - 100px)" }}>
 
             {/* ===== LEFT RAIL: Music Lab Library ===== */}
             <aside className="search-left-rail rounded-2xl flex flex-col overflow-hidden transition-all duration-300"
@@ -4000,11 +4000,11 @@ return (
                   <div className="px-3 pt-3 pb-1">
                     <div className="grid grid-cols-2 gap-2">
                       {[
-                        { label: "Playlists", count: "12", href: "/library", grad: "linear-gradient(135deg, rgba(168,85,247,0.18), rgba(168,85,247,0.05))", accent: "rgba(168,85,247,0.7)" },
-                        { label: "Events", count: "Live", href: "/library?tab=events", grad: "linear-gradient(135deg, rgba(239,68,68,0.15), rgba(239,68,68,0.04))", accent: "rgba(239,68,68,0.7)" },
+                        { label: "Playlists", count: "12", href: "/playlists", grad: "linear-gradient(135deg, rgba(168,85,247,0.18), rgba(168,85,247,0.05))", accent: "rgba(168,85,247,0.7)" },
+                        { label: "Events", count: "Live", href: "/playlists?tab=events", grad: "linear-gradient(135deg, rgba(239,68,68,0.15), rgba(239,68,68,0.04))", accent: "rgba(239,68,68,0.7)" },
                         { label: "Artists", count: String(dailyArtists.length), href: "/artists", grad: "linear-gradient(135deg, rgba(59,130,246,0.15), rgba(59,130,246,0.04))", accent: "rgba(59,130,246,0.7)" },
-                        { label: "Albums", count: String(dailyAlbums.length), href: "/library?tab=albums", grad: "linear-gradient(135deg, rgba(16,185,129,0.15), rgba(16,185,129,0.04))", accent: "rgba(16,185,129,0.7)" },
-                        { label: "Likes", count: String(likedTracks.length), href: "/library?tab=likes", grad: "linear-gradient(135deg, rgba(244,114,182,0.16), rgba(244,114,182,0.04))", accent: "rgba(244,114,182,0.82)" },
+                        { label: "Albums", count: String(dailyAlbums.length), href: "/playlists?tab=albums", grad: "linear-gradient(135deg, rgba(16,185,129,0.15), rgba(16,185,129,0.04))", accent: "rgba(16,185,129,0.7)" },
+                        { label: "Likes", count: String(likedTracks.length), href: "/playlists?tab=likes", grad: "linear-gradient(135deg, rgba(244,114,182,0.16), rgba(244,114,182,0.04))", accent: "rgba(244,114,182,0.82)" },
                       ].map((tile) => (
                         <a key={tile.label} href={tile.href}
                           className="rounded-xl px-3 py-2.5 transition-all hover:scale-[1.03] hover:brightness-125"
@@ -4026,7 +4026,7 @@ return (
                         <input value={playlistSearch} onChange={(e)=>setPlaylistSearch(e.target.value)} placeholder="Search playlists"
                           className="px-2.5 py-2 rounded-md text-sm" style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)" }} />
                         <select value={playlistSort} onChange={(e)=>setPlaylistSort(e.target.value as any)} className="px-2 py-2 rounded-md text-xs font-bold"
-                          style={{ backgroundColor: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.9)", WebkitAppearance: "none", appearance: "none" as const }}>
+                          style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)" }}>
                           <option value="recent">Recent</option>
                           <option value="az">A-Z</option>
                           <option value="tracks">Tracks</option>
@@ -4106,7 +4106,7 @@ return (
                                         <div className="truncate" style={{ color: "rgba(255,255,255,0.4)" }}>{t.track?.artists?.[0]?.name || t.artist || ""}</div>
                                       </div>
                                       <button onClick={(e)=>{e.stopPropagation(); const title=t.track?.name||t.name; const artist=t.track?.artists?.[0]?.name||t.artist||""; const id=t.track?.id||t.id; const art=t.track?.album?.images?.[0]?.url||t.artwork; playTrack({ id, title, artist, artwork: art }); openTrackAnalysis({ id, title, artist, artwork: art });}} className="px-1 text-[13px]" title="Play + analyze">
-                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a4 4 0 0 1 4 4c0 1.5-.8 2.8-2 3.5L14 12H10l0-2.5A4 4 0 0 1 12 2z"/><path d="M10 12h4v2a2 2 0 0 1-4 0v-2z"/><circle cx="12" cy="18" r="1"/><path d="M12 15v2"/></svg>
+                                        🧠
                                       </button>
                                       <button onClick={(e)=>{e.stopPropagation(); toggleLikeTrack({ id: t.track?.id || t.id, title: t.track?.name || t.name, artist: t.track?.artists?.[0]?.name || t.artist || "", artwork: t.track?.album?.images?.[0]?.url || t.artwork });}} className="px-1 text-[14px]" title="Like track">
                                         {isLikedTrack({ id: t.track?.id || t.id, title: t.track?.name || t.name, artist: t.track?.artists?.[0]?.name || t.artist || "" }) ? "♥" : "♡"}
@@ -4195,7 +4195,7 @@ return (
                     <a href="/labs"
                       className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition-all hover:brightness-125 group"
                       style={{ background: "rgba(168,85,247,0.06)", border: "1px solid rgba(168,85,247,0.12)" }}>
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(168,85,247,0.8)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 3h6"/><path d="M10 9V3"/><path d="M14 9V3"/><path d="m10 9 -3.5 8.5c-.7 1.7.5 3.5 2.3 3.5h6.4c1.8 0 3-1.8 2.3-3.5L14 9"/></svg>
+                      <span className="text-lg">🧪</span>
                       <div className="min-w-0">
                         <div className="text-[15px] font-semibold group-hover:text-purple-300 transition-colors">Labs</div>
                         <div className="text-[12px]" style={{ color: "rgba(255,255,255,0.45)" }}>Experimental tools</div>
@@ -4224,15 +4224,15 @@ return (
                       </button>
 
                       <select value={quickMoodSettings.count} onChange={(e) => setQuickMoodSettings((p) => ({ ...p, count: Number(e.target.value) as 12 | 24 | 40 }))}
-                        className="px-2 py-2 rounded-lg text-xs font-bold" style={{ backgroundColor: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.9)", WebkitAppearance: "none", appearance: "none" as const }}>
+                        className="px-2 py-2 rounded-lg text-xs font-bold" style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)" }}>
                         <option value={12}>12</option><option value={24}>24</option><option value={40}>40</option>
                       </select>
                       <select value={quickMoodSettings.energy} onChange={(e) => setQuickMoodSettings((p) => ({ ...p, energy: e.target.value as EnergyFilter }))}
-                        className="px-2 py-2 rounded-lg text-xs font-bold" style={{ backgroundColor: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.9)", WebkitAppearance: "none", appearance: "none" as const }}>
+                        className="px-2 py-2 rounded-lg text-xs font-bold" style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)" }}>
                         <option value="low">Energy: Low</option><option value="med">Energy: Med</option><option value="high">Energy: High</option>
                       </select>
                       <select value={quickMoodSettings.explicit} onChange={(e) => setQuickMoodSettings((p) => ({ ...p, explicit: e.target.value as "all" | "clean" }))}
-                        className="col-span-2 px-2 py-2 rounded-lg text-xs font-bold" style={{ backgroundColor: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.9)", WebkitAppearance: "none", appearance: "none" as const }}>
+                        className="col-span-2 px-2 py-2 rounded-lg text-xs font-bold" style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)" }}>
                         <option value="all">Explicit: Include all</option>
                         <option value="clean">Explicit: Clean only (when available)</option>
                       </select>
@@ -4293,11 +4293,11 @@ return (
 
             {/* ===== LEFT PANEL: search + content ===== */}
             <div className="rounded-2xl overflow-hidden flex flex-col transition-all duration-500"
-              style={{ background: "rgba(12,10,24,0.85)", border: "1px solid rgba(255,255,255,0.12)", backdropFilter: "blur(16px)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)", height: "calc(100dvh - 100px)", overflowY: "auto", scrollbarWidth: "thin", scrollbarColor: "rgba(168,85,247,0.3) transparent", maxWidth: "880px", margin: "0 auto", width: "100%" }}>
+              style={{ background: "rgba(12,10,24,0.85)", border: "1px solid rgba(255,255,255,0.12)", backdropFilter: "blur(16px)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)", height: "calc(100vh - 100px)", overflowY: "auto", scrollbarWidth: "thin", scrollbarColor: "rgba(168,85,247,0.3) transparent" }}>
 
               {/* Hero header — compact */}
               {!hasResults && !loading && (
-                <div className="pt-5 pb-1 px-4 sm:px-6">
+                <div className="text-center pt-5 pb-1 px-6">
                   <TypingHero />
                 </div>
               )}
@@ -4394,7 +4394,7 @@ return (
 
               {/* === LOADING STATE: inside canvas === */}
               {loading && (
-                <div className="flex-1 py-6 sm:py-8 px-3 sm:px-5 animate-fade-up">
+                <div className="flex-1 py-8 animate-fade-up">
                   <div className="grid gap-3">
                     {[0,1,2,3,4].map((i) => (
                       <div key={i} className="rounded-xl p-4" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}>
@@ -4411,7 +4411,7 @@ return (
               {/* === ERROR STATE === */}
               {searchError && !loading && (
                 <div className="flex-1 flex flex-col items-center justify-center py-16 animate-fade-up">
-                  <div className="mb-3 opacity-40"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 16s-1.5-2-4-2-4 2-4 2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg></div>
+                  <div className="text-4xl mb-3 opacity-40">😵</div>
                   <p className="text-base font-bold mb-1">Something went wrong</p>
                   <p className="text-sm mb-4" style={{ color: "rgba(255,255,255,0.5)" }}>{searchError}</p>
                   <button onClick={() => { setSearchError(null); runSearch(query); }}
@@ -4424,7 +4424,7 @@ return (
 
               {/* === RESULTS STATE: in-place === */}
               {hasResults && !loading && (
-                <div className="px-3 sm:px-5 pb-6 animate-fade-up">
+                <div className="px-5 pb-6 animate-fade-up">
                   {/* Back button - hidden for album (has its own) */}
                   {results?.intent !== "album_tracks" && (
                     <button onClick={() => { setResults(null); setSpotifyResults([]); setQuery(""); inputRef.current?.focus(); try { window.history.replaceState({}, "", "/search"); } catch {} }}
@@ -4496,18 +4496,18 @@ return (
                         <button onClick={() => analyzeLyrics(results.track.title, results.track.artist)} disabled={lyricsLoading}
                           className="px-4 py-2 rounded-xl text-xs font-bold transition-all hover:scale-[1.02]"
                           style={{ background: "rgba(34,197,94,0.1)", border: "1px solid rgba(34,197,94,0.2)", color: "#22c55e" }}>
-                          {lyricsLoading ? "Analyzing..." : <><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: "inline", verticalAlign: "middle", marginRight: "4px" }}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>Deep Lyrics Analysis</>}</button>
+                          {lyricsLoading ? "Analyzing..." : "📝 Deep Lyrics Analysis"}</button>
                         <button onClick={() => detectSamples(results.track.title, results.track.artist)} disabled={samplesLoading}
                           className="px-4 py-2 rounded-xl text-xs font-bold transition-all hover:scale-[1.02]"
                           style={{ background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.2)", color: "#ef4444" }}>
-                          {samplesLoading ? "Detecting..." : <><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ display: "inline", verticalAlign: "middle", marginRight: "4px" }}><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Find Samples</>}</button>
+                          {samplesLoading ? "Detecting..." : "🔗 Find Samples"}</button>
                       </div>
                     )}
 
                     {/* Lyrics Result */}
                     {lyricsResult?.analysis && (
                       <div className="mt-4 rounded-xl p-4" style={{ background: "rgba(34,197,94,0.05)", border: "1px solid rgba(34,197,94,0.15)" }}>
-                        <h4 className="text-sm font-bold mb-2 flex items-center gap-2" style={{ color: "#22c55e" }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg> Lyrics Analysis</h4>
+                        <h4 className="text-sm font-bold mb-2 flex items-center gap-2" style={{ color: "#22c55e" }}>📝 Lyrics Analysis</h4>
                         <p className="text-sm mb-3" style={{ color: "rgba(255,255,255,0.7)" }}>{lyricsResult.analysis.summary}</p>
                         <div className="flex flex-wrap gap-1 mb-3">
                           {lyricsResult.analysis.themes?.map((t: string) => (
@@ -4534,7 +4534,7 @@ return (
                     {/* Samples Result */}
                     {samplesResult && (
                       <div className="mt-4 rounded-xl p-4" style={{ background: "rgba(239,68,68,0.05)", border: "1px solid rgba(239,68,68,0.15)" }}>
-                        <h4 className="text-sm font-bold mb-2 flex items-center gap-2" style={{ color: "#ef4444" }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> Sample Connections ({samplesResult.total_connections})</h4>
+                        <h4 className="text-sm font-bold mb-2 flex items-center gap-2" style={{ color: "#ef4444" }}>🔗 Sample Connections ({samplesResult.total_connections})</h4>
                         {samplesResult.summary?.samples_used?.length > 0 && (
                           <div className="mb-2">
                             <p className="text-[10px] font-bold mb-1" style={{ color: "#f59e0b" }}>Contains samples of:</p>
@@ -4575,8 +4575,8 @@ return (
                           <div className="flex items-center gap-4 mb-5">
                             <img src={results.track.artwork_url} alt="" className="w-16 h-16 rounded-xl object-cover" loading="lazy" />
                             <div>
-                              <h2 className="text-lg sm:text-xl font-bold" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{results.track?.title}</h2>
-                              <p className="text-sm" style={{ color: "rgba(255,255,255,0.55)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{results.track?.artist}</p>
+                              <h2 className="text-xl font-bold">{results.track?.title}</h2>
+                              <p className="text-sm" style={{ color: "rgba(255,255,255,0.55)" }}>{results.track?.artist}</p>
                             </div>
                           </div>
                         )}
@@ -4611,7 +4611,7 @@ return (
                         {/* RAG Context Insight */}
                         {results.rag_insight && (
                           <div className="mb-4 px-4 py-3 rounded-xl flex items-start gap-3" style={{ background: "rgba(168,85,247,0.06)", border: "1px solid rgba(168,85,247,0.12)" }}>
-                            <span className="shrink-0 mt-0.5"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(168,85,247,0.7)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a4 4 0 0 1 4 4c0 1.5-.8 2.8-2 3.5L14 12H10l0-2.5A4 4 0 0 1 12 2z"/><path d="M10 12h4v2a2 2 0 0 1-4 0v-2z"/><circle cx="12" cy="18" r="1"/><path d="M12 15v2"/></svg></span>
+                            <span className="text-base shrink-0 mt-0.5">🧠</span>
                             <div>
                               <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "rgba(168,85,247,0.7)" }}>Knowledge Base</span>
                               <p className="text-sm mt-0.5" style={{ color: "rgba(255,255,255,0.6)" }}>{results.rag_insight}</p>
@@ -4653,15 +4653,15 @@ return (
                         {/* Time-of-day behavior */}
                         {results.time_of_day && (
                           <div className="mt-4 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
-                            <h4 className="text-base font-bold mb-2 flex items-center gap-2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Listening Time Behavior</h4>
+                            <h4 className="text-base font-bold mb-2">⏱️ Listening Time Behavior</h4>
                             <div className="grid grid-cols-2 gap-2 mb-3">
-                              <div className="p-2 sm:p-3 rounded-lg" style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.2)" }}>
-                                <p className="text-[11px] sm:text-xs" style={{ color: "rgba(255,255,255,0.6)" }}>Late-night share</p>
-                                <p className="text-xl sm:text-2xl font-black" style={{ color: "var(--accent)" }}>{results.time_of_day.night_percentage}%</p>
+                              <div className="p-3 rounded-lg" style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.2)" }}>
+                                <p className="text-xs" style={{ color: "rgba(255,255,255,0.6)" }}>Late-night share</p>
+                                <p className="text-2xl font-black" style={{ color: "var(--accent)" }}>{results.time_of_day.night_percentage}%</p>
                               </div>
-                              <div className="p-2 sm:p-3 rounded-lg" style={{ background: "rgba(59,130,246,0.1)", border: "1px solid rgba(59,130,246,0.2)" }}>
-                                <p className="text-[11px] sm:text-xs" style={{ color: "rgba(255,255,255,0.6)" }}>Peak hour</p>
-                                <p className="text-xl sm:text-2xl font-black" style={{ color: "#60a5fa" }}>{results.time_of_day.peak_hour}:00</p>
+                              <div className="p-3 rounded-lg" style={{ background: "rgba(59,130,246,0.1)", border: "1px solid rgba(59,130,246,0.2)" }}>
+                                <p className="text-xs" style={{ color: "rgba(255,255,255,0.6)" }}>Peak hour</p>
+                                <p className="text-2xl font-black" style={{ color: "#60a5fa" }}>{results.time_of_day.peak_hour}:00</p>
                               </div>
                             </div>
                             <div className="space-y-1.5">
@@ -4690,7 +4690,7 @@ return (
                           return (
                             <div className="mt-4 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
                               <div className="flex items-center justify-between mb-3">
-                                <h4 className="text-base font-bold flex items-center gap-2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg> Similar Artists</h4>
+                                <h4 className="text-base font-bold">🎵 Similar Artists</h4>
                                 <div className="flex gap-1">
                                   <button onClick={() => moveSimilarCarousel(-1)} className="px-2 py-0.5 rounded text-xs" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>&#8249;</button>
                                   <button onClick={() => moveSimilarCarousel(1)} className="px-2 py-0.5 rounded text-xs" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>&#8250;</button>
@@ -4751,7 +4751,7 @@ return (
         {/* Top Tracks */}
                         {results.top_tracks && results.top_tracks.length > 0 && (
                           <div className="mt-4 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
-                            <h4 className="text-base font-bold mb-3 flex items-center gap-2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg> Your Top Tracks</h4>
+                            <h4 className="text-base font-bold mb-3">🎵 Your Top Tracks</h4>
                             <div className="space-y-1.5">
                               {results.top_tracks.map((t: any, i: number) => (
                                 <div key={t.spotify_id + i} className="flex items-center gap-3 p-3 rounded-lg transition-all cursor-pointer"
@@ -4899,7 +4899,7 @@ return (
                               ) : (
                                 <select value={savePlaylistId || ""} onChange={(e) => setSavePlaylistId(e.target.value ? Number(e.target.value) : null)}
                                   className="w-full mb-4 rounded-lg px-3 py-2 text-sm"
-                                  style={{ backgroundColor: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.08)", color: "rgba(255,255,255,0.9)", WebkitAppearance: "none", appearance: "none" as const }}>
+                                  style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.08)" }}>
                                   <option value="">Select playlist</option>
                                   {(vaultPlaylists || []).map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
                                 </select>
@@ -4934,7 +4934,7 @@ return (
 
                         {/* Hero cards for top results */}
                         {results.results && results.results.length > 0 && (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 mt-4 animate-in slide-in-from-bottom-4 duration-500">
+                          <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-4 animate-in slide-in-from-bottom-4 duration-500">
                             {results.results.slice(0, 3).map((t: any, i: number) => (
                               <button key={`hero-${t.spotify_id || i}`}
                                 onClick={() => t.spotify_id ? openTrackAnalysis({ id: t.spotify_id || t.id, title: t.title || t.name, artist: t.artist, artwork: t.image || t.artwork, preview_url: t.preview_url }) : null}
@@ -4965,34 +4965,32 @@ return (
                         {results.results && results.results.length > 3 && (
                           <div className="mt-3 space-y-1.5">
                             {results.results.slice(3).map((t: any, i: number) => (
-                              <div key={t.spotify_id || t.id || `${t.name || t.title || "track"}-${i}`} className="group flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3 p-3 rounded-lg transition-all cursor-pointer hover:brightness-110"
+                              <div key={t.spotify_id || t.id || `${t.name || t.title || "track"}-${i}`} className="group flex items-center gap-3 p-3 rounded-lg transition-all cursor-pointer hover:brightness-110"
                                 draggable
                                   onDragStart={(e) => { e.dataTransfer.setData("application/json", JSON.stringify({ id: t.spotify_id || t.id || "", title: t.name || t.title || "", artist: t.artist || "" })); }}
                                   style={{ background: "rgba(18,18,22,0.95)", border: "1px solid rgba(255,255,255,0.06)" }}
                                 onClick={() => t.spotify_id ? openTrackAnalysis({ id: t.spotify_id || t.id, title: t.title || t.name, artist: t.artist, artwork: t.image || t.artwork, preview_url: t.preview_url }) : null}>
-                                <span className="text-xs sm:text-sm font-mono w-6 sm:w-8 text-right font-bold shrink-0" style={{ color: "rgba(255,255,255,0.4)" }}>{String(i + 4).padStart(2, "0")}</span>
-                                {t.image && <img src={t.image} alt="" className="w-10 h-10 rounded-lg object-cover shrink-0" loading="lazy" />}
+                                <span className="text-sm font-mono w-8 text-right font-bold" style={{ color: "rgba(255,255,255,0.4)" }}>{String(i + 4).padStart(2, "0")}</span>
+                                {t.image && <img src={t.image} alt="" className="w-10 h-10 rounded-lg object-cover" loading="lazy" />}
                                 <div className="flex-1 min-w-0">
-                                  <p className="text-sm sm:text-base font-bold" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.title || t.name}</p>
-                                  {t.artist && <p className="text-xs sm:text-sm" style={{ color: "rgba(255,255,255,0.6)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.artist}</p>}
-                                  {t.genres && <p className="text-[10px] mt-0.5" style={{ color: "var(--accent)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.genres.join(" · ")}</p>}
+                                  <p className="text-lg font-bold truncate">{t.title || t.name}</p>
+                                  {t.artist && <p className="text-base truncate" style={{ color: "rgba(255,255,255,0.6)" }}>{t.artist}</p>}
+                                  {t.genres && <p className="text-[10px] truncate mt-0.5" style={{ color: "var(--accent)" }}>{t.genres.join(" · ")}</p>}
                                 </div>
                                 {/* Action buttons */}
-                                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                                  <button onClick={(e) => { e.stopPropagation(); playTrack({ id: t.spotify_id || t.id, title: t.title || t.name, artist: t.artist, artwork: t.image || t.artwork }); }}
-                                    className="px-2 sm:px-2.5 py-1 rounded-md text-xs font-bold transition-all hover:scale-105"
-                                    style={{ background: "rgba(168,85,247,0.1)", color: "var(--accent)", border: "1px solid rgba(168,85,247,0.2)" }}>
-                                    <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" className="sm:hidden"><polygon points="8,5 19,12 8,19"/></svg>
-                                    <span className="hidden sm:inline">Play</span>
-                                  </button>
-                                  <button onClick={(e) => { e.stopPropagation(); addToQueue({ title: t.title || t.name, artist: t.artist, artwork: t.image || t.artwork, source: "user" }); }}
-                                    className="px-2 sm:px-2.5 py-1 rounded-md text-xs font-bold transition-all hover:scale-105 hidden sm:block"
-                                    style={{ background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.7)", border: "1px solid rgba(255,255,255,0.1)" }}>+ Queue</button>
-                                  <button onClick={(e) => { e.stopPropagation(); toggleLikeTrack({ id: t.spotify_id || t.id, title: t.title || t.name, artist: t.artist, artwork: t.image || t.artwork }); }}
-                                    className="text-base sm:text-lg transition-all hover:scale-110">
-                                    {isLikedTrack({ id: t.spotify_id || t.id, title: t.title || t.name, artist: t.artist }) ? <svg width="16" height="16" viewBox="0 0 24 24" fill="#f472b6" stroke="#f472b6" strokeWidth="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg> : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>}
-                                  </button>
-                                </div>
+                                <button onClick={(e) => { e.stopPropagation(); playTrack({ id: t.spotify_id || t.id, title: t.title || t.name, artist: t.artist, artwork: t.image || t.artwork }); }}
+                                  className="px-2.5 py-1 rounded-md text-xs font-bold transition-all hover:scale-105"
+                                  style={{ background: "rgba(168,85,247,0.1)", color: "var(--accent)", border: "1px solid rgba(168,85,247,0.2)" }}>▶ Play</button>
+                                <button onClick={(e) => { e.stopPropagation(); openTrackAnalysis({ id: t.spotify_id || t.id, title: t.title || t.name, artist: t.artist, artwork: t.image || t.artwork }); }}
+                                  className="px-2.5 py-1 rounded-md text-xs font-bold transition-all hover:scale-105"
+                                  style={{ background: "rgba(168,85,247,0.08)", color: "var(--accent)" }}>Analyze</button>
+                                <button onClick={(e) => { e.stopPropagation(); addToQueue({ title: t.title || t.name, artist: t.artist, artwork: t.image || t.artwork, source: "user" }); }}
+                                  className="px-2.5 py-1 rounded-md text-xs font-bold transition-all hover:scale-105"
+                                  style={{ background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.7)", border: "1px solid rgba(255,255,255,0.1)" }}>+ Queue</button>
+                                <button onClick={(e) => { e.stopPropagation(); toggleLikeTrack({ id: t.spotify_id || t.id, title: t.title || t.name, artist: t.artist, artwork: t.image || t.artwork }); }}
+                                  className="text-lg transition-all hover:scale-110">
+                                  {isLikedTrack({ id: t.spotify_id || t.id, title: t.title || t.name, artist: t.artist }) ? "♥" : "♡"}
+                                </button>
                               </div>
                             ))}
                           </div>
@@ -5032,7 +5030,7 @@ return (
                         {/* Lyrics */}
                         {lyrics && (results?.track?.title) && (
                           <div className="mt-4 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
-                            <h4 className="text-sm font-bold mb-2 flex items-center gap-2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg> Lyrics</h4>
+                            <h4 className="text-sm font-bold mb-2">📝 Lyrics</h4>
                             {lyrics.loading ? (
                               <p className="text-xs" style={{ color: "rgba(255,255,255,0.4)" }}>Loading lyrics...</p>
                             ) : lyrics.text ? (
@@ -5046,7 +5044,7 @@ return (
                         {/* Concert alerts */}
                         {concerts && concerts.length > 0 && (
                           <div className="mt-4 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
-                            <h4 className="text-sm font-bold mb-2 flex items-center gap-2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 3v4"/><path d="M8 3v4"/><line x1="2" y1="11" x2="22" y2="11"/></svg> Upcoming Shows</h4>
+                            <h4 className="text-sm font-bold mb-2">🎫 Upcoming Shows</h4>
                             <div className="space-y-1.5">
                               {concerts.slice(0, 5).map((ev: any, i: number) => (
                                 <a key={i} href={ev.url} target="_blank" rel="noopener noreferrer"
@@ -5114,7 +5112,7 @@ return (
 
                   {!results && !artistProfile && spotifyResults.length === 0 && (
                     <div className="text-center py-12">
-                      <div className="mb-3 opacity-30"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></div>
+                      <div className="text-4xl mb-3 opacity-30">🔍</div>
                       <p className="text-sm font-bold mb-1">No results found</p>
                       <p className="text-xs" style={{ color: "rgba(255,255,255,0.5)" }}>Try a different query or check your spelling</p>
                     </div>
@@ -5140,7 +5138,7 @@ return (
               {/* Breakout Detector — real momentum data */}
               <div className="rounded-xl p-3" style={{ background: "rgba(245,158,11,0.05)", border: "1px solid rgba(245,158,11,0.12)" }}>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold flex items-center gap-1" style={{ color: "#f59e0b" }}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg> Breakout Detector</span>
+                  <span className="text-xs font-bold flex items-center gap-1" style={{ color: "#f59e0b" }}>📡 Breakout Detector</span>
                   <button onClick={loadBreakouts} disabled={breakoutLoading}
                     className="text-[10px] px-2 py-0.5 rounded-full font-bold transition-all"
                     style={{ background: "rgba(245,158,11,0.15)", color: "#f59e0b" }}>
@@ -5320,7 +5318,7 @@ return (
                   {/* Compact Labs link */}
                   <a href="/labs" className="w-full flex items-center gap-3 p-4 rounded-2xl transition-all hover:scale-[1.01] hover:brightness-110 group"
                     style={{ background: "linear-gradient(135deg, rgba(168,85,247,0.06), rgba(59,130,246,0.04))", border: "1px solid rgba(168,85,247,0.15)" }}>
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="rgba(168,85,247,0.8)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 3h6"/><path d="M10 9V3"/><path d="M14 9V3"/><path d="m10 9 -3.5 8.5c-.7 1.7.5 3.5 2.3 3.5h6.4c1.8 0 3-1.8 2.3-3.5L14 9"/></svg>
+                    <span className="text-2xl">🧪</span>
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-bold">Music Intelligence Labs</div>
                       <div className="text-xs" style={{ color: "rgba(255,255,255,0.4)" }}>6 experimental tools · Beta</div>

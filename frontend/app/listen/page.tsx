@@ -4,13 +4,21 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import Nav from "@/components/Nav";
 import { useRouter } from "next/navigation";
+import { playDirectAudio } from "@/components/MiniPlayer";
 
 /* ── Constants ── */
 
-type ViewMode = "discover" | "leaderboard";
+type ViewMode = "discover" | "leaderboard" | "playlists" | "podcasts";
 type LeaderboardType = "artists" | "tracks";
 
-const GENRES = ["", "Hip Hop", "Rap", "Trap", "Drill", "R&B", "Pop", "Rock", "Latin", "Afrobeats", "EDM", "Alternative"];
+const GENRES = [
+  "", "Hip Hop", "Rap", "Trap", "Drill", "R&B", "Neo Soul", "Pop", "Indie Pop",
+  "Rock", "Indie Rock", "Punk", "Metal", "Alternative", "Grunge",
+  "EDM", "House", "Techno", "Drum & Bass", "Lo-Fi", "Ambient", "Phonk",
+  "Latin", "Reggaeton", "Afrobeats", "Amapiano", "Dancehall", "Reggae",
+  "Jazz", "Blues", "Soul", "Funk", "Gospel", "Country", "Folk",
+  "Classical", "Spoken Word", "Experimental",
+];
 const REGIONS = ["", "US", "Northeast", "Southeast", "Midwest", "Southwest", "West", "Global"];
 const TIMEFRAMES = [
   { value: "7d", label: "Week" },
@@ -183,7 +191,7 @@ export default function ListenPage() {
       <Nav />
 
       {/* Page container — centered, mobile-safe padding bottom for MiniPlayer */}
-      <main style={{ maxWidth: 880, margin: "0 auto", padding: "24px 16px 120px" }}>
+      <main className="listen-page-container" style={{ maxWidth: 880, margin: "0 auto", padding: "24px 16px 120px" }}>
 
         {/* ─── Header ─── */}
         <h1 style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", marginBottom: 4 }}>
@@ -194,25 +202,28 @@ export default function ListenPage() {
         </p>
 
         {/* ─── View toggle (segmented control) ─── */}
-        <div style={{
+        <div className="mobile-scroll-tabs" style={{
           display: "inline-flex", borderRadius: 10, padding: 3,
           background: "var(--bg-surface)", marginBottom: 16,
         }}>
-          {(["discover", "leaderboard"] as ViewMode[]).map((v) => (
-            <button key={v} onClick={() => setView(v)} style={{
+          {(["discover", "leaderboard", "playlists", "podcasts"] as ViewMode[]).map((v) => (
+            <button key={v} onClick={() => v !== "podcasts" && setView(v)} style={{
               padding: "6px 16px", borderRadius: 8, fontSize: 13, fontWeight: 600,
-              border: "none", cursor: "pointer", transition: "all .15s",
+              border: "none", cursor: v === "podcasts" ? "default" : "pointer", transition: "all .15s",
               background: view === v ? "var(--bg-elevated)" : "transparent",
-              color: view === v ? "var(--text-primary)" : "var(--text-secondary)",
+              color: v === "podcasts" ? "var(--text-dim)" : (view === v ? "var(--text-primary)" : "var(--text-secondary)"),
               boxShadow: view === v ? "0 1px 4px rgba(0,0,0,.25)" : "none",
+              opacity: v === "podcasts" ? 0.5 : 1,
+              position: "relative",
             }}>
-              {v === "discover" ? "Discover" : "Leaderboard"}
+              {v === "discover" ? "Discover" : v === "leaderboard" ? "Leaderboard" : v === "playlists" ? "Playlists" : "Podcasts"}
+              {v === "podcasts" && <span style={{ fontSize: 9, position: "absolute", top: -2, right: -4, background: "rgba(168,85,247,0.3)", color: "#c084fc", padding: "1px 4px", borderRadius: 6, fontWeight: 700 }}>Soon</span>}
             </button>
           ))}
         </div>
 
         {/* ─── Filter bar ─── */}
-        <div style={{
+        {(view === "discover" || view === "leaderboard") && <div className="mobile-scroll-tabs" style={{
           display: "flex", alignItems: "center", gap: 6,
           marginBottom: 28, overflowX: "auto", paddingBottom: 4,
           scrollbarWidth: "none", WebkitOverflowScrolling: "touch",
@@ -280,7 +291,7 @@ export default function ListenPage() {
               </div>
             </>
           )}
-        </div>
+        </div>}
 
         {/* ─── Loading skeleton ─── */}
         {loading && (
@@ -294,7 +305,7 @@ export default function ListenPage() {
               ))}
             </div>
             <div style={{ height: 10, width: 80, borderRadius: 5, background: "var(--bg-surface)", marginBottom: 16 }} />
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 16 }}>
+            <div className="listen-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 16 }}>
               {[0,1,2,3,4,5].map((i) => (
                 <div key={i}>
                   <div style={{ width: "100%", aspectRatio: "1", borderRadius: 12, background: "var(--bg-surface)", marginBottom: 8 }} />
@@ -320,7 +331,9 @@ export default function ListenPage() {
                   {trendingArtists.map((a, i) => {
                     const c = pal(i);
                     return (
-                      <button key={i} style={{
+                      <button key={i} onClick={() => {
+                        if (a.username) router.push(`/profile/${a.username}`);
+                      }} style={{
                         flexShrink: 0, width: 110, textAlign: "left" as const,
                         background: "none", border: "none", cursor: "pointer", padding: 0,
                         color: "var(--text-primary)",
@@ -349,7 +362,7 @@ export default function ListenPage() {
             <section>
               <SectionLabel
                 icon={<IconMusic size={13} />}
-                text={`${genre || "All"} Artists${region ? ` · ${region}` : ""}`}
+                text={`${genre || "All"} Tracks${region ? ` · ${region}` : ""}`}
               />
 
               {discoverTracks.length === 0 ? (
@@ -363,18 +376,37 @@ export default function ListenPage() {
                   }}>Search instead</button>}
                 />
               ) : (
-                <div style={{
+                <div className="listen-grid" style={{
                   display: "grid",
                   gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))",
                   gap: 16,
                 }}>
                   {discoverTracks.map((t, i) => {
                     const c = pal(i);
+                    const audioUrl = t.filename ? `/uploaded-files/${t.filename}` : null;
                     return (
-                      <button key={i} style={{
-                        textAlign: "left" as const, background: "none", border: "none",
-                        cursor: "pointer", padding: 0, color: "var(--text-primary)",
-                      }} className="group">
+                      <div
+                        key={i}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => {
+                          if (audioUrl) {
+                            playDirectAudio(audioUrl, t.title || "Untitled", t.artist || t.display_name || "Unknown", t.artwork_url || undefined, t.id, t.username);
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            if (audioUrl) {
+                              playDirectAudio(audioUrl, t.title || "Untitled", t.artist || t.display_name || "Unknown", t.artwork_url || undefined, t.id, t.username);
+                            }
+                          }
+                        }}
+                        style={{
+                          textAlign: "left" as const, cursor: "pointer", padding: 0, color: "var(--text-primary)",
+                        }}
+                        className="group"
+                      >
                         <div style={{
                           width: "100%", aspectRatio: "1", borderRadius: 14,
                           background: c.bg, display: "flex", alignItems: "center", justifyContent: "center",
@@ -398,12 +430,39 @@ export default function ListenPage() {
                           </div>
                         </div>
                         <p style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          {getName(t)}
+                          {t.title || getName(t)}
                         </p>
-                        <p style={{ fontSize: 11, color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          {[t.genre, t.track_count ? `${t.track_count} tracks` : null].filter(Boolean).join(" · ") || "Artist"}
+                        <p
+                          onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (t.username) router.push(`/profile/${t.username}`);
+                          }}
+                          style={{
+                            fontSize: 11,
+                            color: t.username ? "var(--accent-primary)" : "var(--text-secondary)",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                            cursor: t.username ? "pointer" : "default",
+                            padding: "2px 0",
+                          }}
+                          title={t.username ? `View @${t.username}` : undefined}
+                        >
+                          {t.artist || t.display_name || "Unknown Artist"}
+                          {t.genre && <span style={{ color: "var(--text-secondary)" }}> · {t.genre}</span>}
                         </p>
-                      </button>
+                        {t.username && (
+                          <p
+                            onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                            onClick={(e) => { e.preventDefault(); e.stopPropagation(); router.push(`/profile/${t.username}`); }}
+                            style={{ fontSize: 10, color: "var(--text-secondary)", cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 2 }}
+                          >
+                            View profile ↗
+                          </p>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
@@ -435,15 +494,26 @@ export default function ListenPage() {
                   const sub = isArt
                     ? (row.genre || "")
                     : [row.artist || row.artist_name, row.genre].filter(Boolean).join(" · ");
-                  const metric = fmtNum(row.plays || row.streams || row.likes || row.followers || row.score);
+                  const metricRaw = isArt
+                    ? (row.total_plays || row.plays || row.streams || row.followers || row.score)
+                    : (row.play_count || row.streams || row.plays || row.like_count || row.likes || row.score);
+                  const metric = fmtNum(metricRaw || 0);
 
                   return (
                     <button
                       key={i}
-                      onClick={() => router.push(
-                        isArt ? `/profile/${row.username || "artist"}`
-                          : `/search?q=${encodeURIComponent(getTrackName(row))}`
-                      )}
+                      onClick={() => {
+                        if (isArt) {
+                          router.push(`/profile/${row.username || "artist"}`);
+                        } else {
+                          const audioUrl = row.filename ? `/uploaded-files/${row.filename}` : null;
+                          if (audioUrl) {
+                            playDirectAudio(audioUrl, getTrackName(row), row.artist || row.display_name || "Unknown", row.artwork_url || undefined, row.id, row.username);
+                          } else {
+                            router.push(`/search?q=${encodeURIComponent(getTrackName(row))}`);
+                          }
+                        }
+                      }}
                       style={{
                         width: "100%", display: "flex", alignItems: "center", gap: 12,
                         padding: "10px 14px", textAlign: "left" as const,
@@ -479,7 +549,15 @@ export default function ListenPage() {
                         </p>
                         {sub && (
                           <p style={{ fontSize: 12, color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", lineHeight: 1.3 }}>
-                            {sub}
+                            {!isArt && row.username ? (
+                              <span
+                                onClick={(e) => { e.stopPropagation(); router.push(`/profile/${row.username}`); }}
+                                style={{ cursor: "pointer", transition: "color .15s" }}
+                                onMouseEnter={(e) => { (e.target as HTMLElement).style.color = "var(--accent-primary)"; }}
+                                onMouseLeave={(e) => { (e.target as HTMLElement).style.color = "var(--text-secondary)"; }}
+                              >{row.artist || row.artist_name}</span>
+                            ) : sub}
+                            {!isArt && row.username && row.genre && <span> · {row.genre}</span>}
                           </p>
                         )}
                       </div>
@@ -487,7 +565,7 @@ export default function ListenPage() {
                       {/* Metric + chevron */}
                       {metric && (
                         <span style={{ fontSize: 13, fontWeight: 500, flexShrink: 0, fontVariantNumeric: "tabular-nums", color: "var(--text-secondary)" }}>
-                          {metric}
+                          {metric}{!isArt ? " streams" : " total plays"}
                         </span>
                       )}
                       <span style={{ flexShrink: 0, color: "var(--text-secondary)", opacity: 0.4 }}>
@@ -500,7 +578,155 @@ export default function ListenPage() {
             )}
           </section>
         )}
+
+        {/* ─── Playlists view ─── */}
+        {view === "playlists" && (
+          <PlaylistsView />
+        )}
       </main>
+    </div>
+  );
+}
+
+/* ── Playlists View (Public Discovery) ── */
+function PlaylistsView() {
+  const [playlists, setPlaylists] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [likedIds, setLikedIds] = useState<Set<number>>(new Set());
+  const router = useRouter();
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const data = await api.discoverPublicPlaylists(20, 0);
+        setPlaylists(Array.isArray(data) ? data : []);
+      } catch {}
+      setLoading(false);
+    })();
+  }, []);
+
+  const handleLike = async (e: React.MouseEvent, playlistId: number) => {
+    e.stopPropagation();
+    const wasLiked = likedIds.has(playlistId);
+    // Optimistic update
+    setLikedIds((prev) => {
+      const next = new Set(prev);
+      if (wasLiked) next.delete(playlistId);
+      else next.add(playlistId);
+      return next;
+    });
+    setPlaylists((prev) =>
+      prev.map((pl) =>
+        pl.id === playlistId
+          ? { ...pl, like_count: (pl.like_count || 0) + (wasLiked ? -1 : 1) }
+          : pl
+      )
+    );
+    try {
+      const res = await api.togglePlaylistLike(playlistId);
+      // Reconcile with server
+      setPlaylists((prev) =>
+        prev.map((pl) =>
+          pl.id === playlistId ? { ...pl, like_count: res.like_count } : pl
+        )
+      );
+      setLikedIds((prev) => {
+        const next = new Set(prev);
+        if (res.liked) next.add(playlistId);
+        else next.delete(playlistId);
+        return next;
+      });
+    } catch {
+      // Revert on error
+      setLikedIds((prev) => {
+        const next = new Set(prev);
+        if (wasLiked) next.add(playlistId);
+        else next.delete(playlistId);
+        return next;
+      });
+      setPlaylists((prev) =>
+        prev.map((pl) =>
+          pl.id === playlistId
+            ? { ...pl, like_count: (pl.like_count || 0) + (wasLiked ? 1 : -1) }
+            : pl
+        )
+      );
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="listen-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: 14 }}>
+        {Array.from({ length: 8 }).map((_, i) => (
+          <div key={i} style={{ borderRadius: 14, padding: 14, background: "var(--bg-surface)" }}>
+            <div style={{ width: "100%", aspectRatio: "1", borderRadius: 10, background: "var(--bg-elevated)", marginBottom: 10 }} />
+            <div style={{ height: 10, width: "70%", borderRadius: 5, background: "var(--bg-elevated)", marginBottom: 6 }} />
+            <div style={{ height: 8, width: "50%", borderRadius: 4, background: "var(--bg-elevated)" }} />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (playlists.length === 0) {
+    return (
+      <EmptyBlock
+        icon={<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>}
+        title="No public playlists yet"
+        desc="Public playlists from the community will appear here."
+      />
+    );
+  }
+
+  return (
+    <div className="listen-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: 14 }}>
+      {playlists.map((pl: any) => (
+        <button
+          key={pl.id}
+          onClick={() => router.push(`/library?playlist=${pl.id}`)}
+          style={{
+            borderRadius: 14, padding: 14, background: "var(--bg-surface)",
+            border: "1px solid rgba(148,163,184,.06)", cursor: "pointer",
+            textAlign: "left", transition: "all .15s", position: "relative",
+          }}
+          onMouseEnter={(e) => { e.currentTarget.style.borderColor = "rgba(168,85,247,.3)"; e.currentTarget.style.transform = "translateY(-2px)"; }}
+          onMouseLeave={(e) => { e.currentTarget.style.borderColor = "rgba(148,163,184,.06)"; e.currentTarget.style.transform = "translateY(0)"; }}
+        >
+          <div style={{
+            width: "100%", aspectRatio: "1", borderRadius: 10, marginBottom: 10,
+            background: pl.cover_image ? `url(${pl.cover_image}) center/cover` : "linear-gradient(135deg, rgba(168,85,247,.2), rgba(59,130,246,.15))",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            overflow: "hidden",
+          }}>
+            {!pl.cover_image && (
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" style={{ color: "var(--accent-primary)", opacity: 0.5 }}>
+                <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
+              </svg>
+            )}
+          </div>
+          <p style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {pl.name || "Untitled"}
+          </p>
+          <p style={{ fontSize: 11, color: "var(--text-secondary)", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {pl.creator_name || "Unknown"}
+          </p>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
+            <span
+              role="button"
+              onClick={(e) => handleLike(e, pl.id)}
+              style={{ display: "inline-flex", alignItems: "center", gap: 3, fontSize: 11, color: likedIds.has(pl.id) ? "#ef4444" : "var(--text-secondary)", cursor: "pointer" }}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill={likedIds.has(pl.id) ? "#ef4444" : "none"} stroke="currentColor" strokeWidth="2">
+                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+              </svg>
+              {pl.like_count || 0}
+            </span>
+            <span style={{ fontSize: 11, color: "var(--text-secondary)" }}>
+              {pl.track_count ?? 0} tracks
+            </span>
+          </div>
+        </button>
+      ))}
     </div>
   );
 }

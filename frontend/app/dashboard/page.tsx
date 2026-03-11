@@ -276,7 +276,7 @@ export default function DashboardPage() {
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
               <div
                 data-tour="stats"
-                className="xl:col-span-12 grid grid-cols-2 md:grid-cols-4 gap-3"
+                className="xl:col-span-12 grid grid-cols-2 md:grid-cols-4 gap-3 dashboard-stat-cards"
               >
                 {[
                   {

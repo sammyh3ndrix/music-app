@@ -21,6 +21,9 @@ class User(Base):
     spotify_access_token = Column(String, nullable=True)
     spotify_refresh_token = Column(String, nullable=True)
     spotify_expires_at = Column(DateTime, nullable=True)
+    youtube_access_token = Column(String, nullable=True)
+    youtube_refresh_token = Column(String, nullable=True)
+    youtube_expires_at = Column(DateTime, nullable=True)
     city = Column(String, nullable=True)
     state = Column(String, nullable=True)
     country = Column(String, default="US")
@@ -44,6 +47,7 @@ class User(Base):
     connected_apps = Column(JSON, nullable=True)  # spotify/apple/soundcloud connection flags/meta
     artist_mode_settings = Column(JSON, nullable=True)  # upload visibility, growth settings, studio prefs
     interface_settings = Column(JSON, nullable=True)  # density, spacing, font scale, zoom, theme, accent, perf mode
+    birth_year = Column(Integer, nullable=True)
 
     uploads = relationship("Upload", back_populates="user")
     likes = relationship("Like", back_populates="user")
@@ -122,8 +126,11 @@ class Playlist(Base):
     visibility = Column(String, default="private")  # private|unlisted|public
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
+    like_count = Column(Integer, default=0)
+
     catalog = relationship("Catalog", back_populates="playlists")
     items = relationship("PlaylistItem", back_populates="playlist")
+    likes = relationship("Like", back_populates="playlist")
 
 
 class PlaylistItem(Base):
@@ -192,11 +199,15 @@ class Upload(Base):
     has_808 = Column(Boolean, nullable=True)
     sentiment = Column(String, nullable=True)
     engagement_score = Column(Float, default=0.0)
+    explicit = Column(Boolean, default=False)
+    release_id = Column(Integer, ForeignKey("releases.id"), nullable=True)
     status = Column(String, default="pending")
     error_message = Column(String, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     user = relationship("User", back_populates="uploads")
+    credits = relationship("Credit", back_populates="upload")
+    release = relationship("Release", back_populates="uploads")
 
 
 class Like(Base):
@@ -206,10 +217,12 @@ class Like(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     track_id = Column(Integer, ForeignKey("tracks.id"), nullable=True)
     upload_id = Column(Integer, ForeignKey("uploads.id"), nullable=True)
+    playlist_id = Column(Integer, ForeignKey("playlists.id"), nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     user = relationship("User", back_populates="likes")
     track = relationship("Track", back_populates="likes")
+    playlist = relationship("Playlist", back_populates="likes")
 
 
 class ListenHistory(Base):
@@ -220,6 +233,8 @@ class ListenHistory(Base):
     track_id = Column(Integer, ForeignKey("tracks.id"), nullable=True)
     upload_id = Column(Integer, ForeignKey("uploads.id"), nullable=True)
     listened_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    city = Column(String, nullable=True)
+    country = Column(String, nullable=True)
 
     user = relationship("User", back_populates="history")
     track = relationship("Track", back_populates="history")
@@ -241,6 +256,24 @@ class Conversation(Base):
     user_a_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     user_b_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class DemoLead(Base):
+    __tablename__ = "demo_leads"
+
+    id = Column(Integer, primary_key=True, index=True)
+    email = Column(String, unique=True, index=True, nullable=False)
+    phone_number = Column(String, nullable=True)
+    consent_updates = Column(Boolean, default=True)
+    consent_marketing = Column(Boolean, default=False)
+    consent_version = Column(String, default="v1")
+    source = Column(String, default="demo_gate")
+    status = Column(String, default="active")  # active|unsubscribed|bounced
+    unsubscribe_token = Column(String, unique=True, index=True, nullable=False)
+    utm_source = Column(String, nullable=True)
+    utm_campaign = Column(String, nullable=True)
+    first_seen_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    last_seen_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 
 class Message(Base):
@@ -266,6 +299,49 @@ class Album(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 
+class Release(Base):
+    __tablename__ = "releases"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    title = Column(String, nullable=False)
+    release_type = Column(String, nullable=False)  # single, ep, album
+    description = Column(Text, nullable=True)
+    genre = Column(String, nullable=True)
+    release_date = Column(String, nullable=True)
+    artwork_url = Column(String, nullable=True)
+    status = Column(String, default="draft")  # draft, published
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+    uploads = relationship("Upload", back_populates="release")
+    release_tracks = relationship("ReleaseTrack", back_populates="release", cascade="all, delete-orphan")
+
+
+class ReleaseTrack(Base):
+    __tablename__ = "release_tracks"
+
+    id = Column(Integer, primary_key=True, index=True)
+    release_id = Column(Integer, ForeignKey("releases.id"), nullable=False, index=True)
+    upload_id = Column(Integer, ForeignKey("uploads.id"), nullable=False)
+    track_number = Column(Integer, default=1)
+    disc_number = Column(Integer, default=1)
+
+    release = relationship("Release", back_populates="release_tracks")
+    upload = relationship("Upload")
+
+
+class Credit(Base):
+    __tablename__ = "credits"
+
+    id = Column(Integer, primary_key=True, index=True)
+    upload_id = Column(Integer, ForeignKey("uploads.id"), nullable=False, index=True)
+    role = Column(String, nullable=False)  # producer, songwriter, lyricist, composer, featured_artist, mixing_engineer, mastering_engineer, audio_engineer, arranger, vocals, instrumentalist
+    person_name = Column(String, nullable=False)
+    credited_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+    upload = relationship("Upload", back_populates="credits")
+
+
 class PlaylistCollaborator(Base):
     __tablename__ = "playlist_collaborators"
 
@@ -284,6 +360,18 @@ class MessageRead(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     last_read_message_id = Column(Integer, nullable=True)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class CollabInvite(Base):
+    __tablename__ = "collab_invites"
+
+    id = Column(Integer, primary_key=True, index=True)
+    from_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    to_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    message = Column(String, nullable=True)
+    status = Column(String, default="pending")  # pending/accepted/declined
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime, nullable=True)
 
 
 class BreakoutSnapshot(Base):

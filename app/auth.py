@@ -59,6 +59,58 @@ def verify_refresh_token(token: str) -> Optional[int]:
         return None
 
 
+DEMO_TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJkZW1vIjp0cnVlfQ.demo_signature"
+
+
+def _get_or_create_demo_user(db: Session) -> User:
+    """Return a demo user with a valid Spotify client-credentials token for search/browse."""
+    demo = db.query(User).filter(User.username == "demo_user").first()
+    if not demo:
+        demo = User(
+            username="demo_user",
+            email="demo@musicplatform.app",
+            display_name="Music Explorer",
+            hashed_password=hash_password("demo_not_a_real_password"),
+            spotify_linked=True,
+        )
+        db.add(demo)
+        db.commit()
+        db.refresh(demo)
+
+    # Ensure demo user has a valid Spotify access token via client credentials
+    import httpx
+    needs_token = not demo.spotify_access_token
+    if demo.spotify_access_token:
+        # Quick check if token still works
+        try:
+            r = httpx.get("https://api.spotify.com/v1/browse/categories?limit=1",
+                          headers={"Authorization": f"Bearer {demo.spotify_access_token}"}, timeout=4)
+            if r.status_code == 401:
+                needs_token = True
+        except Exception:
+            needs_token = True
+
+    if needs_token:
+        client_id = os.getenv("SPOTIFY_CLIENT_ID", "")
+        client_secret = os.getenv("SPOTIFY_CLIENT_SECRET", "")
+        if client_id and client_secret:
+            try:
+                import base64
+                creds = base64.b64encode(f"{client_id}:{client_secret}".encode()).decode()
+                r = httpx.post("https://accounts.spotify.com/api/token",
+                               data={"grant_type": "client_credentials"},
+                               headers={"Authorization": f"Basic {creds}", "Content-Type": "application/x-www-form-urlencoded"},
+                               timeout=10)
+                if r.status_code == 200:
+                    demo.spotify_access_token = r.json().get("access_token")
+                    demo.spotify_linked = True
+                    db.commit()
+            except Exception as e:
+                print(f"[DEMO] Client credentials token fetch failed: {e}")
+
+    return demo
+
+
 def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme), db: Session = Depends(get_db)) -> User:
     token = credentials.credentials
     credentials_exception = HTTPException(
@@ -74,6 +126,10 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer_
             detail="Malformed token",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    # Demo mode: return a demo user with client-credentials Spotify access
+    if token == DEMO_TOKEN:
+        return _get_or_create_demo_user(db)
 
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM], options={"verify_exp": True})

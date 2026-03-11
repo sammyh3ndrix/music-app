@@ -28,40 +28,219 @@ const DEMO_TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJkZW1vIjp0cnVlfQ.demo_signature";
 
 const DEMO_USER = {
   id: 1, username: "demo_user", email: "demo@example.com",
-  display_name: "Demo User", is_artist: false, created_at: "2025-01-01T00:00:00Z",
+  display_name: "Music Explorer", is_artist: false, created_at: "2025-01-01T00:00:00Z",
 };
 
 const DEMO_RESPONSES: Record<string, () => any> = {
   "/users/me": () => DEMO_USER,
-  "/profiles/me": () => ({ ...DEMO_USER, bio: "Exploring music in demo mode", avatar_url: null, followers_count: 0, following_count: 0 }),
-  "/stats/spotify/top-artists": () => ({ artists: [], genre_distribution: [] }),
-  "/stats/spotify/top-tracks": () => ({ tracks: [] }),
-  "/stats/spotify/recently-played": () => ({ items: [] }),
-  "/stats/spotify/genre-progression": () => ({ progressions: [] }),
-  "/stats/combined/taste-profile": () => ({ profile: {} }),
-  "/stats/combined/overview": () => ({ overview: {} }),
-  "/history": () => ({ items: [], total: 0 }),
-  "/history/stats": () => ({ total_tracks: 0, total_time: 0, unique_artists: 0 }),
-  "/history/patterns": () => ({ hours: [], days: [] }),
-  "/integrations/status": () => ({ integrations: [] }),
-  "/integrations/health": () => ({ providers: [] }),
-  "/playlists/synced/spotify": () => ([]),
-  "/playlists/local": () => ([]),
-  "/notifications": () => ([]),
-  "/notifications/unread-count": () => ({ count: 0 }),
-  "/social/feed": () => ({ items: [] }),
-  "/social/recommendations": () => ({ users: [] }),
+  "/profiles/me": () => ({ ...DEMO_USER, bio: "Exploring music in demo mode", avatar_url: null, followers_count: 42, following_count: 18 }),
+
+  "/stats/spotify/top-artists": () => ({
+    artists: [
+      { id: "2h93pZq0e7k5yf4dywlkpM", name: "Frank Ocean", image: "https://picsum.photos/seed/frankocean/300/300", genres: ["alternative r&b", "neo soul"], followers: 11200000, popularity: 88 },
+      { id: "2YZyLoL8N0Wb9xBt1NhZWg", name: "Kendrick Lamar", image: "https://picsum.photos/seed/kendricklamar/300/300", genres: ["conscious hip hop", "west coast rap"], followers: 24500000, popularity: 94 },
+      { id: "4V8LLVI7PbaPR0K2TGSxFF", name: "Tyler, the Creator", image: "https://picsum.photos/seed/tylerthecreator/300/300", genres: ["hip hop", "alternative hip hop"], followers: 14800000, popularity: 91 },
+      { id: "7tYKF4w9nC0nq9CsPZTHyP", name: "SZA", image: "https://picsum.photos/seed/sza/300/300", genres: ["pop", "r&b"], followers: 16300000, popularity: 93 },
+      { id: "4LLpKhyESsyAXpc4laK94U", name: "Mac Miller", image: "https://picsum.photos/seed/macmiller/300/300", genres: ["hip hop", "pittsburgh rap"], followers: 12100000, popularity: 85 },
+      { id: "5INjqkS1o8h1imAzPqGZBb", name: "Tame Impala", image: "https://picsum.photos/seed/tameimpala/300/300", genres: ["psychedelic rock", "neo-psychedelia"], followers: 8700000, popularity: 82 },
+      { id: "57vWImR43MKSh6lzjoUnJB", name: "Steve Lacy", image: "https://picsum.photos/seed/stevelacy/300/300", genres: ["alternative r&b", "indie pop"], followers: 7200000, popularity: 86 },
+      { id: "20wkVLutqVOYrc0kxFs7rA", name: "Daniel Caesar", image: "https://picsum.photos/seed/danielcaesar/300/300", genres: ["canadian contemporary r&b", "neo soul"], followers: 6800000, popularity: 83 },
+    ],
+    genre_distribution: [
+      { genre: "R&B", count: 35 }, { genre: "Hip Hop", count: 28 }, { genre: "Alternative", count: 18 },
+      { genre: "Neo Soul", count: 12 }, { genre: "Psychedelic Rock", count: 7 },
+    ],
+  }),
+
+  "/stats/spotify/top-tracks": () => ({
+    tracks: [
+      { id: "7eqoqGkKe8gLiHTgu5Nmnf", name: "Nights", artist: "Frank Ocean", album: "Blonde", album_image: "https://picsum.photos/seed/nights/300/300", duration_ms: 307507, popularity: 89 },
+      { id: "2HbKqm4o0w5wEeEFXm2UKk", name: "Money Trees", artist: "Kendrick Lamar", album: "good kid, m.A.A.d city", album_image: "https://picsum.photos/seed/moneytrees/300/300", duration_ms: 386907, popularity: 88 },
+      { id: "7yyRTcZmCiyzzJlNzGC9Ol", name: "HUMBLE.", artist: "Kendrick Lamar", album: "DAMN.", album_image: "https://picsum.photos/seed/humble/300/300", duration_ms: 177000, popularity: 92 },
+      { id: "4pGqaFBnGXHhlSuSJGxpWv", name: "Redbone", artist: "Childish Gambino", album: "\"Awaken, My Love!\"", album_image: "https://picsum.photos/seed/redbone/300/300", duration_ms: 326933, popularity: 87 },
+      { id: "3kvARTZJ9VbRY6yNDF0NJ0", name: "Pink + White", artist: "Frank Ocean", album: "Blonde", album_image: "https://picsum.photos/seed/pinkwhite/300/300", duration_ms: 181573, popularity: 86 },
+      { id: "6MF4tRr5lU8qok8IKaFOBE", name: "Best Part", artist: "Daniel Caesar ft. H.E.R.", album: "Freudian", album_image: "https://picsum.photos/seed/bestpart/300/300", duration_ms: 219440, popularity: 88 },
+      { id: "2PpruBYCo4H7WOBJ7Q2EwM", name: "Electric Feel", artist: "MGMT", album: "Oracular Spectacular", album_image: "https://picsum.photos/seed/electricfeel/300/300", duration_ms: 228693, popularity: 84 },
+      { id: "1VZLG1ZggPOhiCKOaL1LmC", name: "Self Control", artist: "Frank Ocean", album: "Blonde", album_image: "https://picsum.photos/seed/selfcontrol/300/300", duration_ms: 249080, popularity: 87 },
+      { id: "2ZWlPOoWh0626oTaHrnl2a", name: "Ivy", artist: "Frank Ocean", album: "Blonde", album_image: "https://picsum.photos/seed/ivy/300/300", duration_ms: 248573, popularity: 86 },
+      { id: "2RttW7RAu5nOAfq7MIIiMn", name: "EARFQUAKE", artist: "Tyler, the Creator", album: "IGOR", album_image: "https://picsum.photos/seed/earfquake/300/300", duration_ms: 190067, popularity: 90 },
+    ],
+  }),
+
+  "/stats/spotify/recently-played": () => {
+    const now = Date.now();
+    return {
+      items: [
+        { track: { id: "7eqoqGkKe8gLiHTgu5Nmnf", name: "Nights", artist: "Frank Ocean", album: "Blonde", album_image: "https://picsum.photos/seed/nights/300/300", duration_ms: 307507 }, played_at: new Date(now - 1800000).toISOString() },
+        { track: { id: "2RttW7RAu5nOAfq7MIIiMn", name: "EARFQUAKE", artist: "Tyler, the Creator", album: "IGOR", album_image: "https://picsum.photos/seed/earfquake/300/300", duration_ms: 190067 }, played_at: new Date(now - 7200000).toISOString() },
+        { track: { id: "6MF4tRr5lU8qok8IKaFOBE", name: "Best Part", artist: "Daniel Caesar ft. H.E.R.", album: "Freudian", album_image: "https://picsum.photos/seed/bestpart/300/300", duration_ms: 219440 }, played_at: new Date(now - 14400000).toISOString() },
+        { track: { id: "7yyRTcZmCiyzzJlNzGC9Ol", name: "HUMBLE.", artist: "Kendrick Lamar", album: "DAMN.", album_image: "https://picsum.photos/seed/humble/300/300", duration_ms: 177000 }, played_at: new Date(now - 28800000).toISOString() },
+        { track: { id: "4pGqaFBnGXHhlSuSJGxpWv", name: "Redbone", artist: "Childish Gambino", album: "\"Awaken, My Love!\"", album_image: "https://picsum.photos/seed/redbone/300/300", duration_ms: 326933 }, played_at: new Date(now - 43200000).toISOString() },
+        { track: { id: "1VZLG1ZggPOhiCKOaL1LmC", name: "Self Control", artist: "Frank Ocean", album: "Blonde", album_image: "https://picsum.photos/seed/selfcontrol/300/300", duration_ms: 249080 }, played_at: new Date(now - 72000000).toISOString() },
+      ],
+    };
+  },
+
+  "/stats/spotify/genre-progression": () => ({
+    progressions: [
+      { month: "2025-09", genres: [{ genre: "R&B", percentage: 40 }, { genre: "Hip Hop", percentage: 35 }, { genre: "Pop", percentage: 15 }, { genre: "Rock", percentage: 10 }] },
+      { month: "2025-10", genres: [{ genre: "R&B", percentage: 38 }, { genre: "Hip Hop", percentage: 30 }, { genre: "Alternative", percentage: 20 }, { genre: "Pop", percentage: 12 }] },
+      { month: "2025-11", genres: [{ genre: "R&B", percentage: 35 }, { genre: "Hip Hop", percentage: 28 }, { genre: "Alternative", percentage: 22 }, { genre: "Neo Soul", percentage: 15 }] },
+      { month: "2025-12", genres: [{ genre: "R&B", percentage: 32 }, { genre: "Alternative", percentage: 25 }, { genre: "Hip Hop", percentage: 25 }, { genre: "Neo Soul", percentage: 18 }] },
+    ],
+  }),
+
+  "/stats/combined/taste-profile": () => ({
+    profile: {
+      top_genres: [
+        { genre: "R&B", percentage: 32 }, { genre: "Hip Hop", percentage: 25 },
+        { genre: "Alternative", percentage: 18 }, { genre: "Neo Soul", percentage: 12 },
+        { genre: "Psychedelic Rock", percentage: 8 }, { genre: "Indie Pop", percentage: 5 },
+      ],
+      mood_scores: { energy: 0.62, danceability: 0.71, valence: 0.55, acousticness: 0.38 },
+      variety_score: 74,
+    },
+  }),
+
+  "/stats/combined/overview": () => ({
+    overview: {
+      total_tracks: 1847, total_artists: 342, total_hours: 110,
+      top_genre: "R&B", most_played_artist: "Frank Ocean", listening_streak: 14,
+    },
+  }),
+
+  "/history": () => {
+    const now = Date.now();
+    return {
+      items: [
+        { track: "Nights", artist: "Frank Ocean", album: "Blonde", played_at: new Date(now - 1800000).toISOString(), duration: 307, album_image: "https://picsum.photos/seed/nights/300/300" },
+        { track: "EARFQUAKE", artist: "Tyler, the Creator", album: "IGOR", played_at: new Date(now - 5400000).toISOString(), duration: 190, album_image: "https://picsum.photos/seed/earfquake/300/300" },
+        { track: "Best Part", artist: "Daniel Caesar ft. H.E.R.", album: "Freudian", played_at: new Date(now - 10800000).toISOString(), duration: 219, album_image: "https://picsum.photos/seed/bestpart/300/300" },
+        { track: "HUMBLE.", artist: "Kendrick Lamar", album: "DAMN.", played_at: new Date(now - 18000000).toISOString(), duration: 177, album_image: "https://picsum.photos/seed/humble/300/300" },
+        { track: "Redbone", artist: "Childish Gambino", album: "\"Awaken, My Love!\"", played_at: new Date(now - 28800000).toISOString(), duration: 326, album_image: "https://picsum.photos/seed/redbone/300/300" },
+        { track: "Self Control", artist: "Frank Ocean", album: "Blonde", played_at: new Date(now - 43200000).toISOString(), duration: 249, album_image: "https://picsum.photos/seed/selfcontrol/300/300" },
+        { track: "Money Trees", artist: "Kendrick Lamar", album: "good kid, m.A.A.d city", played_at: new Date(now - 57600000).toISOString(), duration: 386, album_image: "https://picsum.photos/seed/moneytrees/300/300" },
+        { track: "Electric Feel", artist: "MGMT", album: "Oracular Spectacular", played_at: new Date(now - 72000000).toISOString(), duration: 228, album_image: "https://picsum.photos/seed/electricfeel/300/300" },
+      ],
+      total: 1847,
+    };
+  },
+
+  "/history/stats": () => ({ total_tracks: 1847, total_time: 396000, unique_artists: 342 }),
+
+  "/history/patterns": () => ({
+    hours: [2, 1, 0, 0, 0, 1, 3, 8, 12, 15, 18, 20, 22, 25, 20, 18, 22, 30, 45, 52, 48, 38, 25, 10],
+    days: [32, 28, 30, 35, 40, 55, 58],
+  }),
+
+  "/integrations/status": () => ({
+    integrations: [
+      { provider: "spotify", status: "connected", username: "demo_user" },
+      { provider: "apple_music", status: "available" },
+      { provider: "youtube", status: "available" },
+      { provider: "deezer", status: "available" },
+    ],
+  }),
+
+  "/integrations/health": () => ({
+    providers: [
+      { provider: "spotify", healthy: true, last_sync: new Date(Date.now() - 3600000).toISOString() },
+    ],
+  }),
+
+  "/playlists/synced/spotify": () => ([
+    { id: "sp_1", name: "Discover Weekly", description: "Your personal mixtape of fresh music. Enjoy new discoveries and deep cuts chosen just for you.", track_count: 30, cover_image: "https://picsum.photos/seed/discoverweekly/300/300", is_public: false, created_at: "2025-11-01T00:00:00Z", source: "spotify" },
+    { id: "sp_2", name: "Release Radar", description: "Catch all the latest music from artists you follow, plus new singles picked for you.", track_count: 25, cover_image: "https://picsum.photos/seed/releaseradar/300/300", is_public: false, created_at: "2025-11-08T00:00:00Z", source: "spotify" },
+  ]),
+
+  "/playlists/local": () => ([
+    { id: 101, name: "Late Night Vibes", description: "Smooth R&B and lo-fi for winding down", track_count: 24, cover_image: "https://picsum.photos/seed/latenightvibes/300/300", is_public: true, created_at: "2025-10-15T00:00:00Z" },
+    { id: 102, name: "Gym Flow", description: "High energy bangers to keep the momentum", track_count: 18, cover_image: "https://picsum.photos/seed/gymflow/300/300", is_public: false, created_at: "2025-09-20T00:00:00Z" },
+    { id: 103, name: "Chill Discovery", description: "New finds and hidden gems across genres", track_count: 32, cover_image: "https://picsum.photos/seed/chilldiscovery/300/300", is_public: true, created_at: "2025-08-05T00:00:00Z" },
+  ]),
+
+  "/integrations/apple-music/library/playlists": () => ({ playlists: [] }),
+  "/deezer/library/playlists": () => ({ playlists: [] }),
+  "/youtube/library/playlists": () => ({ playlists: [] }),
+
+  "/notifications": () => ([
+    { id: 1, type: "new_release", message: "New release from Frank Ocean \u2014 check it out!", read: false, created_at: new Date(Date.now() - 3600000).toISOString() },
+    { id: 2, type: "social", message: "Your playlist \"Late Night Vibes\" got 5 new likes", read: false, created_at: new Date(Date.now() - 14400000).toISOString() },
+    { id: 3, type: "report", message: "Your weekly listening report is ready", read: true, created_at: new Date(Date.now() - 86400000).toISOString() },
+  ]),
+
+  "/notifications/unread-count": () => ({ count: 2 }),
+
+  "/social/feed": () => ({
+    items: [
+      { id: 1, user: { username: "melodyhunter", display_name: "Melody Hunter", avatar: "https://picsum.photos/seed/melodyhunter/100/100" }, action: "created a playlist", playlist: { name: "Sunset Drive", track_count: 15 }, created_at: new Date(Date.now() - 7200000).toISOString() },
+      { id: 2, user: { username: "basshead99", display_name: "Bass Head", avatar: "https://picsum.photos/seed/basshead99/100/100" }, action: "liked a track", track: { name: "Nights", artist: "Frank Ocean" }, created_at: new Date(Date.now() - 18000000).toISOString() },
+      { id: 3, user: { username: "vinylcollector", display_name: "Vinyl Collector", avatar: "https://picsum.photos/seed/vinylcollector/100/100" }, action: "followed you", created_at: new Date(Date.now() - 43200000).toISOString() },
+    ],
+  }),
+
+  "/social/recommendations": () => ({
+    users: [
+      { username: "melodyhunter", display_name: "Melody Hunter", avatar: "https://picsum.photos/seed/melodyhunter/100/100", shared_taste_score: 87 },
+      { username: "basshead99", display_name: "Bass Head", avatar: "https://picsum.photos/seed/basshead99/100/100", shared_taste_score: 79 },
+      { username: "vinylcollector", display_name: "Vinyl Collector", avatar: "https://picsum.photos/seed/vinylcollector/100/100", shared_taste_score: 72 },
+      { username: "indiesoul", display_name: "Indie Soul", avatar: "https://picsum.photos/seed/indiesoul/100/100", shared_taste_score: 68 },
+    ],
+  }),
+
   "/onboarding/goals": () => ({ goals: [] }),
   "/onboarding/genres": () => ({ genres: [] }),
-  "/ask/discover": () => ({ signals: [] }),
-  "/leaderboard/filters": () => ({ genres: [], periods: [] }),
-  "/leaderboard/top-artists": () => ({ artists: [] }),
-  "/leaderboard/top-tracks": () => ({ tracks: [] }),
+
+  "/ask/discover": () => ({
+    signals: [
+      { id: 1, type: "taste", message: "Based on your love of R&B, you might enjoy Jorja Smith's new album", icon: "heart" },
+      { id: 2, type: "trending", message: "Trending in your area: underground jazz-hop scene is blowing up in NJ", icon: "trending" },
+      { id: 3, type: "throwback", message: "You haven't listened to Tame Impala in a while \u2014 revisit Currents?", icon: "clock" },
+      { id: 4, type: "discovery", message: "Artists similar to Steve Lacy are gaining traction \u2014 check out Omar Apollo", icon: "sparkle" },
+    ],
+  }),
+
+  "/leaderboard/filters": () => ({
+    genres: ["All", "R&B", "Hip Hop", "Alternative", "Pop", "Rock", "Electronic", "Jazz"],
+    periods: ["This Week", "This Month", "All Time"],
+  }),
+
+  "/leaderboard/top-artists": () => ({
+    artists: [
+      { rank: 1, name: "Frank Ocean", play_count: 284, image: "https://picsum.photos/seed/frankocean/300/300" },
+      { rank: 2, name: "Kendrick Lamar", play_count: 231, image: "https://picsum.photos/seed/kendricklamar/300/300" },
+      { rank: 3, name: "Tyler, the Creator", play_count: 198, image: "https://picsum.photos/seed/tylerthecreator/300/300" },
+      { rank: 4, name: "SZA", play_count: 176, image: "https://picsum.photos/seed/sza/300/300" },
+      { rank: 5, name: "Steve Lacy", play_count: 152, image: "https://picsum.photos/seed/stevelacy/300/300" },
+    ],
+  }),
+
+  "/leaderboard/top-tracks": () => ({
+    tracks: [
+      { rank: 1, name: "Nights", artist: "Frank Ocean", play_count: 47, image: "https://picsum.photos/seed/nights/300/300" },
+      { rank: 2, name: "Money Trees", artist: "Kendrick Lamar", play_count: 42, image: "https://picsum.photos/seed/moneytrees/300/300" },
+      { rank: 3, name: "EARFQUAKE", artist: "Tyler, the Creator", play_count: 38, image: "https://picsum.photos/seed/earfquake/300/300" },
+      { rank: 4, name: "Kill Bill", artist: "SZA", play_count: 35, image: "https://picsum.photos/seed/killbill/300/300" },
+      { rank: 5, name: "Bad Habit", artist: "Steve Lacy", play_count: 33, image: "https://picsum.photos/seed/badhabit/300/300" },
+    ],
+  }),
+
   "/leaderboard/discover": () => ({ items: [] }),
+
   "/artist-studio/tracks": () => ({ tracks: [] }),
   "/artist-studio/sound-identity": () => ({ identity: {} }),
   "/artist-studio/performance": () => ({ performance: {} }),
   "/artist-studio/albums": () => ({ albums: [] }),
+  "/artist-studio/dashboard-stats": () => ({ streams_30d: 0, followers_30d: 0, saves_30d: 0, est_revenue_30d: 0 }),
+  "/artist-studio/audience/stats": () => ({ total_listeners: 0, total_listeners_change: 0, new_followers: 0, new_followers_change: 0, avg_listen_time_sec: 0, avg_listen_time_change: 0, return_rate: 0, return_rate_change: 0 }),
+  "/artist-studio/audience/listens-weekly": () => ({ days: [{ day: "Mon", count: 0 }, { day: "Tue", count: 0 }, { day: "Wed", count: 0 }, { day: "Thu", count: 0 }, { day: "Fri", count: 0 }, { day: "Sat", count: 0 }, { day: "Sun", count: 0 }] }),
+  "/artist-studio/audience/follower-growth": () => ({ total: 0, change_this_week: 0, history: [] }),
+  "/artist-studio/audience/locations": () => ({ locations: [] }),
+  "/artist-studio/audience/demographics": () => ({ age_groups: [{ range: "18-24", percentage: 25 }, { range: "25-34", percentage: 25 }, { range: "35-44", percentage: 25 }, { range: "45+", percentage: 25 }] }),
+  "/artist-studio/collabs/invites": () => ([]),
+  "/artist-studio/collabs/suggestions": () => ([]),
+  "/artist-studio/collabs/active": () => ([]),
+
   "/rag/stats": () => ({ total: 0 }),
 };
 
@@ -139,6 +318,19 @@ class ApiClient {
     this.clearCache();
   }
 
+  async captureDemoLead(email: string, consentUpdates = true, consentMarketing = false, phoneNumber = "") {
+    return this.request("/leads/demo-signup", {
+      method: "POST",
+      body: JSON.stringify({
+        email,
+        phone_number: phoneNumber || undefined,
+        consent_updates: consentUpdates,
+        consent_marketing: consentMarketing,
+        source: "demo_gate",
+      }),
+    }, { skipCache: true });
+  }
+
   private async attemptTokenRefresh(): Promise<boolean> {
     if (this.refreshPromise) return this.refreshPromise;
 
@@ -176,17 +368,27 @@ class ApiClient {
     }
   }
 
-  private async request(path: string, options: RequestInit = {}, cfg: RequestConfig = {}) {
-    // Demo mode: return mock data instead of hitting the backend
+  async request(path: string, options: RequestInit = {}, cfg: RequestConfig = {}) {
+    // Demo mode: mock certain endpoints, let others pass through to real backend
     if (this.isDemoMode()) {
       const basePath = path.split("?")[0];
-      for (const key of Object.keys(DEMO_RESPONSES)) {
-        if (basePath === key || basePath.startsWith(key + "/")) {
-          return DEMO_RESPONSES[key]();
+      // These prefixes should hit the real backend (search, AI, playback, discovery)
+      const PASSTHROUGH_PREFIXES = [
+        "/spotify/search", "/spotify/track/", "/spotify/artist/", "/spotify/album/",
+        "/deezer/", "/ask", "/underground", "/recommendations",
+        "/youtube/search", "/soundcloud/",
+      ];
+      const shouldPassthrough = PASSTHROUGH_PREFIXES.some(p => basePath === p || basePath.startsWith(p));
+      if (!shouldPassthrough) {
+        for (const key of Object.keys(DEMO_RESPONSES)) {
+          if (basePath === key || basePath.startsWith(key + "/")) {
+            return DEMO_RESPONSES[key]();
+          }
         }
+        // Fallback: return empty object for unknown non-passthrough endpoints
+        return {};
       }
-      // Fallback: return empty object for unknown endpoints
-      return {};
+      // Passthrough: continue to real request below, but use demo auth header
     }
 
     const method = (options.method || "GET").toUpperCase();
@@ -227,6 +429,13 @@ class ApiClient {
       }
 
       if (res.status === 401 && !path.startsWith("/auth/refresh")) {
+        // Don't sign out for third-party provider 401s (Spotify/Apple/YouTube/Deezer/SoundCloud/etc.)
+        const isProviderRoute = /^\/(stats\/spotify|stats\/apple|stats\/soundcloud|spotify\/me|integrations\/|apple-music\/|youtube\/|deezer\/|concerts\/)/.test(path);
+        if (isProviderRoute) {
+          // Provider token expired — throw but don't logout
+          const errBody = await res.json().catch(() => ({ detail: "Provider token expired" }));
+          throw new Error(errBody?.detail || "Provider token expired");
+        }
         const refreshed = await this.attemptTokenRefresh();
         if (refreshed) {
           const retryHeaders: Record<string, string> = {
@@ -238,10 +447,15 @@ class ApiClient {
           const retryRes = await fetch(`${API_BASE}${path}`, { ...options, headers: retryHeaders });
           if (retryRes.ok) return retryRes.json();
         }
-        this.clearToken();
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("app:error", { detail: { message: "Session expired. Please log in again." } }));
-          window.location.href = "/login";
+        // Avoid hard-logout loops from transient endpoint 401s.
+        // Only force logout on core identity/auth endpoints.
+        const forceLogout = /^\/(users\/me|auth\/me|auth\/session)/.test(path);
+        if (forceLogout) {
+          this.clearToken();
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("app:error", { detail: { message: "Session expired. Please log in again." } }));
+            window.location.href = "/login";
+          }
         }
         throw new Error("Unauthorized");
       }
@@ -400,7 +614,7 @@ class ApiClient {
 
   // Ask Music (deterministic compare path)
   async askMusicCompare(query: string) {
-    return this.request(`/ask/music?q=${encodeURIComponent(query)}`, {}, { skipCache: true });
+    return this.request(`/ask?q=${encodeURIComponent(query)}`, {}, { skipCache: true });
   }
 
   async audioFeatures(trackId: string) {
@@ -416,7 +630,7 @@ class ApiClient {
   }
 
   async artistNetwork(artistId: string) {
-    return this.request(`/spotify/artist/${artistId}/network`);
+    return this.request(`/spotify/artist/${artistId}/profile`);
   }
 
   async searchLyrics(artist: string, title: string) {
@@ -431,11 +645,12 @@ class ApiClient {
     return this.request(`/concerts/venues?location=${encodeURIComponent(location)}&radius_m=${radiusM}`);
   }
 
-  async ticketmasterEvents(params: { q?: string; city?: string; stateCode?: string; size?: number } = {}) {
+  async ticketmasterEvents(params: { q?: string; city?: string; stateCode?: string; genre?: string; size?: number } = {}) {
     const qs = new URLSearchParams();
     if (params.q) qs.set("q", params.q);
     if (params.city) qs.set("city", params.city);
     if (params.stateCode) qs.set("state_code", params.stateCode);
+    if (params.genre) qs.set("genre", params.genre);
     qs.set("size", String(params.size || 20));
     return this.request(`/concerts/events?${qs.toString()}`, {}, { cacheTtlMs: 60_000 });
   }
@@ -532,6 +747,42 @@ class ApiClient {
     return this.request("/artist-studio/performance", {}, { cacheTtlMs: 30_000 });
   }
 
+  // ─── Releases ───────────────────────────────────────────────
+  async createRelease(data: { title: string; release_type: string; genre?: string; description?: string; release_date?: string; artwork_url?: string; status?: string }) {
+    return this.request("/artist-studio/releases", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  }
+  async getReleases() {
+    return this.request("/artist-studio/releases", {}, { cacheTtlMs: 15_000 });
+  }
+  async getReleaseDetail(id: number) {
+    return this.request(`/artist-studio/releases/${id}`, {}, { cacheTtlMs: 15_000 });
+  }
+  async updateRelease(id: number, data: Record<string, any>) {
+    return this.request(`/artist-studio/releases/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  }
+  async addTrackToRelease(releaseId: number, uploadId: number, trackNumber: number) {
+    return this.request(`/artist-studio/releases/${releaseId}/tracks`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ upload_id: uploadId, track_number: trackNumber }) });
+  }
+  async removeTrackFromRelease(releaseId: number, uploadId: number) {
+    return this.request(`/artist-studio/releases/${releaseId}/tracks/${uploadId}`, { method: "DELETE" });
+  }
+
+  // ─── Credits ────────────────────────────────────────────────
+  async addCredits(uploadId: number, credits: { role: string; person_name: string; user_id?: number }[]) {
+    return this.request(`/artist-studio/uploads/${uploadId}/credits`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ credits }) });
+  }
+  async getCredits(uploadId: number) {
+    return this.request(`/artist-studio/uploads/${uploadId}/credits`, {}, { cacheTtlMs: 15_000 });
+  }
+
+  // ─── Upload metadata ───────────────────────────────────────
+  async updateUpload(uploadId: number, data: Record<string, any>) {
+    return this.request(`/artist-studio/uploads/${uploadId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  }
+  async deleteUpload(uploadId: number) {
+    return this.request(`/uploads/${uploadId}`, { method: "DELETE" });
+  }
+
   async uploadTrack(file: File, metadata: { title?: string; artist?: string; genre?: string; release_date?: string; artwork_url?: string; user_id: number }) {
     const formData = new FormData();
     formData.append("file", file);
@@ -623,7 +874,24 @@ class ApiClient {
   }
 
   // Dynamic Playlists
-  async generatePlaylist(params: { mood?: string; genre?: string; era?: string; seed_artists?: string[]; seed_tracks?: string[]; track_count?: number; description?: string }) {
+  async generatePlaylist(genres: string[], songCount: number, popularity: number, name?: string) {
+    return this.request("/playlists/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ genres, song_count: songCount, popularity, name: name || undefined }),
+    });
+  }
+  async renamePlaylist(playlistId: number, name: string) {
+    return this.request(`/playlists/${playlistId}/rename`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+  }
+  async shufflePlaylist(playlistId: number) {
+    return this.request(`/playlists/${playlistId}/shuffle`, { method: "POST" });
+  }
+  async generateDynamicPlaylist(params: { mood?: string; genre?: string; era?: string; seed_artists?: string[]; seed_tracks?: string[]; track_count?: number; description?: string }) {
     return this.request("/playlists/dynamic/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -678,6 +946,21 @@ class ApiClient {
   }
   async appleMusicConnectWithUserToken(userToken: string) {
     return this.request(`/integrations/apple-music/user-token`, { method: "POST", body: JSON.stringify({ user_token: userToken }) }, { skipCache: true });
+  }
+
+  // Apple Music Library
+  async appleMusicLibraryPlaylists() {
+    return this.request("/integrations/apple-music/library/playlists", {}, { cacheTtlMs: 30_000 });
+  }
+
+  // Deezer Library
+  async deezerLibraryPlaylists() {
+    return this.request("/deezer/library/playlists", {}, { cacheTtlMs: 30_000 });
+  }
+
+  // YouTube Library
+  async youtubeLibraryPlaylists() {
+    return this.request("/youtube/library/playlists", {}, { cacheTtlMs: 30_000 });
   }
 
   // SoundCloud
@@ -776,6 +1059,23 @@ class ApiClient {
   async sharePlaylist(id: number) {
     return this.request(`/playlists/${id}/share`, { method: "POST" }, { skipCache: true });
   }
+  async importPlaylist(provider: string, url: string, playlistId: string) {
+    return this.request(`/playlists/import`, { method: "POST", body: JSON.stringify({ provider, url, playlist_id: playlistId }) }, { skipCache: true });
+  }
+
+  async togglePlaylistVisibility(playlistId: number) {
+    return this.request(`/playlists/${playlistId}/toggle-visibility`, { method: "POST" }, { skipCache: true });
+  }
+
+  async discoverPublicPlaylists(limit = 20, offset = 0) {
+    return this.request(`/playlists/public/discover?limit=${limit}&offset=${offset}`, {}, { skipCache: true });
+  }
+  async togglePlaylistLike(playlistId: number) {
+    return this.request(`/playlists/${playlistId}/like`, { method: "POST" }, { skipCache: true });
+  }
+  async getPlaylistLikeStatus(playlistId: number) {
+    return this.request(`/playlists/${playlistId}/like-status`, {}, { skipCache: true });
+  }
 
   async publicPlaylistSearch(params: { q?: string; mood?: string; genre?: string; popularity?: string; limit?: number } = {}) {
     const qs = new URLSearchParams(params as any).toString();
@@ -783,6 +1083,18 @@ class ApiClient {
   }
   async playlistMatchCheck(id: number, tracks: { title: string; artist?: string }[]) {
     return this.request(`/playlists/${id}/match-check`, { method: "POST", body: JSON.stringify({ tracks }) }, { skipCache: true });
+  }
+  async exportPlaylistToApple(playlistId: number) {
+    return this.request(`/playlists/${playlistId}/export-apple`, { method: "POST" }, { skipCache: true });
+  }
+  async exportPlaylistToYouTube(playlistId: number) {
+    return this.request(`/youtube/export-playlist`, { method: "POST", body: JSON.stringify({ playlist_id: playlistId }) }, { skipCache: true });
+  }
+  async exportPlaylistToSpotify(playlistId: number) {
+    return this.request(`/playlists/${playlistId}/export-spotify`, { method: "POST" }, { skipCache: true });
+  }
+  async exportPlaylistToDeezer(playlistId: number) {
+    return this.request(`/playlists/${playlistId}/export-deezer`, { method: "POST" }, { skipCache: true });
   }
 
   // Chat
@@ -814,6 +1126,45 @@ class ApiClient {
   }
   async createArtistAlbum(payload: { title: string; artwork_url?: string; tracks: any[] }) {
     return this.request("/artist-studio/albums", { method: "POST", body: JSON.stringify(payload) }, { skipCache: true });
+  }
+
+  // Artist Studio — Dashboard Stats
+  async getDashboardStats() {
+    return this.request("/artist-studio/dashboard-stats", {}, { cacheTtlMs: 30_000 });
+  }
+
+  // Artist Studio — Audience
+  async getAudienceStats() {
+    return this.request("/artist-studio/audience/stats", {}, { cacheTtlMs: 30_000 });
+  }
+  async getListensWeekly() {
+    return this.request("/artist-studio/audience/listens-weekly", {}, { cacheTtlMs: 30_000 });
+  }
+  async getFollowerGrowth() {
+    return this.request("/artist-studio/audience/follower-growth", {}, { cacheTtlMs: 30_000 });
+  }
+  async getAudienceLocations() {
+    return this.request("/artist-studio/audience/locations", {}, { cacheTtlMs: 30_000 });
+  }
+  async getAudienceDemographics() {
+    return this.request("/artist-studio/audience/demographics", {}, { cacheTtlMs: 30_000 });
+  }
+
+  // Artist Studio — Collabs
+  async getCollabSuggestions() {
+    return this.request("/artist-studio/collabs/suggestions", {}, { cacheTtlMs: 30_000 });
+  }
+  async getCollabInvites() {
+    return this.request("/artist-studio/collabs/invites", {}, { cacheTtlMs: 10_000 });
+  }
+  async sendCollabInvite(toUserId: number, message?: string) {
+    return this.request("/artist-studio/collabs/invite", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to_user_id: toUserId, message }) }, { skipCache: true });
+  }
+  async respondCollabInvite(inviteId: number, status: "accepted" | "declined") {
+    return this.request(`/artist-studio/collabs/invites/${inviteId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) }, { skipCache: true });
+  }
+  async getActiveCollabs() {
+    return this.request("/artist-studio/collabs/active", {}, { cacheTtlMs: 15_000 });
   }  // Deezer
   async deezerSearch(q: string, type = "track", limit = 20) {
     return this.request(`/deezer/search?q=${encodeURIComponent(q)}&type=${type}&limit=${limit}`, {}, { cacheTtlMs: 20_000 });
@@ -823,6 +1174,15 @@ class ApiClient {
   }
   async deezerChartArtists(limit = 20) {
     return this.request(`/deezer/charts/artists?limit=${limit}`, {}, { cacheTtlMs: 30_000 });
+  }
+  async billboardChart(name = "hot-100", limit = 20) {
+    return this.request(`/billboard/chart?name=${name}&limit=${limit}`, {}, { cacheTtlMs: 60_000 });
+  }
+  async billboardAvailable() {
+    return this.request(`/billboard/available`, {}, { cacheTtlMs: 300_000 });
+  }
+  async youtubeTrending(limit = 20) {
+    return this.request(`/youtube/trending_music?limit=${limit}`, {}, { cacheTtlMs: 60_000 });
   }
   async deezerGenres() {
     return this.request("/deezer/genres", {}, { cacheTtlMs: 60_000 });

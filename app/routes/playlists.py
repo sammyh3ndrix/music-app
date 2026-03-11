@@ -5,6 +5,7 @@ from app.auth import get_current_user
 from app.models import User, Catalog, Playlist, PlaylistItem, PlaylistShare, PlaylistCollaborator
 import httpx
 import secrets
+import random
 
 router = APIRouter(prefix="/playlists", tags=["playlists"])
 
@@ -37,6 +38,166 @@ def _default_catalog(user: User, db: Session) -> Catalog:
     db.commit()
     db.refresh(cat)
     return cat
+
+
+GENRE_SEED_MAP = {
+    'R&B': 'r-n-b', 'Hip-Hop': 'hip-hop', 'Pop': 'pop', 'Indie': 'indie',
+    'Rock': 'rock', 'Electronic': 'electronic', 'Jazz': 'jazz', 'Soul': 'soul',
+    'Alternative': 'alternative', 'Latin': 'latin', 'Country': 'country',
+    'Classical': 'classical', 'Metal': 'metal', 'Funk': 'funk',
+    'Reggae': 'reggae', 'Afrobeats': 'afrobeats',
+}
+
+
+@router.post("/generate")
+def generate_playlist(payload: dict, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.routes.spotify import get_spotify_headers
+
+    genres = payload.get("genres") or []
+    song_count = min(int(payload.get("song_count", 20)), 100)
+    popularity = float(payload.get("popularity", 0.5))
+
+    if not genres:
+        raise HTTPException(status_code=422, detail="At least one genre is required")
+
+    if not user.spotify_access_token:
+        raise HTTPException(status_code=400, detail="Spotify not linked. Please connect your Spotify account first.")
+
+    headers = get_spotify_headers(user, db)
+
+    # Map genre names to Spotify-friendly search terms
+    search_genres = [GENRE_SEED_MAP.get(g, g.lower()) for g in genres]
+
+    # Build diverse search queries using genre + popular terms for better results
+    all_tracks = []
+    seen_ids = set()
+    
+    # Use multiple search strategies for variety
+    search_modifiers = ["new", "best", "top", "2024", "2023", "hit", ""]
+    queries_to_run = []
+    for genre_term in search_genres:
+        # Pick random modifiers for variety on each generation
+        mods = random.sample(search_modifiers, min(3, len(search_modifiers)))
+        for mod in mods:
+            q = f"{genre_term} {mod}".strip() if mod else genre_term
+            queries_to_run.append(q)
+    
+    random.shuffle(queries_to_run)
+    
+    for query in queries_to_run:
+        if len(all_tracks) >= song_count * 3:
+            break
+        offset = random.randint(0, 30)
+        params = {"q": query, "type": "track", "limit": 50, "offset": offset}
+        resp = httpx.get("https://api.spotify.com/v1/search", headers=headers, params=params, timeout=15)
+        if resp.status_code != 200:
+            continue
+        items = (resp.json().get("tracks") or {}).get("items") or []
+        for t in items:
+            tid = t.get("id")
+            if tid and tid not in seen_ids:
+                seen_ids.add(tid)
+                all_tracks.append(t)
+
+    # Sort by how close to target popularity, then shuffle within acceptable range
+    target_pop = int(popularity * 100)
+    # Score tracks: prefer those closer to target popularity
+    all_tracks.sort(key=lambda t: abs((t.get("popularity") or 50) - target_pop))
+    # Take top candidates (2x requested to have variety)
+    candidates = all_tracks[:song_count * 2]
+    random.shuffle(candidates)
+    tracks = candidates[:song_count]
+    if not tracks:
+        raise HTTPException(status_code=404, detail="No tracks found for the selected genres")
+
+    # Use custom name or auto-generate
+    name = (payload.get("name") or "").strip()
+    if not name:
+        if len(genres) <= 2:
+            name = " & ".join(genres) + " Mix"
+        else:
+            name = f"{genres[0]} Discovery"
+
+    catalog = _default_catalog(user, db)
+    p = Playlist(
+        catalog_id=catalog.id, user_id=user.id, name=name,
+        description=f"Generated from {', '.join(genres)}",
+        is_public=False, visibility="private",
+    )
+    db.add(p)
+    db.commit()
+    db.refresh(p)
+    db.add(PlaylistCollaborator(playlist_id=p.id, user_id=user.id, role="owner"))
+    db.commit()
+
+    items_out = []
+    total_duration = 0
+    for i, t in enumerate(tracks):
+        dur = t.get("duration_ms") or 0
+        total_duration += dur
+        item = PlaylistItem(
+            playlist_id=p.id, position=i,
+            title=t.get("name", ""),
+            artist=", ".join(a.get("name", "") for a in (t.get("artists") or [])),
+            provider="spotify",
+            provider_id=t.get("id"),
+            duration_ms=dur,
+            artwork_url=((t.get("album") or {}).get("images") or [{}])[0].get("url"),
+            popularity=t.get("popularity"),
+        )
+        db.add(item)
+        items_out.append({
+            "title": item.title, "artist": item.artist,
+            "provider": "spotify", "provider_id": item.provider_id,
+            "duration_ms": dur, "artwork_url": item.artwork_url,
+            "popularity": item.popularity, "position": i,
+        })
+    db.commit()
+
+    return {
+        "id": p.id, "name": p.name, "track_count": len(items_out),
+        "tracks": items_out, "duration_ms": total_duration,
+    }
+
+
+@router.patch("/{playlist_id}/rename")
+def rename_playlist(playlist_id: int, payload: dict, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    p = db.query(Playlist).filter(Playlist.id == playlist_id).first()
+    if not p or not _can_edit_playlist(p, user.id, db):
+        raise HTTPException(status_code=404, detail="Playlist not found")
+    new_name = (payload.get("name") or "").strip()
+    if not new_name:
+        raise HTTPException(status_code=422, detail="Name cannot be empty")
+    p.name = new_name
+    db.commit()
+    return {"id": p.id, "name": p.name}
+
+
+@router.post("/{playlist_id}/shuffle")
+def shuffle_playlist(playlist_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    p = db.query(Playlist).filter(Playlist.id == playlist_id).first()
+    if not p or not _can_edit_playlist(p, user.id, db):
+        raise HTTPException(status_code=404, detail="Playlist not found")
+
+    items = db.query(PlaylistItem).filter(PlaylistItem.playlist_id == p.id).all()
+    positions = list(range(len(items)))
+    random.shuffle(positions)
+    for item, pos in zip(items, positions):
+        item.position = pos
+    db.commit()
+
+    items_sorted = sorted(items, key=lambda x: x.position)
+    return {
+        "id": p.id,
+        "items": [
+            {"id": it.id, "track_id": it.track_id, "upload_id": it.upload_id,
+             "title": it.title, "artist": it.artist, "provider": it.provider,
+             "provider_id": it.provider_id, "duration_ms": it.duration_ms,
+             "artwork_url": it.artwork_url, "genre": it.genre, "mood": it.mood,
+             "popularity": it.popularity, "position": it.position}
+            for it in items_sorted
+        ],
+    }
 
 
 @router.get("/synced/spotify")
@@ -82,14 +243,23 @@ def spotify_synced_playlists(user: User = Depends(get_current_user), db: Session
 def list_local_playlists(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from sqlalchemy import func
     rows = db.query(Playlist).filter(Playlist.user_id == user.id).order_by(Playlist.created_at.desc()).all()
-    # Get track counts in one query
+    if not rows:
+        return []
+    pids = [p.id for p in rows]
+    # Get track counts and durations in one query
     counts = dict(
         db.query(PlaylistItem.playlist_id, func.count(PlaylistItem.id))
-        .filter(PlaylistItem.playlist_id.in_([p.id for p in rows]))
+        .filter(PlaylistItem.playlist_id.in_(pids))
         .group_by(PlaylistItem.playlist_id)
         .all()
-    ) if rows else {}
-    return [{"id": p.id, "name": p.name, "description": p.description, "cover_image": p.cover_image, "is_public": bool(p.is_public), "created_at": p.created_at.isoformat(), "track_count": counts.get(p.id, 0)} for p in rows]
+    )
+    durations = dict(
+        db.query(PlaylistItem.playlist_id, func.coalesce(func.sum(PlaylistItem.duration_ms), 0))
+        .filter(PlaylistItem.playlist_id.in_(pids))
+        .group_by(PlaylistItem.playlist_id)
+        .all()
+    )
+    return [{"id": p.id, "name": p.name, "description": p.description, "cover_image": p.cover_image, "is_public": bool(p.is_public), "created_at": p.created_at.isoformat(), "track_count": counts.get(p.id, 0), "duration_ms": durations.get(p.id, 0)} for p in rows]
 
 
 @router.post("/local")
@@ -115,18 +285,183 @@ def create_local_playlist(payload: dict, user: User = Depends(get_current_user),
     return {"id": p.id, "name": p.name, "description": p.description, "cover_image": p.cover_image, "is_public": bool(p.is_public), "item_count": len(tracks)}
 
 
+@router.post("/import")
+def import_playlist(payload: dict, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Import a playlist from an external provider (Spotify, Deezer, YouTube, etc.)."""
+    provider = (payload.get("provider") or "").strip().lower()
+    url = (payload.get("url") or "").strip()
+    playlist_id_ext = (payload.get("playlist_id") or "").strip()
+
+    if not provider or not playlist_id_ext:
+        raise HTTPException(status_code=422, detail="provider and playlist_id are required")
+
+    playlist_name = "Imported Playlist"
+    tracks = []
+
+    if provider == "spotify":
+        if not user.spotify_access_token:
+            raise HTTPException(status_code=400, detail="Spotify not connected. Please link your Spotify account first.")
+        from app.routes.spotify import get_spotify_headers
+        headers = get_spotify_headers(user, db)
+
+        # Fetch playlist info
+        info_resp = httpx.get(f"https://api.spotify.com/v1/playlists/{playlist_id_ext}", headers=headers, timeout=15)
+        if info_resp.status_code != 200:
+            raise HTTPException(status_code=502, detail=f"Failed to fetch Spotify playlist (status {info_resp.status_code})")
+        info = info_resp.json()
+        playlist_name = info.get("name", "Spotify Import")
+
+        # Fetch tracks (paginated)
+        next_url = f"https://api.spotify.com/v1/playlists/{playlist_id_ext}/tracks?limit=100"
+        while next_url:
+            tr_resp = httpx.get(next_url, headers=headers, timeout=15)
+            if tr_resp.status_code != 200:
+                break
+            data = tr_resp.json()
+            for item in data.get("items", []):
+                t = item.get("track")
+                if not t or not t.get("id"):
+                    continue
+                tracks.append({
+                    "title": t.get("name", ""),
+                    "artist": ", ".join(a.get("name", "") for a in (t.get("artists") or [])),
+                    "provider": "spotify",
+                    "provider_id": t["id"],
+                    "duration_ms": t.get("duration_ms"),
+                    "artwork_url": ((t.get("album") or {}).get("images") or [{}])[0].get("url"),
+                })
+            next_url = data.get("next")
+
+    elif provider == "deezer":
+        info_resp = httpx.get(f"https://api.deezer.com/playlist/{playlist_id_ext}", timeout=15)
+        if info_resp.status_code != 200:
+            raise HTTPException(status_code=502, detail="Failed to fetch Deezer playlist")
+        info = info_resp.json()
+        if "error" in info:
+            raise HTTPException(status_code=502, detail=info["error"].get("message", "Deezer API error"))
+        playlist_name = info.get("title", "Deezer Import")
+
+        for t in (info.get("tracks") or {}).get("data") or []:
+            tracks.append({
+                "title": t.get("title", ""),
+                "artist": (t.get("artist") or {}).get("name", ""),
+                "provider": "deezer",
+                "provider_id": str(t.get("id", "")),
+                "duration_ms": (t.get("duration") or 0) * 1000,
+                "artwork_url": (t.get("album") or {}).get("cover_medium"),
+            })
+
+    elif provider == "youtube":
+        # Use YouTube Data API v3 if key is available
+        import os
+        yt_key = os.getenv("YOUTUBE_API_KEY")
+        if not yt_key:
+            raise HTTPException(status_code=501, detail="YouTube import coming soon — API key not configured")
+
+        # Get playlist info
+        info_resp = httpx.get("https://www.googleapis.com/youtube/v3/playlists", params={
+            "part": "snippet", "id": playlist_id_ext, "key": yt_key,
+        }, timeout=15)
+        if info_resp.status_code == 200:
+            items = info_resp.json().get("items", [])
+            if items:
+                playlist_name = items[0].get("snippet", {}).get("title", "YouTube Import")
+
+        # Get playlist items (paginated)
+        page_token = None
+        while True:
+            params = {"part": "snippet", "playlistId": playlist_id_ext, "maxResults": 50, "key": yt_key}
+            if page_token:
+                params["pageToken"] = page_token
+            tr_resp = httpx.get("https://www.googleapis.com/youtube/v3/playlistItems", params=params, timeout=15)
+            if tr_resp.status_code != 200:
+                break
+            data = tr_resp.json()
+            for item in data.get("items", []):
+                snippet = item.get("snippet", {})
+                vid = (snippet.get("resourceId") or {}).get("videoId", "")
+                tracks.append({
+                    "title": snippet.get("title", ""),
+                    "artist": snippet.get("videoOwnerChannelTitle", "").replace(" - Topic", ""),
+                    "provider": "youtube",
+                    "provider_id": vid,
+                    "artwork_url": ((snippet.get("thumbnails") or {}).get("medium") or {}).get("url"),
+                })
+            page_token = data.get("nextPageToken")
+            if not page_token:
+                break
+
+    elif provider == "soundcloud":
+        raise HTTPException(status_code=501, detail="SoundCloud import coming soon")
+
+    elif provider == "apple_music":
+        raise HTTPException(status_code=501, detail="Apple Music import coming soon")
+
+    else:
+        raise HTTPException(status_code=422, detail=f"Unsupported provider: {provider}")
+
+    if not tracks:
+        raise HTTPException(status_code=400, detail="No tracks found in the playlist")
+
+    # Create local playlist with imported tracks
+    catalog = _default_catalog(user, db)
+    p = Playlist(
+        catalog_id=catalog.id, user_id=user.id,
+        name=playlist_name,
+        description=f"Imported from {provider.title()}",
+        is_public=False, visibility="private",
+    )
+    db.add(p)
+    db.commit()
+    db.refresh(p)
+    db.add(PlaylistCollaborator(playlist_id=p.id, user_id=user.id, role="owner"))
+    db.commit()
+
+    for i, t in enumerate(tracks):
+        db.add(PlaylistItem(
+            playlist_id=p.id, position=i,
+            title=t.get("title"), artist=t.get("artist"),
+            provider=t.get("provider"), provider_id=t.get("provider_id"),
+            duration_ms=t.get("duration_ms"), artwork_url=t.get("artwork_url"),
+        ))
+    db.commit()
+
+    return {"success": True, "playlist_id": p.id, "name": playlist_name, "track_count": len(tracks)}
+
+
 @router.get("/{playlist_id}")
 def get_playlist(playlist_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     p = db.query(Playlist).filter(Playlist.id == playlist_id).first()
     if not p or not _can_view_playlist(p, user.id, db):
         raise HTTPException(status_code=404, detail="Playlist not found")
     items = db.query(PlaylistItem).filter(PlaylistItem.playlist_id == p.id).order_by(PlaylistItem.position).all()
+    total_duration = sum((i.duration_ms or 0) for i in items)
     return {
         "id": p.id,
         "name": p.name,
         "description": p.description,
+        "is_public": bool(p.is_public),
+        "visibility": p.visibility or ("public" if p.is_public else "private"),
+        "like_count": getattr(p, "like_count", 0) or 0,
+        "duration_ms": total_duration,
         "items": [{"id": i.id, "track_id": i.track_id, "upload_id": i.upload_id, "title": i.title, "artist": i.artist, "provider": i.provider, "provider_id": i.provider_id, "duration_ms": i.duration_ms, "artwork_url": i.artwork_url, "genre": i.genre, "mood": i.mood, "popularity": i.popularity, "position": i.position} for i in items],
     }
+
+
+@router.post("/{playlist_id}/toggle-visibility")
+def toggle_playlist_visibility(playlist_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Toggle playlist between public and private."""
+    p = db.query(Playlist).filter(Playlist.id == playlist_id).first()
+    if not p or not _can_edit_playlist(p, user.id, db):
+        raise HTTPException(status_code=404, detail="Playlist not found")
+    if p.visibility == "public" or p.is_public:
+        p.visibility = "private"
+        p.is_public = False
+    else:
+        p.visibility = "public"
+        p.is_public = True
+    db.commit()
+    return {"id": p.id, "is_public": bool(p.is_public), "visibility": p.visibility}
 
 
 @router.post("/{playlist_id}/share")
@@ -194,12 +529,262 @@ def playlist_match_check(playlist_id: int, payload: dict, user: User = Depends(g
     return {"total": len(out), "matched": matched, "unmatched": len(out) - matched, "results": out}
 
 
-@router.post("/{playlist_id}/export")
-def export_placeholder(playlist_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+@router.post("/{playlist_id}/export-apple")
+def export_to_apple_music(playlist_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.routes.integrations import _apple_dev_token, _connected_apps
+
     p = db.query(Playlist).filter(Playlist.id == playlist_id).first()
     if not p or not _can_edit_playlist(p, user.id, db):
         raise HTTPException(status_code=404, detail="Playlist not found")
-    return {"status": "queued", "message": "Export/Save actions coming next phase."}
+
+    apps = _connected_apps(user)
+    am = apps.get("apple_music") if isinstance(apps.get("apple_music"), dict) else {}
+    user_token = am.get("user_token")
+    if not user_token:
+        raise HTTPException(status_code=400, detail="Apple Music not connected. Please connect your account first.")
+
+    dev_token = _apple_dev_token()
+    items = db.query(PlaylistItem).filter(PlaylistItem.playlist_id == p.id).order_by(PlaylistItem.position).all()
+    if not items:
+        raise HTTPException(status_code=400, detail="Playlist has no tracks to export")
+
+    headers = {"Authorization": f"Bearer {dev_token}", "Music-User-Token": user_token}
+    matched_ids = []
+    unmatched = []
+
+    for item in items:
+        title = (item.title or "").strip()
+        artist = (item.artist or "").strip()
+        term = f"{title} {artist}".strip()
+        if not term:
+            unmatched.append({"title": title, "artist": artist, "reason": "empty_query"})
+            continue
+        try:
+            r = httpx.get(
+                "https://api.music.apple.com/v1/catalog/us/search",
+                params={"term": term, "types": "songs", "limit": 1},
+                headers=headers,
+                timeout=10,
+            )
+            if r.status_code == 200:
+                results = r.json().get("results", {}).get("songs", {}).get("data", [])
+                if results:
+                    matched_ids.append(results[0]["id"])
+                else:
+                    unmatched.append({"title": title, "artist": artist, "reason": "no_match"})
+            else:
+                unmatched.append({"title": title, "artist": artist, "reason": f"search_error_{r.status_code}"})
+        except Exception:
+            unmatched.append({"title": title, "artist": artist, "reason": "request_failed"})
+
+    if not matched_ids:
+        return {"status": "no_matches", "matched": 0, "unmatched": len(items), "unmatched_tracks": unmatched}
+
+    playlist_body = {
+        "attributes": {
+            "name": p.name or "Exported Playlist",
+            "description": p.description or "Exported from music app",
+        },
+        "relationships": {
+            "tracks": {
+                "data": [{"id": cid, "type": "songs"} for cid in matched_ids],
+            },
+        },
+    }
+
+    try:
+        cr = httpx.post(
+            "https://api.music.apple.com/v1/me/library/playlists",
+            json=playlist_body,
+            headers={**headers, "Content-Type": "application/json"},
+            timeout=15,
+        )
+        if cr.status_code not in (200, 201):
+            raise HTTPException(status_code=502, detail=f"Apple Music playlist creation failed ({cr.status_code}): {cr.text[:200]}")
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Apple Music playlist creation request failed: {e}")
+
+    return {
+        "status": "exported",
+        "matched": len(matched_ids),
+        "unmatched": len(unmatched),
+        "total": len(items),
+        "unmatched_tracks": unmatched,
+    }
+
+
+@router.post("/{playlist_id}/export-spotify")
+def export_to_spotify(playlist_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.models import Track
+
+    p = db.query(Playlist).filter(Playlist.id == playlist_id).first()
+    if not p or not _can_edit_playlist(p, user.id, db):
+        raise HTTPException(status_code=404, detail="Playlist not found")
+
+    if not user.spotify_access_token:
+        raise HTTPException(status_code=400, detail="Spotify not connected")
+
+    items = db.query(PlaylistItem).filter(PlaylistItem.playlist_id == p.id).order_by(PlaylistItem.position).all()
+    if not items:
+        raise HTTPException(status_code=400, detail="Playlist is empty")
+
+    headers = {"Authorization": f"Bearer {user.spotify_access_token}"}
+
+    def _spotify_get(url, params=None):
+        r = httpx.get(url, headers=headers, params=params, timeout=15)
+        if r.status_code == 401 and user.spotify_refresh_token:
+            from app.routes.spotify import refresh_spotify_token
+            if refresh_spotify_token(user, db):
+                headers["Authorization"] = f"Bearer {user.spotify_access_token}"
+                r = httpx.get(url, headers=headers, params=params, timeout=15)
+        return r
+
+    def _spotify_post(url, json_body=None):
+        r = httpx.post(url, headers=headers, json=json_body, timeout=15)
+        if r.status_code == 401 and user.spotify_refresh_token:
+            from app.routes.spotify import refresh_spotify_token
+            if refresh_spotify_token(user, db):
+                headers["Authorization"] = f"Bearer {user.spotify_access_token}"
+                r = httpx.post(url, headers=headers, json=json_body, timeout=15)
+        return r
+
+    # Resolve Spotify URIs for each track
+    track_uris = []
+    unmatched = []
+    for item in items:
+        uri = None
+        if item.provider == "spotify" and item.provider_id:
+            uri = f"spotify:track:{item.provider_id}"
+        elif item.track_id:
+            track = db.query(Track).filter(Track.id == item.track_id).first()
+            if track and track.provider == "spotify" and track.provider_id:
+                uri = f"spotify:track:{track.provider_id}"
+
+        if not uri:
+            q = f"{item.title or ''} {item.artist or ''}".strip()
+            if q:
+                r = _spotify_get("https://api.spotify.com/v1/search", params={"q": q, "type": "track", "limit": 1})
+                if r.status_code == 200:
+                    hits = r.json().get("tracks", {}).get("items", [])
+                    if hits:
+                        uri = hits[0]["uri"]
+
+        if uri:
+            track_uris.append(uri)
+        else:
+            unmatched.append({"title": item.title, "artist": item.artist})
+
+    if not track_uris:
+        raise HTTPException(status_code=400, detail="No tracks could be matched on Spotify")
+
+    # Get user's Spotify ID
+    me_resp = _spotify_get("https://api.spotify.com/v1/me")
+    if me_resp.status_code != 200:
+        raise HTTPException(status_code=502, detail="Failed to get Spotify user info")
+    spotify_user_id = me_resp.json()["id"]
+
+    # Create playlist
+    create_resp = _spotify_post(
+        f"https://api.spotify.com/v1/users/{spotify_user_id}/playlists",
+        json_body={"name": p.name, "description": p.description or "", "public": False},
+    )
+    if create_resp.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Failed to create Spotify playlist")
+    sp_playlist = create_resp.json()
+    sp_playlist_id = sp_playlist["id"]
+
+    # Add tracks in batches of 100
+    for i in range(0, len(track_uris), 100):
+        batch = track_uris[i : i + 100]
+        add_resp = _spotify_post(
+            f"https://api.spotify.com/v1/playlists/{sp_playlist_id}/tracks",
+            json_body={"uris": batch},
+        )
+        if add_resp.status_code not in (200, 201):
+            import logging
+            logging.warning(f"Failed to add batch {i // 100} to Spotify playlist: {add_resp.text[:200]}")
+
+    return {
+        "spotify_url": sp_playlist.get("external_urls", {}).get("spotify"),
+        "matched": len(track_uris),
+        "unmatched": len(unmatched),
+        "unmatched_tracks": unmatched,
+        "playlist_id": sp_playlist_id,
+    }
+
+
+@router.post("/{playlist_id}/export-deezer")
+def export_to_deezer(playlist_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    import json as _json
+
+    p = db.query(Playlist).filter(Playlist.id == playlist_id).first()
+    if not p or not _can_edit_playlist(p, user.id, db):
+        raise HTTPException(status_code=404, detail="Playlist not found")
+
+    # Get Deezer access token from connected_apps JSON
+    deezer_token = None
+    if user.connected_apps:
+        try:
+            apps = user.connected_apps if isinstance(user.connected_apps, dict) else _json.loads(user.connected_apps)
+            deezer_token = (apps.get("deezer") or {}).get("access_token")
+        except Exception:
+            pass
+    if not deezer_token:
+        raise HTTPException(status_code=400, detail="Deezer not connected")
+
+    items = db.query(PlaylistItem).filter(PlaylistItem.playlist_id == p.id).order_by(PlaylistItem.position).all()
+    if not items:
+        raise HTTPException(status_code=400, detail="Playlist is empty")
+
+    # Search Deezer for each track
+    matched_ids = []
+    unmatched = []
+    for item in items:
+        q = f"{item.title or ''} {item.artist or ''}".strip()
+        if not q:
+            unmatched.append({"title": item.title, "artist": item.artist})
+            continue
+        try:
+            r = httpx.get("https://api.deezer.com/search", params={"q": q, "limit": 1}, timeout=10)
+            data = r.json().get("data", []) if r.status_code == 200 else []
+            if data:
+                matched_ids.append(str(data[0]["id"]))
+            else:
+                unmatched.append({"title": item.title, "artist": item.artist})
+        except Exception:
+            unmatched.append({"title": item.title, "artist": item.artist})
+
+    if not matched_ids:
+        raise HTTPException(status_code=400, detail="No tracks could be matched on Deezer")
+
+    # Create Deezer playlist
+    create_resp = httpx.post(
+        "https://api.deezer.com/user/me/playlists",
+        params={"title": p.name, "access_token": deezer_token},
+        timeout=15,
+    )
+    if create_resp.status_code != 200 or "id" not in create_resp.json():
+        raise HTTPException(status_code=502, detail="Failed to create Deezer playlist")
+    dz_playlist_id = create_resp.json()["id"]
+
+    # Add tracks
+    add_resp = httpx.post(
+        f"https://api.deezer.com/playlist/{dz_playlist_id}/tracks",
+        params={"songs": ",".join(matched_ids), "access_token": deezer_token},
+        timeout=15,
+    )
+    if add_resp.status_code != 200:
+        import logging
+        logging.warning(f"Failed to add tracks to Deezer playlist: {add_resp.text[:200]}")
+
+    return {
+        "deezer_url": f"https://www.deezer.com/playlist/{dz_playlist_id}",
+        "matched": len(matched_ids),
+        "unmatched": len(unmatched),
+        "unmatched_tracks": unmatched,
+    }
 
 
 @router.get("/public/search")
@@ -235,6 +820,26 @@ def public_playlist_search(
         })
 
     return {"results": out}
+
+
+@router.patch("/{playlist_id}")
+def update_playlist(playlist_id: int, payload: dict, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    p = db.query(Playlist).filter(Playlist.id == playlist_id).first()
+    if not p or not _can_edit_playlist(p, user.id, db):
+        raise HTTPException(status_code=404, detail="Playlist not found")
+    if "name" in payload and payload["name"]:
+        p.name = payload["name"]
+    if "description" in payload:
+        p.description = payload["description"]
+    if "cover_image" in payload:
+        p.cover_image = payload["cover_image"]
+    if "is_public" in payload:
+        p.is_public = bool(payload["is_public"])
+    if "visibility" in payload and payload["visibility"] in ("private", "unlisted", "public"):
+        p.visibility = payload["visibility"]
+        p.is_public = payload["visibility"] == "public"
+    db.commit()
+    return {"id": p.id, "name": p.name, "cover_image": p.cover_image, "visibility": p.visibility, "is_public": p.is_public}
 
 
 @router.delete("/local/{playlist_id}")

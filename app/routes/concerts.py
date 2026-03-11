@@ -186,6 +186,24 @@ def _get_spotify_top_artists(user: User, db: Session) -> list[dict[str, Any]]:
         return []
 
 
+def _clean_ticket_url(url: str) -> str:
+    """Extract direct ticket URL from affiliate redirects."""
+    if not url:
+        return ""
+    from urllib.parse import unquote, urlparse, parse_qs
+    try:
+        if "evyy.net" in url or "redirect" in url.lower():
+            parsed = urlparse(url)
+            qs = parse_qs(parsed.query)
+            if "u" in qs:
+                return unquote(qs["u"][0])
+            if "url" in qs:
+                return unquote(qs["url"][0])
+        return url
+    except Exception:
+        return url
+
+
 def _normalize_ticketmaster_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for ev in events:
@@ -205,7 +223,7 @@ def _normalize_ticketmaster_events(events: list[dict[str, Any]]) -> list[dict[st
                 "city": ((venue.get("city") or {}).get("name")) or "Unknown City",
                 "state": ((venue.get("state") or {}).get("stateCode")) or "",
                 "country": ((venue.get("country") or {}).get("countryCode")) or "US",
-                "url": ev.get("url") or "",
+                "url": _clean_ticket_url(ev.get("url") or ""),
                 "image": (images[0] or {}).get("url") if images else None,
                 "min_price": price.get("min"),
                 "max_price": price.get("max"),
@@ -374,14 +392,26 @@ async def artist_concerts(name: str = Query(...), location: str = Query("New Jer
 @router.get("/events")
 async def ticketmaster_events(
     q: str = Query("", description="Keyword/artist"),
-    city: str = Query("New York", description="City"),
-    state_code: str = Query("NY", description="US state code"),
+    city: str = Query("", description="City"),
+    state_code: str = Query("", description="US state code"),
+    genre: str = Query("", description="Genre filter (e.g. Hip-Hop/Rap, Rock, Pop)"),
     size: int = Query(20, ge=1, le=50),
 ):
     """Find upcoming music events via Ticketmaster Discovery API."""
     api_key = os.getenv("TICKETMASTER_API_KEY", "")
     if not api_key:
         return {"events": [], "found": False, "provider": "ticketmaster", "error": "TICKETMASTER_API_KEY missing"}
+
+    # Ticketmaster genre name mapping
+    TM_GENRE_MAP = {
+        "hip hop / rap": "Hip-Hop/Rap", "hip hop/rap": "Hip-Hop/Rap", "hip hop": "Hip-Hop/Rap",
+        "rap": "Hip-Hop/Rap", "r&b": "R&B", "rnb": "R&B", "r&b / soul": "R&B",
+        "pop": "Pop", "rock": "Rock", "alternative": "Alternative", "country": "Country",
+        "edm": "Dance/Electronic", "electronic": "Dance/Electronic", "dance": "Dance/Electronic",
+        "latin": "Latin", "jazz": "Jazz", "blues": "Blues", "metal": "Metal",
+        "reggae": "Reggae", "classical": "Classical", "folk": "Folk", "world": "World",
+        "gospel": "Religious", "punk": "Rock",
+    }
 
     try:
         params = {
@@ -397,6 +427,12 @@ async def ticketmaster_events(
             params["city"] = city.strip()
         if state_code.strip():
             params["stateCode"] = state_code.strip().upper()
+        if genre.strip():
+            mapped = TM_GENRE_MAP.get(genre.strip().lower(), genre.strip())
+            params["genreId"] = ""  # remove if using classificationGenre
+            # Ticketmaster uses 'classificationGenre' or 'keyword' for genre filtering
+            # classificationGenre doesn't always work, so we use subGenre approach
+            params["keyword"] = f"{params.get('keyword', '')} {mapped}".strip()
 
         r = http_requests.get(
             "https://app.ticketmaster.com/discovery/v2/events.json",

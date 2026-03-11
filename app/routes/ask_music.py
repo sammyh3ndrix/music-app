@@ -17,6 +17,7 @@ from app.ai_brain import (
     answer_music_question as ai_answer_question,
     generate_comparison_insight as ai_comparison_insight,
 )
+from app.services.overlap_scorer import score_album_overlap
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 
@@ -809,14 +810,25 @@ def _is_explicit_compare_query(q_lower: str) -> bool:
       - compare artists A vs B
       - compare genres A vs B
       - compare tracks A vs B
+      - compare albums A vs B
+      - sound lineage A vs B
     """
     text = (q_lower or "").strip()
-    return bool(re.match(r"^compare\s+(artists|genres|tracks)\s+.+\s+(?:vs\.?|versus)\s+.+$", text))
+    if re.match(r"^compare\s+(artists|genres|tracks|albums)\s+.+\s+(?:vs\.?|versus)\s+.+$", text):
+        return True
+    if re.match(r"^sound\s+lineage\s+.+\s+(?:vs\.?|versus)\s+.+$", text):
+        return True
+    return False
 
 
 def _extract_compare_mode(q_lower: str) -> str | None:
-    m = re.match(r"^compare\s+(artists|genres|tracks)\b", (q_lower or "").strip())
-    return m.group(1) if m else None
+    text = (q_lower or "").strip()
+    m = re.match(r"^compare\s+(artists|genres|tracks|albums)\b", text)
+    if m:
+        return m.group(1)
+    if re.match(r"^sound\s+lineage\b", text):
+        return "sound_lineage"
+    return None
 
 
 def _extract_artist_top_tracks_target(q_lower: str) -> str | None:
@@ -2808,10 +2820,12 @@ def _handle_comparison(q: str, q_lower: str, user, db, llm_intent: dict | None =
     is_artist = any(kw in q_lower for kw in ["compare artists", "artist comparison", "synopsis of each artist", "brief synopsis", "artist's impact"])
     is_genre = any(kw in q_lower for kw in ["compare genres", "genre comparison", "history and origins", "pioneer artists", "history of each genre"])
     is_track = any(kw in q_lower for kw in ["compare tracks", "track comparison", "audio characteristics", "production style", "lyrical themes"])
+    is_album = any(kw in q_lower for kw in ["compare albums", "album comparison"])
+    is_sound_lineage = q_lower.startswith("sound lineage")
 
     # Extract the two names
     clean = q_lower
-    for prefix in ["compare artists ", "compare genres ", "compare tracks ", "compare "]:
+    for prefix in ["compare artists ", "compare genres ", "compare tracks ", "compare albums ", "sound lineage ", "compare "]:
         if clean.startswith(prefix):
             clean = clean[len(prefix):]
             break
@@ -2829,6 +2843,644 @@ def _handle_comparison(q: str, q_lower: str, user, db, llm_intent: dict | None =
 
     if not a_name or not b_name:
         return {"intent": "compare", "answer": "Please specify two things to compare (e.g. 'Drake vs Kendrick Lamar').", "confidence": 50}
+
+    # --- SOUND LINEAGE COMPARISON ---
+    if is_sound_lineage:
+        from app.music_knowledge_graph import build_lineage_graph
+
+        # Fetch both artists from Spotify for metadata
+        artist_a = _fetch_spotify_artist(a_name, headers)
+        artist_b = _fetch_spotify_artist(b_name, headers)
+
+        a_label = artist_a["name"] if artist_a else a_name.title()
+        b_label = artist_b["name"] if artist_b else b_name.title()
+        a_genres = artist_a.get("genres", []) if artist_a else []
+        b_genres = artist_b.get("genres", []) if artist_b else []
+
+        # Fetch Spotify related artists for enrichment
+        spotify_related_a, spotify_related_b = None, None
+        if headers:
+            try:
+                if artist_a and artist_a.get("id"):
+                    rel_a = httpx.get(f"https://api.spotify.com/v1/artists/{artist_a['id']}/related-artists", headers=headers, timeout=10)
+                    if rel_a.status_code == 200:
+                        spotify_related_a = [a["name"] for a in rel_a.json().get("artists", [])[:8]]
+            except Exception:
+                pass
+            try:
+                if artist_b and artist_b.get("id"):
+                    rel_b = httpx.get(f"https://api.spotify.com/v1/artists/{artist_b['id']}/related-artists", headers=headers, timeout=10)
+                    if rel_b.status_code == 200:
+                        spotify_related_b = [a["name"] for a in rel_b.json().get("artists", [])[:8]]
+            except Exception:
+                pass
+
+        # Build knowledge graph
+        graph = build_lineage_graph(a_name, b_name, spotify_related_a, spotify_related_b)
+
+        # Build text answer
+        parts = []
+        parts.append(f"Sound Lineage: {a_label} vs {b_label}")
+        parts.append(f"{'=' * 40}")
+        parts.append("")
+        parts.append(f"--- {a_label}")
+        parts.append(f"Genres: {', '.join(a_genres[:6]) or 'N/A'}")
+        if artist_a:
+            parts.append(f"Followers: {artist_a['followers']:,} | Popularity: {artist_a['popularity']}/100")
+        parts.append("")
+        parts.append(f"--- {b_label}")
+        parts.append(f"Genres: {', '.join(b_genres[:6]) or 'N/A'}")
+        if artist_b:
+            parts.append(f"Followers: {artist_b['followers']:,} | Popularity: {artist_b['popularity']}/100")
+        parts.append("")
+
+        shared_genres = list(set(a_genres) & set(b_genres))
+
+        parts.append("---- KEY DIFFERENCES")
+        unique_a = set(a_genres) - set(b_genres)
+        unique_b = set(b_genres) - set(a_genres)
+        if unique_a:
+            parts.append(f"• {a_label} uniquely draws from: {', '.join(list(unique_a)[:5])}")
+        if unique_b:
+            parts.append(f"• {b_label} uniquely draws from: {', '.join(list(unique_b)[:5])}")
+        if artist_a and artist_b and abs(artist_a["popularity"] - artist_b["popularity"]) > 10:
+            more_pop = artist_a if artist_a["popularity"] > artist_b["popularity"] else artist_b
+            parts.append(f"• {more_pop['name']} has higher current mainstream reach")
+        parts.append("")
+
+        parts.append("---- SIMILARITIES")
+        if shared_genres:
+            parts.append(f"• Shared sonic roots: {', '.join(shared_genres)}")
+        if graph.get("shared_influences"):
+            parts.append(f"• Shared musical DNA through: {', '.join(graph['shared_influences'][:5])}")
+        if artist_a and artist_b and abs(artist_a["popularity"] - artist_b["popularity"]) <= 10:
+            parts.append(f"• Similar cultural positioning and popularity level")
+        if graph.get("genre_lineage"):
+            parts.append(f"• {graph['genre_lineage']}")
+        parts.append("")
+
+        return _save_and_return(user.id, {
+            "intent": "compare_sound_lineage",
+            "answer": "\n".join(parts),
+            "confidence": 85,
+            "sources": ["Spotify", "Music Knowledge Graph"],
+            "graph": {"nodes": graph["nodes"], "edges": graph["edges"]},
+            "lineage_a": graph["lineage_a"],
+            "lineage_b": graph["lineage_b"],
+            "shared_influences": graph["shared_influences"],
+            "genre_lineage": graph.get("genre_lineage"),
+            "data": {
+                "a": {"name": a_label, "genres": a_genres, **({"followers": artist_a["followers"], "popularity": artist_a["popularity"], "image": artist_a.get("image")} if artist_a else {})},
+                "b": {"name": b_label, "genres": b_genres, **({"followers": artist_b["followers"], "popularity": artist_b["popularity"], "image": artist_b.get("image")} if artist_b else {})},
+            },
+        }, llm_intent)
+
+    # --- ALBUM COMPARISON (full sonic + structural analysis) ---
+    if is_album:
+
+        def _fetch_album_full(album_name: str, hdrs: dict) -> dict | None:
+            """Search for album, fetch tracks + audio features, compute aggregates."""
+            try:
+                sr = httpx.get(
+                    "https://api.spotify.com/v1/search",
+                    headers=hdrs,
+                    params={"q": album_name, "type": "album", "limit": 1},
+                    timeout=10,
+                )
+                if sr.status_code != 200:
+                    return None
+                items = sr.json().get("albums", {}).get("items", [])
+                if not items:
+                    return None
+                album = items[0]
+                album_id = album.get("id")
+                album_artists = album.get("artists", []) or []
+                obj = {
+                    "name": album.get("name"),
+                    "artist": ", ".join(a.get("name", "") for a in album_artists[:2]),
+                    "artist_ids": [a.get("id") for a in album_artists if a.get("id")],
+                    "release_date": album.get("release_date"),
+                    "total_tracks": album.get("total_tracks"),
+                    "image": (album.get("images") or [{}])[0].get("url"),
+                    "spotify_url": album.get("external_urls", {}).get("spotify"),
+                    "id": album_id,
+                    "tracks": [],
+                    "audio_profile": {},
+                    "total_duration_ms": 0,
+                    "genres": [],
+                    "label": None,
+                    "featured_artists": [],
+                    "featured_artist_ids": [],
+                    "collab_neighborhood": [],
+                    "collab_neighborhood_ids": [],
+                    "related_artists": [],
+                    "related_artist_ids": [],
+                }
+
+                # Fetch album details (label + canonical genres when available)
+                try:
+                    ar_detail = httpx.get(
+                        f"https://api.spotify.com/v1/albums/{album_id}",
+                        headers=hdrs,
+                        timeout=10,
+                    )
+                    if ar_detail.status_code == 200:
+                        album_detail = ar_detail.json()
+                        obj["label"] = album_detail.get("label")
+                        detail_genres = album_detail.get("genres") or []
+                        if detail_genres:
+                            obj["genres"] = detail_genres
+                except Exception as e:
+                    print(f"[ALBUM COMPARE] Album detail fetch error: {e}")
+
+                # Fetch full track listing
+                tr = httpx.get(
+                    f"https://api.spotify.com/v1/albums/{album_id}/tracks",
+                    headers=hdrs,
+                    params={"limit": 50},
+                    timeout=10,
+                )
+                track_items = []
+                if tr.status_code == 200:
+                    track_items = tr.json().get("items", [])
+                    total_dur = 0
+                    tracks_list = []
+                    for t in track_items:
+                        dur = t.get("duration_ms", 0)
+                        total_dur += dur
+                        track_artists = t.get("artists", []) or []
+                        tracks_list.append({
+                            "name": t.get("name"),
+                            "artist": ", ".join(a.get("name", "") for a in track_artists[:2]),
+                            "artists": [a.get("name") for a in track_artists if a.get("name")],
+                            "artist_ids": [a.get("id") for a in track_artists if a.get("id")],
+                            "duration_ms": dur,
+                            "track_number": t.get("track_number"),
+                            "spotify_id": t.get("id"),
+                            "preview_url": t.get("preview_url"),
+                        })
+                    obj["tracks"] = tracks_list
+                    obj["total_duration_ms"] = total_dur
+
+                # Fetch audio features in batch (max 100 per call)
+                track_ids = [t.get("id") for t in track_items if t.get("id")]
+                if track_ids:
+                    features_list = []
+                    for chunk_start in range(0, len(track_ids), 100):
+                        chunk = track_ids[chunk_start:chunk_start + 100]
+                        try:
+                            fr = httpx.get(
+                                "https://api.spotify.com/v1/audio-features",
+                                headers=hdrs,
+                                params={"ids": ",".join(chunk)},
+                                timeout=15,
+                            )
+                            if fr.status_code == 200:
+                                batch = fr.json().get("audio_features", [])
+                                features_list.extend([f for f in batch if f])
+                        except Exception as e:
+                            print(f"[ALBUM COMPARE] Audio features batch error: {e}")
+
+                    if features_list:
+                        n = len(features_list)
+                        feature_keys = ["energy", "danceability", "valence", "acousticness",
+                                        "speechiness", "instrumentalness", "liveness", "loudness", "tempo"]
+                        profile = {}
+                        for key in feature_keys:
+                            vals = [f.get(key, 0) for f in features_list if f.get(key) is not None]
+                            if vals:
+                                profile[key] = round(sum(vals) / len(vals), 3)
+                                profile[f"{key}_min"] = round(min(vals), 3)
+                                profile[f"{key}_max"] = round(max(vals), 3)
+
+                        # Key/mode distribution
+                        key_names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+                        key_counts: dict[str, int] = {}
+                        for f in features_list:
+                            k = f.get("key", -1)
+                            mode = "major" if f.get("mode", 0) == 1 else "minor"
+                            if 0 <= k < 12:
+                                key_label = f"{key_names[k]} {mode}"
+                                key_counts[key_label] = key_counts.get(key_label, 0) + 1
+                        profile["key_distribution"] = dict(sorted(key_counts.items(), key=lambda x: -x[1])[:5])
+                        profile["dominant_key"] = max(key_counts, key=key_counts.get) if key_counts else None
+
+                        # Time signature distribution
+                        ts_counts: dict[str, int] = {}
+                        for f in features_list:
+                            ts = f.get("time_signature", 4)
+                            ts_label = f"{ts}/4"
+                            ts_counts[ts_label] = ts_counts.get(ts_label, 0) + 1
+                        profile["time_signatures"] = ts_counts
+
+                        obj["audio_profile"] = profile
+
+                        # Per-track features for standout track detection
+                        for track_obj in obj["tracks"]:
+                            tid = track_obj.get("spotify_id")
+                            feat = next((f for f in features_list if f and f.get("id") == tid), None)
+                            if feat:
+                                track_obj["energy"] = feat.get("energy")
+                                track_obj["danceability"] = feat.get("danceability")
+                                track_obj["valence"] = feat.get("valence")
+                                track_obj["tempo"] = feat.get("tempo")
+
+                # Fetch artist genres (for genre distribution)
+                artist_ids = list({a.get("id") for t in track_items for a in t.get("artists", []) if a.get("id")})[:20]
+                primary_artist_ids = set(obj.get("artist_ids") or [])
+                if artist_ids:
+                    try:
+                        ar = httpx.get(
+                            "https://api.spotify.com/v1/artists",
+                            headers=hdrs,
+                            params={"ids": ",".join(artist_ids[:50])},
+                            timeout=10,
+                        )
+                        if ar.status_code == 200:
+                            genre_counts: dict[str, int] = {}
+                            featured_names: list[str] = []
+                            featured_ids: list[str] = []
+                            collab_names: list[str] = []
+                            collab_ids: list[str] = []
+
+                            for artist in ar.json().get("artists", []):
+                                aid = artist.get("id")
+                                aname = artist.get("name")
+                                if aid and aid not in primary_artist_ids:
+                                    if aname:
+                                        featured_names.append(aname)
+                                    featured_ids.append(aid)
+                                for g in artist.get("genres", []):
+                                    genre_counts[g] = genre_counts.get(g, 0) + 1
+
+                                # lightweight neighborhood: top related artists for first few participants
+                                if aid and len(collab_ids) < 24:
+                                    try:
+                                        rr = httpx.get(
+                                            f"https://api.spotify.com/v1/artists/{aid}/related-artists",
+                                            headers=hdrs,
+                                            timeout=8,
+                                        )
+                                        if rr.status_code == 200:
+                                            for rel in rr.json().get("artists", [])[:6]:
+                                                rid = rel.get("id")
+                                                rname = rel.get("name")
+                                                if rid:
+                                                    collab_ids.append(rid)
+                                                if rname:
+                                                    collab_names.append(rname)
+                                    except Exception:
+                                        pass
+
+                            artist_genres = [g for g, _ in sorted(genre_counts.items(), key=lambda x: -x[1])[:8]]
+                            if artist_genres:
+                                merged = []
+                                seen = set()
+                                for g in (obj.get("genres") or []) + artist_genres:
+                                    gl = str(g).strip().lower()
+                                    if gl and gl not in seen:
+                                        seen.add(gl)
+                                        merged.append(g)
+                                obj["genres"] = merged[:10]
+
+                            obj["featured_artists"] = list(dict.fromkeys(featured_names))[:20]
+                            obj["featured_artist_ids"] = list(dict.fromkeys(featured_ids))[:20]
+                            obj["collab_neighborhood"] = list(dict.fromkeys(collab_names))[:30]
+                            obj["collab_neighborhood_ids"] = list(dict.fromkeys(collab_ids))[:40]
+                    except Exception as e:
+                        print(f"[ALBUM COMPARE] Artist genres error: {e}")
+
+                return obj
+            except Exception as e:
+                print(f"[ALBUM COMPARE] Error fetching {album_name}: {e}")
+                return None
+
+        album_a_data = _fetch_album_full(a_name, headers) if headers else None
+        album_b_data = _fetch_album_full(b_name, headers) if headers else None
+
+        # --- LISTENER OVERLAP via multi-signal scorer ---
+        overlap_result = None
+        if album_a_data and album_b_data and headers:
+            try:
+                def _ensure_primary_ids(album_obj: dict, fallback_name: str) -> list[str]:
+                    ids = [x for x in (album_obj.get("artist_ids") or []) if x]
+                    if ids:
+                        return ids
+                    sr = httpx.get(
+                        "https://api.spotify.com/v1/search",
+                        headers=headers,
+                        params={"q": album_obj.get("artist", fallback_name), "type": "artist", "limit": 1},
+                        timeout=8,
+                    )
+                    if sr.status_code == 200:
+                        items = sr.json().get("artists", {}).get("items", [])
+                        if items:
+                            return [items[0].get("id")]
+                    return []
+
+                primary_a = _ensure_primary_ids(album_a_data, a_name)
+                primary_b = _ensure_primary_ids(album_b_data, b_name)
+
+                def _fetch_related(primary_ids: list[str]) -> tuple[list[str], list[str]]:
+                    rel_names: list[str] = []
+                    rel_ids: list[str] = []
+                    for aid in primary_ids[:2]:
+                        if not aid:
+                            continue
+                        rr = httpx.get(
+                            f"https://api.spotify.com/v1/artists/{aid}/related-artists",
+                            headers=headers,
+                            timeout=10,
+                        )
+                        if rr.status_code == 200:
+                            for rel in rr.json().get("artists", [])[:20]:
+                                if rel.get("name"):
+                                    rel_names.append(rel.get("name"))
+                                if rel.get("id"):
+                                    rel_ids.append(rel.get("id"))
+                    return list(dict.fromkeys(rel_names)), list(dict.fromkeys(rel_ids))
+
+                rel_a_names, rel_a_ids = _fetch_related(primary_a)
+                rel_b_names, rel_b_ids = _fetch_related(primary_b)
+                album_a_data["artist_ids"] = primary_a
+                album_b_data["artist_ids"] = primary_b
+                album_a_data["related_artists"] = rel_a_names
+                album_b_data["related_artists"] = rel_b_names
+                album_a_data["related_artist_ids"] = rel_a_ids
+                album_b_data["related_artist_ids"] = rel_b_ids
+
+                overlap_result = score_album_overlap(album_a_data, album_b_data)
+                for album_obj in (album_a_data, album_b_data):
+                    album_obj["listener_overlap_score"] = overlap_result["score"]
+                    album_obj["shared_taste_artists"] = overlap_result.get("shared_related_artists", [])
+                    album_obj["listener_overlap_breakdown"] = overlap_result.get("signals", {})
+                    album_obj["listener_overlap_weights"] = overlap_result.get("weights", {})
+                    album_obj["listener_overlap_reasons"] = overlap_result.get("top_reasons", [])
+                    album_obj["listener_overlap_confidence"] = overlap_result.get("confidence")
+                    album_obj["listener_overlap_confidence_label"] = overlap_result.get("confidence_label")
+            except Exception as e:
+                print(f"[ALBUM COMPARE] Related artists/overlap error: {e}")
+
+        # --- LLM ENRICHMENT: lyrical themes, critical reception, cultural context ---
+        if album_a_data and album_b_data and OPENAI_API_KEY:
+            try:
+                from openai import OpenAI
+                _enrich_client = OpenAI(api_key=OPENAI_API_KEY)
+
+                _tracks_a_str = ", ".join(t.get("name", "") for t in (album_a_data.get("tracks") or [])[:25])
+                _tracks_b_str = ", ".join(t.get("name", "") for t in (album_b_data.get("tracks") or [])[:25])
+
+                _enrich_prompt = f"""Analyze these two albums. Return JSON only, no markdown.
+
+Album A: "{album_a_data.get('name')}" by {album_a_data.get('artist')} ({album_a_data.get('release_date','unknown')})
+Tracks: {_tracks_a_str}
+
+Album B: "{album_b_data.get('name')}" by {album_b_data.get('artist')} ({album_b_data.get('release_date','unknown')})
+Tracks: {_tracks_b_str}
+
+Return this exact JSON structure:
+{{"a":{{"dominant_themes":["theme1","theme2","theme3"],"narrative_style":"one of: storytelling/introspective/braggadocious/experimental/confessional/party/conceptual","mood_arc":"1-2 sentences on how album mood progresses","cultural_context":"1-2 sentences on where this sits in artist career and genre timeline","critical_score":85,"critical_consensus":"1 sentence","awards":"notable awards or empty string","commercial_peak":"chart info or empty string","era_significance":"1-2 sentences","artist_evolution":"1-2 sentences","influence_impact":"1-2 sentences"}},"b":{{"dominant_themes":["theme1","theme2","theme3"],"narrative_style":"...","mood_arc":"...","cultural_context":"...","critical_score":85,"critical_consensus":"...","awards":"...","commercial_peak":"...","era_significance":"...","artist_evolution":"...","influence_impact":"..."}}}}"""
+
+                _enrich_resp = _enrich_client.chat.completions.create(
+                    model="gpt-4o-mini",
+                    max_tokens=1200,
+                    temperature=0.3,
+                    timeout=15,
+                    messages=[
+                        {"role": "system", "content": "You are a music critic and historian. Return valid JSON only."},
+                        {"role": "user", "content": _enrich_prompt},
+                    ],
+                )
+                _enrich_text = _enrich_resp.choices[0].message.content.strip()
+                if _enrich_text.startswith("```"):
+                    _enrich_text = _enrich_text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+                _enrich_data = _json.loads(_enrich_text)
+
+                for _side, _album_data in [("a", album_a_data), ("b", album_b_data)]:
+                    _ed = _enrich_data.get(_side, {})
+                    _album_data["dominant_themes"] = _ed.get("dominant_themes", [])
+                    _album_data["narrative_style"] = _ed.get("narrative_style", "")
+                    _album_data["mood_arc"] = _ed.get("mood_arc", "")
+                    _album_data["cultural_context"] = _ed.get("cultural_context", "")
+                    _album_data["critical_score"] = _ed.get("critical_score")
+                    _album_data["critical_consensus"] = _ed.get("critical_consensus", "")
+                    _album_data["awards"] = _ed.get("awards", "")
+                    _album_data["commercial_peak"] = _ed.get("commercial_peak", "")
+                    _album_data["era_significance"] = _ed.get("era_significance", "")
+                    _album_data["artist_evolution"] = _ed.get("artist_evolution", "")
+                    _album_data["influence_impact"] = _ed.get("influence_impact", "")
+                print("[ALBUM COMPARE] LLM enrichment succeeded")
+            except Exception as e:
+                print(f"[ALBUM COMPARE] LLM enrichment error (non-blocking): {e}")
+
+        a_label = album_a_data["name"] if album_a_data else a_name.title()
+        b_label = album_b_data["name"] if album_b_data else b_name.title()
+
+        def _fmt_duration(ms: int) -> str:
+            total_sec = ms // 1000
+            minutes = total_sec // 60
+            seconds = total_sec % 60
+            if minutes >= 60:
+                hours = minutes // 60
+                mins = minutes % 60
+                return f"{hours}h {mins}m"
+            return f"{minutes}m {seconds}s"
+
+        def _describe_energy(v: float) -> str:
+            return "Explosive" if v > 0.7 else "Moderate" if v > 0.4 else "Chill"
+
+        def _describe_mood(v: float) -> str:
+            return "Euphoric" if v > 0.6 else "Neutral" if v > 0.4 else "Melancholic" if v > 0.2 else "Dark"
+
+        # --- Build answer text ---
+        parts = []
+        parts.append(f"Album Comparison: {a_label} vs {b_label}")
+        parts.append(f"{'=' * 40}")
+        parts.append("")
+
+        for album_data, label in [(album_a_data, a_label), (album_b_data, b_label)]:
+            parts.append(f"--- {label}")
+            if album_data:
+                parts.append(f"Artist: {album_data.get('artist', 'Unknown')}")
+                parts.append(f"Released: {album_data.get('release_date', 'Unknown')}")
+                parts.append(f"Tracks: {album_data.get('total_tracks', '?')}")
+                if album_data.get("total_duration_ms"):
+                    parts.append(f"Runtime: {_fmt_duration(album_data['total_duration_ms'])}")
+                prof = album_data.get("audio_profile", {})
+                if prof:
+                    parts.append(f"Avg BPM: {prof.get('tempo', 0):.0f}")
+                    parts.append(f"Energy: {prof.get('energy', 0):.2f} ({_describe_energy(prof.get('energy', 0))})")
+                    parts.append(f"Danceability: {prof.get('danceability', 0):.2f}")
+                    parts.append(f"Mood: {prof.get('valence', 0):.2f} ({_describe_mood(prof.get('valence', 0))})")
+                    if prof.get("dominant_key"):
+                        parts.append(f"Dominant Key: {prof['dominant_key']}")
+                if album_data.get("genres"):
+                    parts.append(f"Genres: {', '.join(album_data['genres'][:5])}")
+            else:
+                parts.append(f"Could not find Spotify data for {label}.")
+            parts.append("")
+
+        # Differences
+        parts.append("---- KEY DIFFERENCES")
+        if album_a_data and album_b_data:
+            prof_a = album_a_data.get("audio_profile", {})
+            prof_b = album_b_data.get("audio_profile", {})
+            tc_a = album_a_data.get("total_tracks", 0) or 0
+            tc_b = album_b_data.get("total_tracks", 0) or 0
+            dur_a = album_a_data.get("total_duration_ms", 0)
+            dur_b = album_b_data.get("total_duration_ms", 0)
+
+            # Structural
+            if tc_a != tc_b:
+                more = album_a_data if tc_a > tc_b else album_b_data
+                parts.append(f"• {more['name']} is a longer project ({more.get('total_tracks', '?')} tracks)")
+            if dur_a and dur_b and abs(dur_a - dur_b) > 300_000:  # >5min diff
+                longer = album_a_data if dur_a > dur_b else album_b_data
+                shorter = album_b_data if dur_a > dur_b else album_a_data
+                parts.append(f"• {longer['name']} ({_fmt_duration(longer['total_duration_ms'])}) vs {shorter['name']} ({_fmt_duration(shorter['total_duration_ms'])})")
+
+            # Sonic
+            for metric, label_str in [("energy", "energy"), ("danceability", "danceability"), ("valence", "mood"), ("tempo", "tempo"), ("acousticness", "acousticness")]:
+                va = prof_a.get(metric, 0)
+                vb = prof_b.get(metric, 0)
+                threshold = 15 if metric == "tempo" else 0.1
+                if abs(va - vb) > threshold:
+                    higher = a_label if va > vb else b_label
+                    if metric == "tempo":
+                        parts.append(f"• {higher} runs at a faster tempo ({max(va,vb):.0f} vs {min(va,vb):.0f} BPM)")
+                    else:
+                        parts.append(f"• {higher} has higher {label_str} ({max(va,vb):.2f} vs {min(va,vb):.2f})")
+
+            # Era
+            rd_a = album_a_data.get("release_date", "")
+            rd_b = album_b_data.get("release_date", "")
+            if rd_a and rd_b and rd_a[:4] != rd_b[:4]:
+                parts.append(f"• Different eras: {a_label} ({rd_a}) vs {b_label} ({rd_b})")
+            if album_a_data.get("artist") != album_b_data.get("artist"):
+                parts.append(f"• Different artists: {album_a_data.get('artist')} vs {album_b_data.get('artist')}")
+        parts.append("")
+
+        # Similarities
+        parts.append("---- SIMILARITIES")
+        if album_a_data and album_b_data:
+            prof_a = album_a_data.get("audio_profile", {})
+            prof_b = album_b_data.get("audio_profile", {})
+
+            if album_a_data.get("artist") == album_b_data.get("artist"):
+                parts.append(f"• Same artist: {album_a_data.get('artist')}")
+            tc_a = album_a_data.get("total_tracks", 0) or 0
+            tc_b = album_b_data.get("total_tracks", 0) or 0
+            if abs(tc_a - tc_b) <= 3:
+                parts.append(f"• Similar project scope ({tc_a} vs {tc_b} tracks)")
+
+            for metric, label_str in [("energy", "energy level"), ("danceability", "danceability"), ("valence", "mood")]:
+                va = prof_a.get(metric, 0)
+                vb = prof_b.get(metric, 0)
+                if abs(va - vb) <= 0.08:
+                    parts.append(f"• Similar {label_str} ({va:.2f} vs {vb:.2f})")
+
+            # Shared genres
+            ga = set(album_a_data.get("genres", []))
+            gb = set(album_b_data.get("genres", []))
+            shared = ga & gb
+            if shared:
+                parts.append(f"• Shared genre roots: {', '.join(list(shared)[:5])}")
+
+            if prof_a.get("dominant_key") and prof_a.get("dominant_key") == prof_b.get("dominant_key"):
+                parts.append(f"• Same dominant key: {prof_a['dominant_key']}")
+        parts.append("")
+
+        # Standout tracks (highest energy / most danceable from each)
+        parts.append("---- STANDOUT TRACKS")
+        for album_data, label in [(album_a_data, a_label), (album_b_data, b_label)]:
+            if album_data and album_data.get("tracks"):
+                tracks = album_data["tracks"]
+                by_energy = sorted([t for t in tracks if t.get("energy") is not None], key=lambda t: -t["energy"])
+                by_dance = sorted([t for t in tracks if t.get("danceability") is not None], key=lambda t: -t["danceability"])
+                if by_energy:
+                    parts.append(f"• {label} highest energy: {by_energy[0]['name']} ({by_energy[0]['energy']:.2f})")
+                if by_dance:
+                    parts.append(f"• {label} most danceable: {by_dance[0]['name']} ({by_dance[0]['danceability']:.2f})")
+        parts.append("")
+
+        # ---- LYRICAL & THEMATIC CONTRAST ----
+        if album_a_data and album_b_data and album_a_data.get("dominant_themes"):
+            parts.append("---- LYRICAL & THEMATIC CONTRAST")
+            for album_data, label in [(album_a_data, a_label), (album_b_data, b_label)]:
+                themes = album_data.get("dominant_themes", [])
+                style = album_data.get("narrative_style", "")
+                mood_arc = album_data.get("mood_arc", "")
+                if themes:
+                    parts.append(f"• {label} themes: {', '.join(themes)}")
+                if style:
+                    parts.append(f"  Narrative style: {style}")
+                if mood_arc:
+                    parts.append(f"  Mood arc: {mood_arc}")
+            parts.append("")
+
+        # ---- CRITICAL & COMMERCIAL IMPACT ----
+        if album_a_data and album_b_data and album_a_data.get("critical_score") is not None:
+            parts.append("---- CRITICAL & COMMERCIAL IMPACT")
+            for album_data, label in [(album_a_data, a_label), (album_b_data, b_label)]:
+                score = album_data.get("critical_score")
+                consensus = album_data.get("critical_consensus", "")
+                awards = album_data.get("awards", "")
+                peak = album_data.get("commercial_peak", "")
+                if score is not None:
+                    parts.append(f"• {label}: {score}/100")
+                if consensus:
+                    parts.append(f"  {consensus}")
+                if awards:
+                    parts.append(f"  Awards: {awards}")
+                if peak:
+                    parts.append(f"  Chart peak: {peak}")
+            parts.append("")
+
+        # ---- CULTURAL CONTEXT ----
+        if album_a_data and album_b_data and album_a_data.get("era_significance"):
+            parts.append("---- CULTURAL CONTEXT")
+            for album_data, label in [(album_a_data, a_label), (album_b_data, b_label)]:
+                era = album_data.get("era_significance", "")
+                evo = album_data.get("artist_evolution", "")
+                influence = album_data.get("influence_impact", "")
+                if era:
+                    parts.append(f"• {label} — {era}")
+                if evo:
+                    parts.append(f"  Artist evolution: {evo}")
+                if influence:
+                    parts.append(f"  Influence: {influence}")
+            parts.append("")
+
+        # ---- LISTENER & TASTE OVERLAP ----
+        if album_a_data and album_a_data.get("listener_overlap_score") is not None:
+            parts.append("---- LISTENER & TASTE OVERLAP")
+            overlap = album_a_data.get("listener_overlap_score", 0)
+            shared = album_a_data.get("shared_taste_artists", [])
+            reasons = album_a_data.get("listener_overlap_reasons", [])
+            conf_label = album_a_data.get("listener_overlap_confidence_label", "low")
+            conf_val = album_a_data.get("listener_overlap_confidence")
+            parts.append(f"• Taste overlap score: {overlap}%")
+            parts.append(f"• Confidence: {conf_label}{f' ({int((conf_val or 0) * 100)}%)' if conf_val is not None else ''}")
+            if shared:
+                parts.append(f"• Shared related artists: {', '.join(shared[:8])}")
+            if reasons:
+                for reason in reasons[:3]:
+                    parts.append(f"• {reason.get('signal', 'signal')}: +{reason.get('contribution', 0):.1f} ({reason.get('evidence', '')})")
+            elif not shared:
+                parts.append("• Weak-but-real ecosystem overlap detected from non-identical signals")
+            parts.append("")
+
+        return _save_and_return(user.id, {
+            "intent": "compare_albums",
+            "answer": "\n".join(parts),
+            "confidence": 88,
+            "sources": ["Spotify"],
+            "overlap_analysis": overlap_result,
+            "data": {
+                "a": album_a_data or {"name": a_name.title()},
+                "b": album_b_data or {"name": b_name.title()},
+            },
+        }, llm_intent)
 
     # --- ARTIST COMPARISON ---
     if is_artist or (not is_genre and not is_track):

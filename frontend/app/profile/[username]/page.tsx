@@ -10,6 +10,10 @@ export default function PublicProfilePage() {
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [followLoading, setFollowLoading] = useState(false);
+  const [editingBio, setEditingBio] = useState(false);
+  const [bioText, setBioText] = useState("");
+  const [savingBio, setSavingBio] = useState(false);
+  const [isOwnProfile, setIsOwnProfile] = useState(false);
   const params = useParams();
   const router = useRouter();
   const username = params.username as string;
@@ -19,11 +23,29 @@ export default function PublicProfilePage() {
     loadProfile();
   }, [username]);
 
+  const saveBio = async () => {
+    setSavingBio(true);
+    try {
+      await api.updateProfile({ bio: bioText });
+      setProfile((prev: any) => ({ ...prev, bio: bioText }));
+      setEditingBio(false);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setSavingBio(false);
+    }
+  };
+
   const loadProfile = async () => {
     setLoading(true);
     try {
-      const data = await api.getUserProfile(username);
+      const [data, me] = await Promise.all([
+        api.getUserProfile(username),
+        api.getMyProfile().catch(() => null),
+      ]);
       setProfile(data);
+      setBioText(data?.bio || "");
+      setIsOwnProfile(me?.username === data?.username);
     } catch (err) {
       console.error(err);
     } finally {
@@ -128,7 +150,56 @@ export default function PublicProfilePage() {
                 )}
               </div>
               <p className="text-sm mb-3" style={{ color: "var(--text-dim)" }}>@{profile.username}</p>
-              {profile.bio && <p className="text-sm mb-4" style={{ color: "var(--text-mid)" }}>{profile.bio}</p>}
+              {/* Bio */}
+              {editingBio ? (
+                <div style={{ marginBottom: 16 }}>
+                  <textarea
+                    value={bioText}
+                    onChange={(e) => setBioText(e.target.value)}
+                    maxLength={300}
+                    rows={3}
+                    placeholder="Tell people about yourself..."
+                    style={{
+                      width: "100%", padding: "10px 14px", borderRadius: 12, fontSize: 14,
+                      background: "rgba(255,255,255,0.04)", border: "1px solid rgba(148,163,184,.15)",
+                      color: "var(--text-primary)", resize: "vertical", outline: "none",
+                      fontFamily: "inherit",
+                    }}
+                    onFocus={(e) => { e.target.style.borderColor = "rgba(139,92,246,.4)"; }}
+                    onBlur={(e) => { e.target.style.borderColor = "rgba(148,163,184,.15)"; }}
+                  />
+                  <div style={{ display: "flex", gap: 8, marginTop: 8, alignItems: "center" }}>
+                    <button onClick={saveBio} disabled={savingBio} style={{
+                      fontSize: 12, fontWeight: 700, padding: "6px 16px", borderRadius: 8,
+                      border: "none", cursor: "pointer", background: "var(--accent-primary)", color: "#fff",
+                    }}>
+                      {savingBio ? "Saving..." : "Save"}
+                    </button>
+                    <button onClick={() => { setEditingBio(false); setBioText(profile.bio || ""); }} style={{
+                      fontSize: 12, fontWeight: 600, padding: "6px 16px", borderRadius: 8,
+                      border: "1px solid rgba(148,163,184,.15)", cursor: "pointer",
+                      background: "transparent", color: "var(--text-secondary)",
+                    }}>
+                      Cancel
+                    </button>
+                    <span style={{ fontSize: 11, color: "var(--text-secondary)", marginLeft: "auto" }}>{bioText.length}/300</span>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ marginBottom: profile.bio || isOwnProfile ? 16 : 0 }}>
+                  {profile.bio && <p className="text-sm" style={{ color: "var(--text-mid)", marginBottom: isOwnProfile ? 6 : 0 }}>{profile.bio}</p>}
+                  {isOwnProfile && (
+                    <button onClick={() => setEditingBio(true)} style={{
+                      fontSize: 12, fontWeight: 600, padding: "4px 12px", borderRadius: 8,
+                      border: "1px solid rgba(148,163,184,.12)", cursor: "pointer",
+                      background: "transparent", color: "var(--text-secondary)",
+                      transition: "all .15s",
+                    }}>
+                      {profile.bio ? "✏️ Edit bio" : "➕ Add bio"}
+                    </button>
+                  )}
+                </div>
+              )}
 
               <div className="flex items-center gap-6 mb-4">
                 <div className="text-center">
@@ -153,28 +224,77 @@ export default function PublicProfilePage() {
             </div>
 
             {/* Follow + Message */}
-            <div className="flex flex-col gap-2">
+            {!isOwnProfile && (
+              <div className="flex flex-col gap-2">
+                <button
+                  onClick={toggleFollow}
+                  disabled={followLoading}
+                  className="px-6 py-2.5 rounded-xl text-sm font-semibold transition-all"
+                  style={{
+                    background: profile.is_following ? "transparent" : "linear-gradient(135deg, #a855f7, #7c3aed)",
+                    border: profile.is_following ? "1px solid rgba(255,255,255,0.15)" : "none",
+                    color: profile.is_following ? "var(--text-mid)" : "white",
+                  }}
+                >
+                  {followLoading ? "..." : profile.is_following ? "Following" : "Follow"}
+                </button>
+                <button
+                  onClick={() => router.push(`/messages?to=${profile.username}`)}
+                  className="px-6 py-2.5 rounded-xl text-sm font-semibold transition-all"
+                  style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.18)", color: "white" }}
+                >
+                  Message
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Content sections */}
+        <div className="grid gap-4" style={{ marginTop: 16 }}>
+          {[
+            {
+              key: "tracks",
+              title: "Tracks",
+              count: profile.upload_count || 0,
+              cta: "Go to Listen",
+              onClick: () => router.push("/listen"),
+              empty: "No tracks published yet.",
+            },
+            {
+              key: "releases",
+              title: "Releases",
+              count: 0,
+              cta: "Upload in For Artists",
+              onClick: () => router.push("/for-artists"),
+              empty: "No releases yet.",
+            },
+            {
+              key: "playlists",
+              title: "Playlists",
+              count: 0,
+              cta: "Open Library",
+              onClick: () => router.push("/library"),
+              empty: "No public playlists yet.",
+            },
+          ].map((section) => (
+            <div key={section.key} className="rounded-2xl p-5" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--card-border)" }}>
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-sm font-semibold">{section.title}</h3>
+                <span className="text-xs" style={{ color: "var(--text-dim)" }}>{section.count}</span>
+              </div>
+              <p className="text-xs mb-3" style={{ color: "var(--text-secondary)" }}>
+                {section.count > 0 ? `${section.count} item${section.count !== 1 ? "s" : ""} available.` : section.empty}
+              </p>
               <button
-                onClick={toggleFollow}
-                disabled={followLoading}
-                className="px-6 py-2.5 rounded-xl text-sm font-semibold transition-all"
-                style={{
-                  background: profile.is_following ? "transparent" : "linear-gradient(135deg, #a855f7, #7c3aed)",
-                  border: profile.is_following ? "1px solid rgba(255,255,255,0.15)" : "none",
-                  color: profile.is_following ? "var(--text-mid)" : "white",
-                }}
+                onClick={section.onClick}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold"
+                style={{ background: "rgba(139,92,246,0.14)", color: "var(--accent-primary)", border: "1px solid rgba(139,92,246,0.3)" }}
               >
-                {followLoading ? "..." : profile.is_following ? "Following" : "Follow"}
-              </button>
-              <button
-                onClick={() => router.push(`/messages?to=${profile.username}`)}
-                className="px-6 py-2.5 rounded-xl text-sm font-semibold transition-all"
-                style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.18)", color: "white" }}
-              >
-                Message
+                {section.cta}
               </button>
             </div>
-          </div>
+          ))}
         </div>
       </div>
     </div>

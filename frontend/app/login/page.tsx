@@ -14,6 +14,7 @@ function LoginForm() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
+
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirect = searchParams.get("redirect") || "/dashboard";
@@ -63,7 +64,7 @@ function LoginForm() {
           <Link href="/" className="text-xs mb-8 block transition hover:text-white" style={{ color: "var(--text-dim)" }}>
             ← Back
           </Link>
-          
+
           <h1 className="text-3xl font-bold tracking-tight mb-2">Welcome back</h1>
           <p className="text-sm mb-10" style={{ color: "var(--text-dim)" }}>
             Sign in to continue exploring
@@ -149,10 +150,7 @@ function LoginForm() {
 
           <button
             type="button"
-            onClick={() => {
-              api.loginDemo();
-              router.push(redirect);
-            }}
+            onClick={() => { api.loginDemo(); localStorage.removeItem("demo_lead_captured"); localStorage.removeItem("demo_tour_done"); localStorage.setItem("demo_login_pending", "1"); window.dispatchEvent(new Event("demo_login")); router.push(redirect); }}
             className="w-full mt-2 py-3 rounded-xl text-sm font-bold tracking-wide transition-all hover:brightness-110"
             style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)", color: "var(--text-mid)" }}
           >
@@ -175,6 +173,7 @@ function LoginForm() {
           </p>
         </div>
         </div>
+        
       </div>
     </>
   );

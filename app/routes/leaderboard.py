@@ -53,20 +53,30 @@ def top_artists(
     region: Optional[str] = Query(None),
     country: Optional[str] = Query("US"),
     genre: Optional[str] = Query(None),
+    timeframe: str = Query("all"),
     limit: int = Query(50, le=100),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Top artists by play count, filterable by geography and genre."""
+    """Top artists by play count, filterable by geography, genre, and timeframe."""
+    from datetime import datetime, timezone, timedelta
+
     query = db.query(
         Upload.artist,
         func.sum(Upload.play_count).label("total_plays"),
         func.count(Upload.id).label("track_count"),
         func.sum(Upload.like_count).label("total_likes"),
+        func.min(User.username).label("username"),
     ).join(User, Upload.user_id == User.id).filter(
         Upload.status == "published",
         Upload.artist.isnot(None),
     )
+
+    # Timeframe filter
+    if timeframe == "7d":
+        query = query.filter(Upload.created_at >= datetime.now(timezone.utc) - timedelta(days=7))
+    elif timeframe == "30d":
+        query = query.filter(Upload.created_at >= datetime.now(timezone.utc) - timedelta(days=30))
 
     # Geography filters
     if state:
@@ -90,6 +100,7 @@ def top_artists(
                 "total_plays": r.total_plays or 0,
                 "track_count": r.track_count or 0,
                 "total_likes": r.total_likes or 0,
+                "username": r.username,
             }
             for i, r in enumerate(results)
         ],
@@ -103,14 +114,23 @@ def top_tracks(
     region: Optional[str] = Query(None),
     country: Optional[str] = Query("US"),
     genre: Optional[str] = Query(None),
+    timeframe: str = Query("all"),
     limit: int = Query(50, le=100),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Top uploaded tracks by play count, filterable by geography and genre."""
-    query = db.query(Upload).join(User, Upload.user_id == User.id).filter(
+    """Top uploaded tracks by play count, filterable by geography, genre, and timeframe."""
+    from datetime import datetime, timezone, timedelta
+
+    query = db.query(Upload, User.username, User.display_name).join(User, Upload.user_id == User.id).filter(
         Upload.status == "published",
     )
+
+    # Timeframe filter
+    if timeframe == "7d":
+        query = query.filter(Upload.created_at >= datetime.now(timezone.utc) - timedelta(days=7))
+    elif timeframe == "30d":
+        query = query.filter(Upload.created_at >= datetime.now(timezone.utc) - timedelta(days=30))
 
     if state:
         query = query.filter(User.state == state)
@@ -121,7 +141,7 @@ def top_tracks(
     if genre:
         query = query.filter(Upload.genre.ilike(f"%{genre}%"))
 
-    tracks = query.order_by(desc(Upload.play_count)).limit(limit).all()
+    results = query.order_by(desc(Upload.play_count)).limit(limit).all()
 
     return {
         "tracks": [
@@ -135,9 +155,11 @@ def top_tracks(
                 "play_count": t.play_count or 0,
                 "like_count": t.like_count or 0,
                 "duration_sec": t.duration_sec,
-                "uploaded_by": t.user_id,
+                "filename": t.filename,
+                "username": username,
+                "display_name": display_name,
             }
-            for i, t in enumerate(tracks)
+            for i, (t, username, display_name) in enumerate(results)
         ],
         "filters": {"state": state, "region": region, "country": country, "genre": genre},
     }
@@ -146,14 +168,33 @@ def top_tracks(
 @router.get("/discover")
 def discover_uploads(
     genre: Optional[str] = Query(None),
+    region: Optional[str] = Query(None),
+    timeframe: str = Query("all"),  # 7d, 30d, all
     sort: str = Query("recent"),  # recent, popular, trending
     limit: int = Query(30, le=100),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """Discover music uploaded to the platform."""
-    query = db.query(Upload).filter(Upload.status == "published")
+    from datetime import datetime, timezone, timedelta
 
+    query = db.query(Upload, User.username, User.display_name).join(User, Upload.user_id == User.id).filter(Upload.status == "published")
+
+    # Timeframe filter
+    if timeframe == "7d":
+        cutoff = datetime.now(timezone.utc) - timedelta(days=7)
+        query = query.filter(Upload.created_at >= cutoff)
+    elif timeframe == "30d":
+        cutoff = datetime.now(timezone.utc) - timedelta(days=30)
+        query = query.filter(Upload.created_at >= cutoff)
+
+    # Region filter
+    if region and region in REGIONS:
+        query = query.filter(User.state.in_(REGIONS[region]))
+    elif region and region not in ("", "Global"):
+        query = query.filter(User.country == region)
+
+    # Genre filter
     if genre:
         query = query.filter(Upload.genre.ilike(f"%{genre}%"))
 
@@ -165,7 +206,7 @@ def discover_uploads(
     else:
         query = query.order_by(desc(Upload.created_at))
 
-    tracks = query.limit(limit).all()
+    results = query.limit(limit).all()
 
     return {
         "tracks": [
@@ -178,9 +219,11 @@ def discover_uploads(
                 "play_count": t.play_count or 0,
                 "like_count": t.like_count or 0,
                 "duration_sec": t.duration_sec,
-                "file_path": t.file_path,
+                "filename": t.filename,
+                "username": username,
+                "display_name": display_name,
                 "created_at": t.created_at.isoformat() if t.created_at else None,
             }
-            for t in tracks
+            for t, username, display_name in results
         ],
     }

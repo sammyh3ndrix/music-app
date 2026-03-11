@@ -1,0 +1,32 @@
+{$DOMAIN} {
+	# Security headers
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-XSS-Protection "1; mode=block"
+		-Server
+	}
+
+	# API routes → backend (strip /api prefix)
+	handle /api/* {
+		uri strip_prefix /api
+		reverse_proxy backend:8000
+	}
+
+	# Uploaded files → backend (keep path as-is)
+	handle /uploaded-files/* {
+		reverse_proxy backend:8000
+	}
+
+	# Health check passthrough
+	handle /health {
+		reverse_proxy backend:8000
+	}
+
+	# Everything else → frontend
+	handle {
+		reverse_proxy frontend:3000
+	}
+}

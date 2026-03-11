@@ -21,6 +21,9 @@ interface MiniPlayerState {
   spotify_id?: string;
   mode: MiniPlayerMode;
   timestamp?: number;
+  directUrl?: string;       // For platform-native audio files (e.g. /uploaded-files/xxx.mp3)
+  uploadId?: number;         // Upload ID for play count tracking
+  uploaderUsername?: string;  // Username of the uploader for profile links
 }
 
 export interface QueueItem {
@@ -271,6 +274,9 @@ let _playStartTime = 0;
 
 export function playInMiniPlayer(videoId: string, title: string, artist: string, artwork?: string, album?: string, spotify_id?: string, albumId?: string) {
   ensureAudioKeepAlive();
+  // Stop native audio if switching back to YouTube
+  if (_nativeAudio) { _nativeAudio.pause(); _nativeAudio.src = ""; }
+  _directStreamCountedForUploadId = null;
   // Log previous track's play duration before switching
   const prev = loadState();
   if (prev?.videoId && prev.videoId !== videoId && _playStartTime > 0) {
@@ -289,6 +295,116 @@ export function playInMiniPlayer(videoId: string, title: string, artist: string,
     _saveHistory();
   }
   const state: MiniPlayerState = { videoId, title, artist, artwork, album, albumId, spotify_id, mode: loadMode() };
+  saveState(state);
+  listeners.forEach(fn => fn(state));
+}
+
+// ── NATIVE AUDIO PLAYER (for platform uploads) ──
+let _nativeAudio: HTMLAudioElement | null = null;
+let _nativeOnStateUpdate: (() => void) | null = null;
+let _directStreamCountedForUploadId: number | null = null;
+
+function _maybeCountDirectStream() {
+  try {
+    const s = loadState();
+    if (!s?.uploadId || !_nativeAudio) return;
+    if (_directStreamCountedForUploadId === s.uploadId) return;
+
+    const listened = _nativeAudio.currentTime || 0;
+    const duration = (_nativeAudio.duration && Number.isFinite(_nativeAudio.duration))
+      ? _nativeAudio.duration
+      : (s as any)?.duration_sec || 0;
+
+    const qualifies = listened >= 30 || (duration > 0 && duration < 60 && listened >= duration * 0.5);
+    if (!qualifies) return;
+
+    const token = typeof localStorage !== "undefined" ? localStorage.getItem("token") : "";
+    fetch(`/api/uploads/${s.uploadId}/play`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token || ""}`,
+      },
+      body: JSON.stringify({ listened_seconds: listened, duration_sec: duration || null }),
+    }).catch(() => {});
+
+    _directStreamCountedForUploadId = s.uploadId;
+  } catch {}
+}
+
+function _ensureNativeAudio(): HTMLAudioElement {
+  if (!_nativeAudio) {
+    _nativeAudio = new Audio();
+    _nativeAudio.addEventListener("ended", () => {
+      if (_repeatMode === "one") {
+        _nativeAudio!.currentTime = 0;
+        _nativeAudio!.play().catch(() => {});
+      } else {
+        _playNextInQueue();
+      }
+    });
+    _nativeAudio.addEventListener("timeupdate", () => { _nativeOnStateUpdate?.(); _maybeCountDirectStream(); });
+    _nativeAudio.addEventListener("playing", () => _nativeOnStateUpdate?.());
+    _nativeAudio.addEventListener("pause", () => _nativeOnStateUpdate?.());
+  }
+  return _nativeAudio;
+}
+
+function _isDirectMode(): boolean {
+  const s = loadState();
+  return !!s?.directUrl;
+}
+
+function getNativePlayerState() {
+  const a = _nativeAudio;
+  if (!a) return { playing: false, currentTime: 0, duration: 0, volume: 80 };
+  return {
+    playing: !a.paused && !a.ended,
+    currentTime: a.currentTime || 0,
+    duration: a.duration || 0,
+    volume: Math.round(a.volume * 100),
+  };
+}
+
+/** Play a platform-native audio file directly (no YouTube) */
+export function playDirectAudio(url: string, title: string, artist: string, artwork?: string, uploadId?: number, uploaderUsername?: string) {
+  ensureAudioKeepAlive();
+  // Log previous track
+  const prev = loadState();
+  if (prev?.videoId && _playStartTime > 0) {
+    const listened = Math.round((Date.now() - _playStartTime) / 1000);
+    _logHistoryEvent(listened < 30 ? "skip" : "play", {
+      videoId: prev.videoId, title: prev.title, artist: prev.artist, artwork: prev.artwork,
+      duration: 0, durationListened: listened,
+    });
+  }
+  _playStartTime = Date.now();
+
+  // Push current track to history
+  if (prev && (prev.videoId || prev.directUrl)) {
+    _history.push({ videoId: prev.videoId || "", title: prev.title, artist: prev.artist, artwork: prev.artwork, source: "auto" });
+    _saveHistory();
+  }
+
+  // Stop YouTube player if it was playing
+  if (_player) try { _player.pauseVideo(); } catch {}
+
+  // Start native audio
+  const audio = _ensureNativeAudio();
+  audio.src = url;
+  audio.play().catch(() => {});
+
+  // Reset stream counting state for this direct upload
+  _directStreamCountedForUploadId = null;
+
+  const state: MiniPlayerState = {
+    videoId: "",
+    title, artist, artwork,
+    mode: loadMode(),
+    directUrl: url,
+    uploadId,
+    uploaderUsername,
+  };
   saveState(state);
   listeners.forEach(fn => fn(state));
 }
@@ -648,12 +764,19 @@ function loadVideo(videoId: string, onState: () => void, restore = false) {
   const build = () => {
     if (!_ytReady) { setTimeout(build, 200); return; }
     ensurePlayerDiv();
-    if (_player && _player.loadVideoById) { try { _player.loadVideoById(videoId); return; } catch {} }
+    if (_player && _player.loadVideoById) {
+      if (restore) {
+        try { _player.cueVideoById(videoId); } catch { try { _player.loadVideoById(videoId); } catch {} }
+      } else {
+        try { _player.loadVideoById(videoId); return; } catch {}
+      }
+      return;
+    }
     const host = document.getElementById("mp-yt-host");
     if (host) { const old = document.getElementById("mp-yt-player"); if (old) old.remove(); const d = document.createElement("div"); d.id = "mp-yt-player"; host.appendChild(d); }
     _player = new (window as any).YT.Player("mp-yt-player", {
       videoId, height: "100%", width: "100%",
-      playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1, disablekb: 1 },
+      playerVars: { autoplay: restore ? 0 : 1, controls: 0, rel: 0, playsinline: 1, disablekb: 1 },
       events: {
         onReady: (e: any) => {
           try {
@@ -737,6 +860,7 @@ function startTimer() {
 }
 
 function getPlayerState() {
+  if (_isDirectMode()) return getNativePlayerState();
   if (!_player) return { playing: false, currentTime: 0, duration: 0, volume: 80 };
   try {
     return { playing: _player.getPlayerState?.() === 1, currentTime: _player.getCurrentTime?.() || 0, duration: _player.getDuration?.() || 0, volume: _player.getVolume?.() || 80 };
@@ -898,14 +1022,25 @@ export default function MiniPlayer() {
       setState(saved);
       setMode(saved.mode || loadMode());
       setVisible(true);
-      if (_currentVideoId !== saved.videoId) {
+      if (saved.directUrl) {
+        // Restore native audio (don't auto-play on page load)
+        _nativeOnStateUpdate = () => setRenderTick(++renderTickRef.current);
+      } else if (_currentVideoId !== saved.videoId) {
         loadVideo(saved.videoId, () => setRenderTick(++renderTickRef.current), true);
       } else {
         _onStateUpdate = () => setRenderTick(++renderTickRef.current);
         startTimer();
       }
     }
-    const handler = (s: MiniPlayerState) => { setState(s); setMode(s.mode || loadMode()); setVisible(true); setCollapsed(false); loadVideo(s.videoId, () => setRenderTick(++renderTickRef.current)); };
+    const handler = (s: MiniPlayerState) => {
+      setState(s); setMode(s.mode || loadMode()); setVisible(true); setCollapsed(false);
+      if (s.directUrl) {
+        // Direct audio mode — set up native audio state updates
+        _nativeOnStateUpdate = () => setRenderTick(++renderTickRef.current);
+      } else {
+        loadVideo(s.videoId, () => setRenderTick(++renderTickRef.current));
+      }
+    };
     const forceStop = () => { setState(null); setVisible(false); setCollapsed(false); setShowQueue(false); setMiniMenu(false); };
     listeners.add(handler);
     window.addEventListener("mini-player-force-stop", forceStop as any);
@@ -963,10 +1098,12 @@ export default function MiniPlayer() {
           break;
         case "ArrowRight":
           if (e.shiftKey) { skipNext(); } // Shift+→ = next track
+          else if (_isDirectMode() && _nativeAudio && ps.duration) { _nativeAudio.currentTime = Math.min(ps.currentTime + 10, ps.duration); }
           else { if (_player && ps.duration) _player.seekTo(Math.min(ps.currentTime + 10, ps.duration), true); } // → = +10s
           break;
         case "ArrowLeft":
           if (e.shiftKey) { skipPrev(); } // Shift+← = prev track
+          else if (_isDirectMode() && _nativeAudio) { _nativeAudio.currentTime = Math.max(ps.currentTime - 10, 0); }
           else { if (_player) _player.seekTo(Math.max(ps.currentTime - 10, 0), true); } // ← = -10s
           break;
         case "KeyN":
@@ -1124,17 +1261,33 @@ export default function MiniPlayer() {
     const ensureAnalyser = () => {
       if (loop.analyser) return true;
       try {
-        const mediaEl = document.querySelector("audio, video") as HTMLMediaElement | null;
+        // For native/direct audio, use _nativeAudio directly with createMediaElementSource
+        const isDirect = _isDirectMode() && _nativeAudio;
+        const mediaEl = isDirect ? _nativeAudio : document.querySelector("audio, video") as HTMLMediaElement | null;
         if (!mediaEl) return false;
-        const stream = _captureReadOnlyStream(mediaEl);
-        if (!stream || !stream.getAudioTracks().length) return false;
 
         const Ctor = (window.AudioContext || (window as any).webkitAudioContext) as typeof AudioContext | undefined;
         if (!Ctor) return false;
-
         loop.ctx = new Ctor();
-        loop.stream = stream;
         loop.mediaEl = mediaEl;
+
+        if (isDirect) {
+          // For HTML5 Audio we own, use createMediaElementSource (more reliable)
+          const source = loop.ctx.createMediaElementSource(mediaEl);
+          loop.analyser = loop.ctx.createAnalyser();
+          loop.analyser.fftSize = 256;
+          loop.analyser.smoothingTimeConstant = 0.72;
+          source.connect(loop.analyser);
+          loop.analyser.connect(loop.ctx.destination); // must reconnect to output
+          loop.bins = new Uint8Array(loop.analyser.frequencyBinCount);
+          if (loop.ctx.state === "suspended") void loop.ctx.resume().catch(() => {});
+          return true;
+        }
+
+        const stream = _captureReadOnlyStream(mediaEl);
+        if (!stream || !stream.getAudioTracks().length) return false;
+
+        loop.stream = stream;
         loop.streamSource = loop.ctx.createMediaStreamSource(stream);
         loop.analyser = loop.ctx.createAnalyser();
         loop.analyser.fftSize = 256;
@@ -1369,9 +1522,23 @@ export default function MiniPlayer() {
     router.push(`/search?${params.toString()}`);
   };
 
-  const togglePlay = () => { if (!_player) return; if (ps.playing) _player.pauseVideo(); else _player.playVideo(); setTimeout(() => setRenderTick(++renderTickRef.current), 100); };
-  const seek = (pct: number) => { if (_player && ps.duration) _player.seekTo((pct / 100) * ps.duration, true); };
-  const changeVolume = (v: number) => { setVol(v); if (_player) _player.setVolume(v); };
+  const togglePlay = () => {
+    if (_isDirectMode() && _nativeAudio) {
+      if (ps.playing) _nativeAudio.pause(); else _nativeAudio.play().catch(() => {});
+      setTimeout(() => setRenderTick(++renderTickRef.current), 100);
+      return;
+    }
+    if (!_player) return; if (ps.playing) _player.pauseVideo(); else _player.playVideo(); setTimeout(() => setRenderTick(++renderTickRef.current), 100);
+  };
+  const seek = (pct: number) => {
+    if (_isDirectMode() && _nativeAudio && ps.duration) { _nativeAudio.currentTime = (pct / 100) * ps.duration; return; }
+    if (_player && ps.duration) _player.seekTo((pct / 100) * ps.duration, true);
+  };
+  const changeVolume = (v: number) => {
+    setVol(v);
+    if (_isDirectMode() && _nativeAudio) { _nativeAudio.volume = v / 100; return; }
+    if (_player) _player.setVolume(v);
+  };
   const skipNext = async () => {
     console.log("[MiniPlayer] Skip next. Queue length:", _queue.length);
     if (_queue.length === 0 && _autoStationEnabled) {
@@ -1385,7 +1552,10 @@ export default function MiniPlayer() {
     await _playNextInQueue();
   };
   const skipPrev = () => {
-    if (ps.currentTime > 3) { if (_player) _player.seekTo(0, true); return; }
+    if (ps.currentTime > 3) {
+      if (_isDirectMode() && _nativeAudio) { _nativeAudio.currentTime = 0; return; }
+      if (_player) _player.seekTo(0, true); return;
+    }
     if (_history.length > 0) {
       const prev = _history.pop()!;
       _saveHistory();
@@ -1395,14 +1565,21 @@ export default function MiniPlayer() {
       _saveQueue();
       if (prev.videoId) playInMiniPlayer(prev.videoId, prev.title, prev.artist, prev.artwork);
       else _searchAndPlay(prev.title, prev.artist, prev.artwork);
-    } else { if (_player) _player.seekTo(0, true); }
+    } else {
+      if (_isDirectMode() && _nativeAudio) { _nativeAudio.currentTime = 0; return; }
+      if (_player) _player.seekTo(0, true);
+    }
   };
   const setPlayerMode = (next: MiniPlayerMode) => {
     setMode(next);
     try { localStorage.setItem(MODE_KEY, next); } catch {}
     if (state) saveState({ ...state, mode: next });
   };
-  const close = () => { setVisible(false); if (_player) try { _player.pauseVideo(); } catch {} };
+  const close = () => {
+    setVisible(false);
+    if (_isDirectMode() && _nativeAudio) { _nativeAudio.pause(); _nativeAudio.src = ""; }
+    if (_player) try { _player.pauseVideo(); } catch {};
+  };
   const fmt = (s: number) => `${Math.floor(s / 60)}:${Math.floor(s % 60).toString().padStart(2, "0")}`;
   const progress = ps.duration ? (ps.currentTime / ps.duration) * 100 : 0;
 
@@ -1417,7 +1594,7 @@ export default function MiniPlayer() {
 
   const hasToken = typeof window !== "undefined" && !!localStorage.getItem("token");
   if (!hasToken) return null;
-  if (!visible || !state?.videoId) return null;
+  if (!visible || !(state?.videoId || state?.directUrl)) return null;
 
   const isVideo = mode === "video";
   const isDynamicEq = mode === "dynamic-eq";
@@ -2024,8 +2201,8 @@ export default function MiniPlayer() {
                       <div className="flex items-center gap-1.5 p-1 rounded-2xl ml-2" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
                         <button onClick={() => setPlayerMode("audio")} className="px-4 py-1.5 text-[12px] font-bold rounded-xl transition-all min-w-[66px]"
                           style={{ background: !isFullVideo && !isFullDynamicEq ? "rgba(168,85,247,0.25)" : "transparent", color: !isFullVideo && !isFullDynamicEq ? "#c084fc" : "rgba(255,255,255,0.42)" }}>Audio</button>
-                        <button onClick={() => { setPlayerMode("video"); setNowPlayingFull(false); }} className="px-4 py-1.5 text-[12px] font-bold rounded-xl transition-all min-w-[66px]"
-                          style={{ background: isFullVideo ? "rgba(168,85,247,0.25)" : "transparent", color: isFullVideo ? "#c084fc" : "rgba(255,255,255,0.42)" }}>Video</button>
+                        {!state?.directUrl && <button onClick={() => { setPlayerMode("video"); setNowPlayingFull(false); }} className="px-4 py-1.5 text-[12px] font-bold rounded-xl transition-all min-w-[66px]"
+                          style={{ background: isFullVideo ? "rgba(168,85,247,0.25)" : "transparent", color: isFullVideo ? "#c084fc" : "rgba(255,255,255,0.42)" }}>Video</button>}
                         <button onClick={() => setPlayerMode("dynamic-eq")} className="px-4 py-1.5 text-[12px] font-bold rounded-xl transition-all min-w-[98px]"
                           style={{ background: isFullDynamicEq ? "rgba(168,85,247,0.25)" : "transparent", color: isFullDynamicEq ? "#c084fc" : "rgba(255,255,255,0.42)" }}>Dynamic EQ</button>
                       </div>
@@ -2361,8 +2538,8 @@ export default function MiniPlayer() {
               <div className="flex items-center gap-1 p-1 rounded-2xl" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.06)" }}>
                 <button onClick={() => setPlayerMode("audio")} className="px-3 py-1.5 text-[11px] font-bold rounded-xl transition-all min-w-[58px]"
                   style={{ background: !isVideo && !isDynamicEq ? "rgba(168,85,247,0.25)" : "transparent", color: !isVideo && !isDynamicEq ? "#c084fc" : "rgba(255,255,255,0.4)" }}>Audio</button>
-                <button onClick={() => setPlayerMode("video")} className="px-3 py-1.5 text-[11px] font-bold rounded-xl transition-all min-w-[58px]"
-                  style={{ background: isVideo ? "rgba(168,85,247,0.25)" : "transparent", color: isVideo ? "#c084fc" : "rgba(255,255,255,0.4)" }}>Video</button>
+                {!state?.directUrl && <button onClick={() => setPlayerMode("video")} className="px-3 py-1.5 text-[11px] font-bold rounded-xl transition-all min-w-[58px]"
+                  style={{ background: isVideo ? "rgba(168,85,247,0.25)" : "transparent", color: isVideo ? "#c084fc" : "rgba(255,255,255,0.4)" }}>Video</button>}
                 <button onClick={() => setPlayerMode("dynamic-eq")} className="px-3 py-1.5 text-[11px] font-bold rounded-xl transition-all min-w-[86px]"
                   style={{ background: isDynamicEq ? "rgba(168,85,247,0.25)" : "transparent", color: isDynamicEq ? "#c084fc" : "rgba(255,255,255,0.4)" }}>Dynamic EQ</button>
               </div>

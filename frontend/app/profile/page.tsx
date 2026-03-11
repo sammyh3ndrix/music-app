@@ -251,7 +251,7 @@ export default function ProfilePage() {
                     <p className="text-[12px]" style={{ color: "rgba(255,255,255,0.4)" }}>Public: {form.is_public ? "On" : "Off"}</p>
                   </div>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 profile-sections-grid">
                   <input className="input py-2.5 text-sm" placeholder="Display name" value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} />
                   <input className="input py-2.5 text-sm" placeholder="Website" value={form.website_url} onChange={(e) => setForm({ ...form, website_url: e.target.value })} />
                   <input className="input py-2.5 text-sm" placeholder="City" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />

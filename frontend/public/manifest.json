@@ -2,7 +2,7 @@
   "name": "Music Platform",
   "short_name": "MusicApp",
   "description": "AI-powered music intelligence platform",
-  "start_url": "/search",
+  "start_url": "/",
   "display": "standalone",
   "background_color": "#0a0a0f",
   "theme_color": "#7c3aed",

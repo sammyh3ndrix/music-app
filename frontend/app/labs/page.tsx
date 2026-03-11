@@ -1,36 +1,57 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Nav from "@/components/Nav";
 
-/* ── Feature registry with grid sizing ────────────── */
+/* ── Feature registry ────────────────────────────── */
 const LABS_FEATURES = [
-  { id: "sound-dna", name: "Sound DNA", icon: "🧬", desc: "Visualize your taste genome — genres, energy, moods mapped out.", status: "live", color: "#a855f7", href: "/labs/sound-dna", col: "span 2", row: "span 2" },
-  { id: "breakout", name: "Breakout Detector", icon: "📡", desc: "Scan for artists about to blow up before they chart.", status: "live", color: "#f59e0b", href: "/labs/breakout", col: "span 1", row: "span 1" },
-  { id: "signal-feed", name: "Signal Feed", icon: "📊", desc: "Live cross-platform movement — tracks gaining momentum everywhere.", status: "live", color: "#3b82f6", href: "/labs/signal-feed", col: "span 1", row: "span 1" },
-  { id: "scene-drift", name: "Scene Drift", icon: "🌊", desc: "How your listening is spreading across genres over time.", status: "live", color: "#ec4899", href: "/labs/scene-drift", col: "span 2", row: "span 1" },
-  { id: "constellation", name: "Music Constellation", icon: "✨", desc: "See your artists and genres as a connected star map.", status: "beta", color: "#c084fc", href: "/search?q=show+my+music+constellation", col: "span 1", row: "span 2" },
-  { id: "bridge-map", name: "Bridge Map", icon: "🌉", desc: "Find artists that connect two different scenes.", status: "live", color: "#8b5cf6", href: "/labs/bridge-map", col: "span 1", row: "span 1" },
-  { id: "contrast-engine", name: "Contrast Engine", icon: "⚡", desc: "Surface artist pairs with wildly different styles but overlapping fans.", status: "live", color: "#ef4444", href: "/labs/contrast", col: "span 1", row: "span 1" },
-  { id: "emerging-nodes", name: "Emerging Nodes", icon: "🌱", desc: "Early discovery signals — low-popularity artists gaining traction.", status: "live", color: "#06b6d4", href: "/labs/emerging-nodes", col: "span 1", row: "span 1" },
-  { id: "opportunity-gaps", name: "Opportunity Gaps", icon: "🎯", desc: "Artists strong on one platform but sleeping on another.", status: "live", color: "#22c55e", href: "/labs/opportunity-gaps", col: "span 1", row: "span 1" },
-  { id: "roast", name: "Roast My Taste", icon: "🔥", desc: "Let AI ruthlessly judge your music taste. Can you handle it?", status: "live", color: "#f97316", href: "/search?q=roast+my+music+taste", col: "span 1", row: "span 1" },
-  { id: "timeline", name: "My Timeline", icon: "📅", desc: "Your listening phases mapped over time. See how your taste evolved.", status: "beta", color: "#6366f1", href: "/search?q=show+my+listening+timeline", col: "span 2", row: "span 1" },
-  { id: "quiz", name: "Music Quiz", icon: "🧠", desc: "Test your knowledge — lyrics, samples, release dates, producers.", status: "live", color: "#8b5cf6", href: "/search?q=music+quiz", col: "span 1", row: "span 1" },
-  { id: "sample-finder", name: "Sample Origins", icon: "🔗", desc: "Discover what songs sampled what — trace the musical DNA.", status: "live", color: "#14b8a6", href: "/search?q=find+samples+in+Sicko+Mode", col: "span 2", row: "span 1" },
-  { id: "soundscan", name: "SoundScan", icon: "🎙️", desc: "Identify any song playing nearby using your microphone.", status: "coming", color: "#64748b", col: "span 1", row: "span 1" },
+  { id: "sound-dna", name: "Sound DNA", icon: "🧬", desc: "Visualize your taste genome — genres, energy, moods mapped out.", status: "live", color: "#a855f7", href: "/labs/sound-dna", featured: true },
+  { id: "breakout", name: "Breakout Detector", icon: "📡", desc: "Scan for artists about to blow up before they chart.", status: "live", color: "#f59e0b", href: "/labs/breakout" },
+  { id: "signal-feed", name: "Signal Feed", icon: "📊", desc: "Live cross-platform movement — tracks gaining momentum everywhere.", status: "live", color: "#3b82f6", href: "/labs/signal-feed" },
+  { id: "scene-drift", name: "Scene Drift", icon: "🌊", desc: "How your listening is spreading across genres over time.", status: "live", color: "#ec4899", href: "/labs/scene-drift" },
+  { id: "constellation", name: "Music Constellation", icon: "✨", desc: "See your artists and genres as a connected star map.", status: "beta", color: "#c084fc", href: "/search?q=show+my+music+constellation" },
+  { id: "bridge-map", name: "Bridge Map", icon: "🌉", desc: "Find artists that connect two different scenes.", status: "live", color: "#8b5cf6", href: "/labs/bridge-map" },
+  { id: "contrast-engine", name: "Contrast Engine", icon: "⚡", desc: "Surface artist pairs with wildly different styles but overlapping fans.", status: "live", color: "#ef4444", href: "/labs/contrast" },
+  { id: "emerging-nodes", name: "Emerging Nodes", icon: "🌱", desc: "Early discovery signals — low-popularity artists gaining traction.", status: "live", color: "#06b6d4", href: "/labs/emerging-nodes" },
+  { id: "opportunity-gaps", name: "Opportunity Gaps", icon: "🎯", desc: "Artists strong on one platform but sleeping on another.", status: "live", color: "#22c55e", href: "/labs/opportunity-gaps" },
+  { id: "roast", name: "Roast My Taste", icon: "🔥", desc: "Let AI ruthlessly judge your music taste. Can you handle it?", status: "live", color: "#f97316", href: "/search?q=roast+my+music+taste" },
+  { id: "timeline", name: "My Timeline", icon: "📅", desc: "Your listening phases mapped over time. See how your taste evolved.", status: "beta", color: "#6366f1", href: "/search?q=show+my+listening+timeline" },
+  { id: "quiz", name: "Music Quiz", icon: "🧠", desc: "Test your knowledge — lyrics, samples, release dates, producers.", status: "live", color: "#8b5cf6", href: "/search?q=music+quiz" },
+  { id: "sample-finder", name: "Sample Origins", icon: "🔗", desc: "Discover what songs sampled what — trace the musical DNA.", status: "live", color: "#14b8a6", href: "/search?q=find+samples+in+Sicko+Mode" },
+  { id: "soundscan", name: "SoundScan", icon: "🎙️", desc: "Identify any song playing nearby using your microphone.", status: "coming", color: "#64748b" },
 ];
+
+type FilterTab = "all" | "live" | "beta" | "coming";
+
+/* ── Status badge ─────────────────────────────────── */
+function StatusBadge({ status }: { status: string }) {
+  const map: Record<string, { bg: string; color: string; label: string }> = {
+    live: { bg: "rgba(34,197,94,.12)", color: "#22c55e", label: "Live" },
+    beta: { bg: "rgba(168,85,247,.12)", color: "#c084fc", label: "Beta" },
+    coming: { bg: "rgba(255,255,255,.05)", color: "var(--text-dim)", label: "Soon" },
+  };
+  const s = map[status] || map.coming;
+  return (
+    <span style={{
+      fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 20,
+      background: s.bg, color: s.color, letterSpacing: ".04em", textTransform: "uppercase",
+    }}>
+      {s.label}
+    </span>
+  );
+}
 
 /* ── Mini preview graphics ────────────────────────── */
 
 function MiniRadar({ color }: { color: string }) {
   const vals = [0.82, 0.45, 0.91, 0.33, 0.60, 0.25, 0.70];
-  const n = vals.length, cx = 80, cy = 80, r = 58;
+  const n = vals.length, cx = 60, cy = 60, r = 44;
   const pts = vals.map((v, i) => {
     const a = (Math.PI * 2 * i) / n - Math.PI / 2;
     return `${cx + Math.cos(a) * r * v},${cy + Math.sin(a) * r * v}`;
   }).join(" ");
   return (
-    <svg width="160" height="160" viewBox="0 0 160 160" className="opacity-60">
+    <svg width="120" height="120" viewBox="0 0 120 120" style={{ opacity: 0.5 }}>
       {[0.33, 0.66, 1].map(lv => (
         <polygon key={lv} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="1"
           points={Array.from({ length: n }, (_, i) => {
@@ -38,10 +59,10 @@ function MiniRadar({ color }: { color: string }) {
             return `${cx + Math.cos(a) * r * lv},${cy + Math.sin(a) * r * lv}`;
           }).join(" ")} />
       ))}
-      <polygon fill={`${color}20`} stroke={color} strokeWidth="1.5" points={pts} />
+      <polygon fill={`${color}18`} stroke={color} strokeWidth="1.5" points={pts} />
       {vals.map((v, i) => {
         const a = (Math.PI * 2 * i) / n - Math.PI / 2;
-        return <circle key={i} cx={cx + Math.cos(a) * r * v} cy={cy + Math.sin(a) * r * v} r="3" fill={color} />;
+        return <circle key={i} cx={cx + Math.cos(a) * r * v} cy={cy + Math.sin(a) * r * v} r="2.5" fill={color} />;
       })}
     </svg>
   );
@@ -50,9 +71,9 @@ function MiniRadar({ color }: { color: string }) {
 function MiniBars({ color }: { color: string }) {
   const heights = [0.9, 0.65, 0.55, 0.42, 0.38, 0.28, 0.22, 0.18];
   return (
-    <div className="flex items-end gap-1 h-16 opacity-50">
+    <div style={{ display: "flex", alignItems: "flex-end", gap: 3, height: 48, opacity: 0.45 }}>
       {heights.map((h, i) => (
-        <div key={i} className="w-2.5 rounded-sm" style={{ height: `${h * 100}%`, background: `linear-gradient(180deg, ${color}, ${color}30)` }} />
+        <div key={i} style={{ width: 6, borderRadius: 2, height: `${h * 100}%`, background: `linear-gradient(180deg, ${color}, ${color}30)` }} />
       ))}
     </div>
   );
@@ -60,7 +81,7 @@ function MiniBars({ color }: { color: string }) {
 
 function MiniWave({ color }: { color: string }) {
   return (
-    <svg width="180" height="50" viewBox="0 0 180 50" className="opacity-50 w-full">
+    <svg width="140" height="40" viewBox="0 0 180 50" style={{ opacity: 0.4, width: "100%" }}>
       <path d="M0,40 C30,38 50,25 80,22 C110,19 130,12 155,8 C170,5 178,3 180,2" fill="none" stroke={color} strokeWidth="2" />
       <path d="M0,40 C30,38 50,25 80,22 C110,19 130,12 155,8 C170,5 178,3 180,2 L180,50 L0,50 Z" fill={`${color}10`} />
     </svg>
@@ -75,12 +96,12 @@ function MiniNodes({ color }: { color: string }) {
   ];
   const edges = [[0,1],[1,2],[0,3],[1,4],[2,5],[3,4],[4,5],[3,6],[5,7],[6,7],[4,6]];
   return (
-    <svg width="130" height="85" viewBox="0 0 130 85" className="opacity-50">
+    <svg width="120" height="85" viewBox="0 0 130 85" style={{ opacity: 0.45 }}>
       {edges.map(([a,b], i) => (
         <line key={i} x1={nodes[a].x} y1={nodes[a].y} x2={nodes[b].x} y2={nodes[b].y} stroke={`${color}35`} strokeWidth="1" />
       ))}
       {nodes.map((nd, i) => (
-        <circle key={i} cx={nd.x} cy={nd.y} r={i < 3 ? 4.5 : 3} fill={color} opacity={0.8 - i * 0.05} />
+        <circle key={i} cx={nd.x} cy={nd.y} r={i < 3 ? 4 : 2.5} fill={color} opacity={0.8 - i * 0.05} />
       ))}
     </svg>
   );
@@ -92,39 +113,17 @@ const PREVIEW_MAP: Record<string, (color: string) => React.ReactNode> = {
   "scene-drift": (c) => <MiniWave color={c} />,
   "constellation": (c) => <MiniNodes color={c} />,
   "timeline": (c) => <MiniWave color={c} />,
-};
-
-/* ── Status badge ─────────────────────────────────── */
-function StatusBadge({ status }: { status: string }) {
-  const cls: Record<string, string> = {
-    live: "bg-green-500/15 text-green-500",
-    beta: "bg-purple-500/15 text-purple-400",
-    coming: "bg-white/5 text-white/40",
-  };
-  const labels: Record<string, string> = { live: "Live", beta: "Beta", coming: "Coming Soon" };
-  return (
-    <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${cls[status] || cls.coming}`}>
-      {labels[status] || "Coming Soon"}
-    </span>
-  );
-}
-
-/* ── Grid span helpers ────────────────────────────── */
-const COL_CLASS: Record<string, string> = {
-  "span 1": "col-span-1",
-  "span 2": "col-span-2",
-};
-const ROW_CLASS: Record<string, string> = {
-  "span 1": "row-span-1",
-  "span 2": "row-span-2",
+  "emerging-nodes": (c) => <MiniBars color={c} />,
+  "sample-finder": (c) => <MiniNodes color={c} />,
 };
 
 /* ── Main Page ────────────────────────────────────── */
 export default function LabsPage() {
   const [toast, setToast] = useState<string | null>(null);
+  const [filter, setFilter] = useState<FilterTab>("all");
   const router = useRouter();
 
-  const handleClick = (f: typeof LABS_FEATURES[0]) => {
+  const handleClick = (f: (typeof LABS_FEATURES)[0]) => {
     if (f.href) {
       router.push(f.href);
     } else {
@@ -133,187 +132,212 @@ export default function LabsPage() {
     }
   };
 
+  const filtered = filter === "all" ? LABS_FEATURES : LABS_FEATURES.filter((f) => f.status === filter);
+
+  /* Shared pill style */
+  const pill = (active: boolean) => ({
+    background: active ? "rgba(139,92,246,.18)" : "transparent",
+    color: active ? "var(--accent-primary)" : "var(--text-secondary)",
+  });
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#030108] via-[#07031a] via-60% to-[#110b2e]">
-      <div className="w-full px-4 sm:px-6 lg:px-8 pt-10 pb-16">
+    <div style={{ minHeight: "100dvh", background: "var(--bg-primary)" }}>
+      <Nav />
 
-        {/* Header */}
-        <div className="mb-10 text-center">
-          {/* Shimmer "Music Intelligence" */}
-          <span className="labs-shimmer inline-block text-base sm:text-lg font-black tracking-[0.14em] uppercase mb-3">
-            Music Intelligence
-          </span>
+      <main style={{ maxWidth: 880, margin: "0 auto", padding: "24px 16px 120px" }}>
 
-          {/* Shimmer "Labs" */}
-          <h1 className="labs-shimmer-title text-[clamp(36px,5vw,56px)] font-black tracking-tighter leading-none mb-4">
-            Labs
-          </h1>
+        {/* ─── Header ─── */}
+        <h1 style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", marginBottom: 4 }}>
+          Labs
+        </h1>
+        <p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 24, lineHeight: 1.4 }}>
+          Experimental features powered by AI — analyze your taste, discover patterns, find music first
+        </p>
 
-          {/* Back to search — glass pill, centered */}
-          <button
-            onClick={() => router.push("/search")}
-            className="inline-flex items-center gap-2.5 px-6 py-3 rounded-full text-sm font-bold text-white/80 hover:text-white bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] hover:border-white/[0.2] backdrop-blur-xl shadow-lg shadow-black/20 hover:shadow-xl hover:shadow-purple-500/10 transition-all duration-300 group mb-6"
-          >
-            <svg className="w-4.5 h-4.5 transition-transform duration-300 group-hover:-translate-x-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-            </svg>
-            Back to Search
-          </button>
-
-          <p className="text-base sm:text-lg text-white/45 max-w-xl mx-auto leading-relaxed text-center">
-            Experimental features powered by AI. Analyze your taste, discover patterns, and find music before anyone else.
-          </p>
+        {/* ─── Filter tabs ─── */}
+        <div style={{
+          display: "inline-flex", borderRadius: 10, padding: 3,
+          background: "var(--bg-surface)", marginBottom: 28,
+        }}>
+          {([
+            { value: "all", label: "All" },
+            { value: "live", label: "Live" },
+            { value: "beta", label: "Beta" },
+            { value: "coming", label: "Coming Soon" },
+          ] as { value: FilterTab; label: string }[]).map((t) => (
+            <button key={t.value} onClick={() => setFilter(t.value)} style={{
+              padding: "6px 16px", borderRadius: 8, fontSize: 13, fontWeight: 600,
+              border: "none", cursor: "pointer", transition: "all .15s",
+              background: filter === t.value ? "var(--bg-elevated)" : "transparent",
+              color: filter === t.value ? "var(--text-primary)" : "var(--text-secondary)",
+              boxShadow: filter === t.value ? "0 1px 4px rgba(0,0,0,.25)" : "none",
+            }}>
+              {t.label}
+            </button>
+          ))}
         </div>
 
-        {/* Full-width bento grid — gap-4 for more breathing room */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 auto-rows-[180px] gap-4 lg:gap-5">
-          {LABS_FEATURES.map((f, idx) => {
+        {/* ─── Featured card (Sound DNA) ─── */}
+        {filter === "all" && (() => {
+          const feat = LABS_FEATURES.find((f) => f.featured);
+          if (!feat) return null;
+          return (
+            <div
+              onClick={() => handleClick(feat)}
+              style={{
+                position: "relative", borderRadius: 14, padding: 24,
+                background: "var(--bg-surface)", border: "1px solid var(--card-border)",
+                cursor: "pointer", marginBottom: 20, overflow: "hidden",
+                transition: "all .2s",
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.borderColor = `${feat.color}40`;
+                e.currentTarget.style.transform = "translateY(-2px)";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.borderColor = "var(--card-border)";
+                e.currentTarget.style.transform = "translateY(0)";
+              }}
+            >
+              {/* Accent glow */}
+              <div style={{
+                position: "absolute", top: -60, right: -60, width: 200, height: 200,
+                borderRadius: "50%", background: `radial-gradient(circle, ${feat.color}12 0%, transparent 70%)`,
+                pointerEvents: "none",
+              }} />
+
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+                <div style={{ flex: 1, minWidth: 200 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+                    <span style={{ fontSize: 28 }}>{feat.icon}</span>
+                    <StatusBadge status={feat.status} />
+                  </div>
+                  <h2 style={{ fontSize: 20, fontWeight: 700, letterSpacing: "-0.01em", marginBottom: 6 }}>{feat.name}</h2>
+                  <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.5, maxWidth: 380 }}>{feat.desc}</p>
+                  <button style={{
+                    marginTop: 14, padding: "8px 20px", borderRadius: 20, fontSize: 12, fontWeight: 600,
+                    border: "none", cursor: "pointer",
+                    background: `linear-gradient(135deg, ${feat.color}, ${feat.color}aa)`,
+                    color: "#fff", transition: "all .15s",
+                  }}>
+                    Explore →
+                  </button>
+                </div>
+                <div style={{ flexShrink: 0 }}>
+                  {PREVIEW_MAP[feat.id]?.(feat.color)}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* ─── Cards grid ─── */}
+        <div style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
+          gap: 14,
+        }}>
+          {filtered.filter((f) => !f.featured || filter !== "all").map((f) => {
             const isComing = f.status === "coming";
-            const isBig = f.row === "span 2" || f.col === "span 2";
             const preview = PREVIEW_MAP[f.id];
 
             return (
               <div
                 key={f.id}
-                onClick={() => handleClick(f)}
-                className={`
-                  group relative rounded-2xl overflow-hidden transition-all duration-300 ease-out
-                  ${isComing ? "opacity-40 cursor-default" : "cursor-pointer hover:-translate-y-1 hover:shadow-xl hover:shadow-black/30"}
-                  ${COL_CLASS[f.col] || "col-span-1"} ${ROW_CLASS[f.row] || "row-span-1"}
-                  max-sm:!col-span-1 max-sm:!row-span-1
-                  labs-card-glow
-                `}
+                onClick={() => !isComing && handleClick(f)}
                 style={{
-                  "--accent": f.color,
-                  "--delay": `${idx * 0.3}s`,
-                } as React.CSSProperties}
+                  position: "relative", borderRadius: 14, padding: "18px 18px",
+                  background: "var(--bg-surface)", border: "1px solid var(--card-border)",
+                  cursor: isComing ? "default" : "pointer",
+                  opacity: isComing ? 0.45 : 1,
+                  transition: "all .2s",
+                  display: "flex", flexDirection: "column", minHeight: 160,
+                  overflow: "hidden",
+                }}
+                onMouseEnter={(e) => {
+                  if (!isComing) {
+                    e.currentTarget.style.borderColor = `${f.color}40`;
+                    e.currentTarget.style.transform = "translateY(-2px)";
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.borderColor = "var(--card-border)";
+                  e.currentTarget.style.transform = "translateY(0)";
+                }}
               >
-                {/* Background */}
-                <div className="absolute inset-0 bg-white/[0.025] transition-all duration-300 group-hover:bg-[color-mix(in_srgb,var(--accent)_8%,transparent)]" />
+                {/* Accent line at top */}
+                <div style={{
+                  position: "absolute", top: 0, left: 0, right: 0, height: 2,
+                  background: `linear-gradient(90deg, ${f.color}60, transparent)`,
+                }} />
 
-                {/* Animated border glow */}
-                <div className="absolute inset-0 rounded-2xl border border-white/[0.07] transition-colors duration-300 pointer-events-none labs-border-pulse" />
-
-                {/* Accent glow top-right */}
-                <div className="absolute -top-16 -right-16 w-48 h-48 rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
-                  style={{ background: `radial-gradient(circle, ${f.color}15 0%, transparent 70%)` }} />
-
-                {/* Bottom accent line */}
-                <div className="absolute bottom-0 left-0 right-0 h-[2px] opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-                  style={{ background: `linear-gradient(90deg, transparent, ${f.color}, transparent)` }} />
-
-                {/* Content */}
-                <div className="relative h-full flex flex-col p-5 sm:p-6">
-                  <div className="flex justify-between items-start mb-3">
-                    <span className={isBig ? "text-3xl" : "text-2xl"}>{f.icon}</span>
-                    <StatusBadge status={f.status} />
-                  </div>
-
-                  <h3 className={`font-extrabold tracking-tight mb-1 ${isBig ? "text-xl" : "text-base"}`}>{f.name}</h3>
-                  <p className={`leading-relaxed text-white/45 ${isBig ? "text-sm" : "text-xs"} mb-auto`}>{f.desc}</p>
-
-                  {preview && isBig && (
-                    <div className="flex justify-center items-center mt-3 flex-1 min-h-0">
-                      {preview(f.color)}
-                    </div>
-                  )}
-
-                  {!isComing && (
-                    <div className="mt-3 flex items-center justify-between">
-                      <span className="text-[11px] font-bold tracking-wide transition-all duration-300 text-white/0 group-hover:text-white/60">
-                        Explore →
-                      </span>
-                      <div className="w-6 h-6 rounded-full flex items-center justify-center bg-white/0 group-hover:bg-white/[0.08] transition-all duration-300">
-                        <svg className="w-3 h-3 text-white/0 group-hover:text-white/50 transition-all duration-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                        </svg>
-                      </div>
-                    </div>
-                  )}
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+                  <span style={{ fontSize: 22 }}>{f.icon}</span>
+                  <StatusBadge status={f.status} />
                 </div>
+
+                <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 4, letterSpacing: "-0.01em" }}>{f.name}</h3>
+                <p style={{ fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.5, marginBottom: "auto" }}>{f.desc}</p>
+
+                {preview && (
+                  <div style={{ display: "flex", justifyContent: "center", marginTop: 12 }}>
+                    {preview(f.color)}
+                  </div>
+                )}
+
+                {!isComing && (
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 14 }}>
+                    <span style={{ fontSize: 11, fontWeight: 600, color: f.color }}>Explore →</span>
+                    <div style={{
+                      width: 24, height: 24, borderRadius: "50%",
+                      display: "flex", alignItems: "center", justifyContent: "center",
+                      background: `${f.color}14`,
+                    }}>
+                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke={f.color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M9 5l7 7-7 7" />
+                      </svg>
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
 
-        {/* Toast */}
-        {toast && (
-          <div className="fixed bottom-8 left-1/2 -translate-x-1/2 px-7 py-3.5 rounded-xl text-sm font-bold text-white bg-purple-500/90 backdrop-blur-lg shadow-[0_12px_40px_rgba(0,0,0,0.5)] z-50 animate-[fadeInUp_0.3s_ease]">
-            {toast}
+        {/* ─── Empty state ─── */}
+        {filtered.length === 0 && (
+          <div style={{ padding: "60px 0", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center" }}>
+            <div style={{
+              width: 48, height: 48, borderRadius: "50%", marginBottom: 16,
+              background: "rgba(139,92,246,.08)", color: "var(--accent-primary)",
+              display: "flex", alignItems: "center", justifyContent: "center",
+            }}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+            </div>
+            <p style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>No experiments here yet</p>
+            <p style={{ fontSize: 13, color: "var(--text-secondary)", maxWidth: 260, lineHeight: 1.4 }}>Try a different category or check back soon.</p>
           </div>
         )}
 
-        {/* Footer */}
-        <p className="mt-10 text-center text-[13px] text-white/25 tracking-wide">
+        {/* ─── Footer ─── */}
+        <p style={{ marginTop: 36, textAlign: "center", fontSize: 12, color: "var(--text-dim)" }}>
           More experiments shipping soon. Got an idea? Hit us up.
         </p>
-      </div>
+      </main>
 
-      {/* Animations */}
-      <style>{`
-        /* ── Shimmer gradient for "Music Intelligence" ── */
-        .labs-shimmer {
-          background: linear-gradient(
-            120deg,
-            #a855f7 0%,
-            #ec4899 25%,
-            #3b82f6 50%,
-            #a855f7 75%,
-            #ec4899 100%
-          );
-          background-size: 250% 100%;
-          -webkit-background-clip: text;
-          -webkit-text-fill-color: transparent;
-          background-clip: text;
-          animation: shimmer 4s ease-in-out infinite;
-        }
-
-        /* ── Shimmer gradient for "Labs" ── */
-        .labs-shimmer-title {
-          background: linear-gradient(
-            120deg,
-            #ffffff 0%,
-            #c084fc 20%,
-            #ffffff 40%,
-            #a855f7 60%,
-            #ffffff 80%,
-            #c084fc 100%
-          );
-          background-size: 300% 100%;
-          -webkit-background-clip: text;
-          -webkit-text-fill-color: transparent;
-          background-clip: text;
-          animation: shimmer 5s ease-in-out infinite;
-        }
-
-        @keyframes shimmer {
-          0%   { background-position: 100% 50%; }
-          50%  { background-position: 0% 50%; }
-          100% { background-position: 100% 50%; }
-        }
-
-        /* ── Subtle border pulse on cards ── */
-        .labs-border-pulse {
-          animation: borderPulse 3s ease-in-out infinite;
-          animation-delay: var(--delay, 0s);
-        }
-
-        @keyframes borderPulse {
-          0%, 100% { border-color: rgba(255, 255, 255, 0.06); }
-          50%      { border-color: rgba(255, 255, 255, 0.13); }
-        }
-
-        /* ── Hover overrides the pulse with accent color ── */
-        .group:hover .labs-border-pulse {
-          animation: none;
-          border-color: color-mix(in srgb, var(--accent) 35%, transparent);
-        }
-
-        @keyframes fadeInUp {
-          from { opacity: 0; transform: translateX(-50%) translateY(12px); }
-          to   { opacity: 1; transform: translateX(-50%) translateY(0); }
-        }
-      `}</style>
+      {/* ─── Toast ─── */}
+      {toast && (
+        <div style={{
+          position: "fixed", bottom: 100, left: "50%", transform: "translateX(-50%)",
+          padding: "10px 20px", borderRadius: 12, fontSize: 13, fontWeight: 600,
+          color: "#fff", background: "rgba(139,92,246,.9)", backdropFilter: "blur(12px)",
+          boxShadow: "0 8px 32px rgba(0,0,0,.4)", zIndex: 50,
+        }}>
+          {toast}
+        </div>
+      )}
     </div>
   );
 }

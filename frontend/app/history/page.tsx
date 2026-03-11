@@ -218,7 +218,7 @@ export default function HistoryPage() {
             background: "linear-gradient(135deg, rgba(168,85,247,0.12), rgba(139,92,246,0.08), rgba(88,28,135,0.06))",
             border: "1px solid rgba(168,85,247,0.2)",
           }}>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 mb-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 mb-4 history-stats-grid">
               <div>
                 <span className="text-2xl md:text-4xl font-black"><AnimatedNumber value={stats.tracks_played} /></span>
                 <span className="ml-1 md:ml-2 text-xs md:text-lg" style={{ color: "var(--text-dim)" }}>tracks</span>
@@ -306,7 +306,7 @@ export default function HistoryPage() {
         </div>
 
         {/* ── Filter & Search Bar ── */}
-        <div className="flex flex-col md:flex-row flex-wrap items-stretch md:items-center gap-3 mb-6">
+        <div className="flex flex-col md:flex-row flex-wrap items-stretch md:items-center gap-3 mb-6 history-filters">
           <div className="relative w-full md:w-auto md:flex-1 md:min-w-[200px] md:max-w-[400px]">
             <svg className="absolute left-3 top-1/2 -translate-y-1/2" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             <input
